@@ -1,4 +1,6 @@
 import React, { useState } from 'react'
+import { Link } from 'react-router-dom'
+import { Users, ChevronRight } from 'lucide-react'
 import { Mail, UserRound, CheckCircle2, Loader2, Pencil, X, Camera } from 'lucide-react'
 import { useAuth } from '../../contexts/AuthContext'
 import PaginaInterna from '../../components/PaginaInterna'
@@ -89,6 +91,11 @@ export default function Perfil() {
         </div>
       </div>
 
+      {!somenteLeitura && <section className="card space-y-3" aria-label="Ambientes financeiros">
+        <h2 className="font-semibold">Meus ambientes</h2>
+        <Link to="/" className="flex items-center gap-3 min-h-[44px]"><UserRound size={20} className="text-marca"/><span className="flex-1">Almeida Pessoal</span><ChevronRight size={18}/></Link>
+        <Link to="/familia" className="flex items-center gap-3 min-h-[44px]"><Users size={20} className="text-marca"/><span className="flex-1">Almeida Família</span><ChevronRight size={18}/></Link>
+      </section>}
       <div className="space-y-5 md:space-y-0 md:grid md:grid-cols-2 md:gap-5 md:items-start" data-testid="perfil-colunas">
       {/* Dados pessoais */}
       <section aria-labelledby="perfil-dados">

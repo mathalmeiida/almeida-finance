@@ -74,7 +74,7 @@ export default function Login() {
     setErro('')
     try {
       await entrar({ email: form.email, senha: form.senha })
-      navigate('/')
+      navigate('/ambientes', { replace: true })
     } catch (err) {
       setErro(traduzirErro(err?.message))
     } finally {

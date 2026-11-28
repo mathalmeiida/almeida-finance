@@ -698,6 +698,7 @@ export default function Admin() {
       <main className="af-admin-main space-y-5 min-w-0">
         <header className="af-admin-heading">
           <div><h1>Central administrativa</h1><p>Gerencie seus clientes, consultorias e resultados.</p></div>
+          <button className="btn-secondary" onClick={() => navigate('/admin/planos')}>Gerenciar planos</button>
           <button className="btn-primary inline-flex items-center gap-2" onClick={() => setAba('consultorias')}><BriefcaseBusiness size={17}/> Consultorias</button>
         </header>
         {aba === 'visao' && <VisaoAdmin usuarios={usuarios} metricas={metricas} carregando={carregando} erro={erro} statusPorCliente={statusPorCliente} carregandoAcessos={carregandoAcessos} erroAcessos={erroAcessos} novasSolicitacoes={(carregandoInteresses || erroInteresses) ? null : novasSolicitacoes} novosFeedbacks={(carregandoFeedbacks || erroFeedbacks) ? null : novosFeedbacks} setAba={setAba} analisar={u => {setErroAcao('');setFichaAlvo(u);setAba('ficha')}} erroAcao={erroAcao}/>}

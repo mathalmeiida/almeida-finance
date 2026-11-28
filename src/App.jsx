@@ -78,6 +78,8 @@ import AlmeidaFamilia from './pages/AlmeidaFamilia'
 import GrupoFamiliar from './pages/GrupoFamiliar'
 import Planos from './pages/Planos'
 import Acessos from './pages/Acessos'
+import Ambientes from './pages/Ambientes'
+import AdminPlanos from './pages/admin/AdminPlanos'
 
 import ImportacaoInteligente from './pages/ImportacaoInteligente'
 import CentralImportacao from './pages/CentralImportacao'
@@ -402,13 +404,13 @@ function RotaAdmin({ children }) {
 
 // Guarda de rota pública: redireciona para / se já autenticado
 
-function RotaPublica({ children }) {
+function RotaPublica({ children, destino = "/" }) {
 
   const { autenticado, carregando } = useAuth()
 
   if (carregando) return <Carregando />
 
-  if (autenticado) return <Navigate to="/" replace />
+  if (autenticado) return <Navigate to={destino} replace />
 
   return children
 
@@ -423,7 +425,7 @@ function Rotas() {
       {/* Rotas públicas */}
       <Route path="/apresentacao-inicial" element={<RotaPublica><ApresentacaoNova /></RotaPublica>} />
       <Route path="/onboarding-novo" element={<RotaPrivada><OnboardingNovo /></RotaPrivada>} />
-      <Route path="/login" element={<RotaPublica><Login /></RotaPublica>} />
+      <Route path="/login" element={<RotaPublica destino="/ambientes"><Login /></RotaPublica>} />
 
       <Route path="/cadastro" element={<RotaPublica><Cadastro /></RotaPublica>} />
 
@@ -463,6 +465,8 @@ function Rotas() {
                   volta), como no 1º acesso. Não reinicia o onboarding. */}
               <Route path="/apresentacao" element={<ReverApresentacao />} />
               <Route path="/admin" element={<RotaAdmin><Admin /></RotaAdmin>} />
+              <Route path="/admin/planos" element={<RotaAdmin><AdminPlanos /></RotaAdmin>} />
+              <Route path="/ambientes" element={<Ambientes />} />
 
               <Route path="/*" element={
 

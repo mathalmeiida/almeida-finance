@@ -1,0 +1,86 @@
+ALMEIDA FINANCE — PLANOS, FAMÍLIA E EMPRESAS (PACOTE PARA DEV)
+Base: AlmeidaFinance(2).zip, snapshot 51d4ca7c966881d50e78d2ff70be1346fc481725.
+
+IMPORTANTE: o ZIP contém somente arquivos novos ou substitutos completos dos módulos de acessos,
+não uma cópia integral do projeto. App.jsx, Layout.jsx e menus são integrados automaticamente
+no código local pelo instalador, para preservar as correções recentes da Home/PWA.
+Não substituir index.css, Dashboard.jsx, AuthContext.jsx, configurações Vercel ou .env.
+
+1. INSTALAR OS ARQUIVOS (WINDOWS / KIRO)
+- Faça backup/commit das alterações locais legítimas antes de iniciar.
+- Extraia a pasta AlmeidaFinance_Acessos para dentro do diretório do projeto (ao lado de src).
+- No terminal CMD do Kiro, aberto no projeto que contém package.json, rode:
+  node AlmeidaFinance_Acessos/integrar-acessos.mjs --verificar
+- Se listar os arquivos sem bloqueio, rode:
+  node AlmeidaFinance_Acessos/integrar-acessos.mjs --aplicar
+- O instalador guarda os originais numa pasta irmã do projeto e não sobrescreve módulos locais
+  diferentes do ZIP enviado. Se bloquear por divergência, compare/envie o arquivo indicado.
+- Não use git add . nem publique antes dos testes. O instalador não executa SQL nem faz deploy.
+
+2. BANCO — PRIMEIRO DEV, NÃO PRODUÇÃO
+- Confirme que o projeto Supabase aberto é o de desenvolvimento e faça backup do schema.
+- Rode sql/00_PRE_VALIDACAO_DEV.sql (somente leitura). Confirme que as tabelas family_*, perfis,
+  subscription_plans e suas colunas correspondem às migrations existentes no ZIP.
+- Se alguma tabela faltar, interrompa. A migration familiar antiga do ZIP tem possíveis problemas
+  de ordem de criação e não deve ser reaplicada às cegas. O arquivo de segurança antigo também
+  contém um trecho duplicado inválido. O banco real precisa ser conferido antes da instalação SQL.
+- Após conferir o schema e garantir que o DEV está isolado, execute cada arquivo SQL novo separado,
+  no SQL Editor do DEV, nesta ordem (cada um usa BEGIN/COMMIT):
+  supabase/migrations/202611280001_af_acessos_familia.sql
+  supabase/migrations/202611280002_af_acessos_empresas.sql
+  supabase/migrations/202611280003_af_familia_dados.sql
+- Rode sql/01_VERIFICACAO_APOS_MIGRATIONS.sql.
+- Para criar empresa piloto, use o modelo COMENTADO sql/02_HABILITAR_EMPRESA_PILOTO_DEV.sql,
+  substituindo o UUID pela conta de teste autorizada. Nenhuma conta recebe habilitação automática.
+- Convites são internos ao aplicativo (o destinatário entra com o mesmo e-mail confirmado).
+  Não há envio automático de e-mail nem compartilhamento de senha.
+- Não execute em PROD até validar a compatibilidade, segurança e fluxo real em DEV.
+
+3. TESTAR NO FRONTEND
+- Confirme que as variáveis locais apontam para DEV (não alterar produção).
+- Execute npm run build. Depois npm run dev e abra a URL local.
+- Em Mais > Usuários e acessos: confira Pessoal, Família, Empresas.
+- Em Planos: alterne Mensal/Anual e confira preços. Os botões de compra devem estar desabilitados.
+- Teste com contas de teste distintas A (Premium), B (Plus), C (Free), D (sem convite).
+  * A cria grupo próprio e convida C. C aceita pelo mesmo e-mail verificado, mesmo sem assinatura.
+  * C não pode promover a si próprio, convidar novos usuários nem remover o titular.
+  * A com 2 membros ativos não pode adicionar um terceiro. B pode adicionar até 5 no total.
+  * D não pode abrir o grupo pela URL nem consultar dados do grupo diretamente pela API.
+  * Revogar C em Família > Membros deve impedir novas leituras e escritas por C, inclusive URL antiga.
+  * Convites de admin removido/demitido não podem ser aceitos. Convites de e-mail diferente devem falhar.
+  * Registrar R$ 10 dividido entre três membros deve somar exatamente R$ 10; marcar uma parte paga
+    deve reduzir o balanço pendente, não alterar saldo pessoal. Testar também meta e contribuição.
+  * Calendário familiar vazio não pode exibir despesas pessoais. Conferir grupo selecionado e histórico.
+  * Em Empresa piloto, titular cria, convida gestor/colaborador/admin. Usuário não autorizado não cria.
+  * Administrador empresarial não pode nomear outro admin nem alterar titular. Gestor e colaborador
+    não podem convidar nem revogar pessoas. Usuário de outra empresa não pode acessar seus dados.
+  * Testar limites de 5 usuários e convites simultâneos; somente uma aceitação pode ocupar a última vaga.
+  * Modo Consultoria não deve abrir gerenciadores pessoais/familiares/empresariais para edição.
+  * Testar tema claro/escuro, desktop, Safari e PWA instalado. Home e CSS global devem ficar iguais.
+- Só após aprovação destes testes, discutir aplicação coordenada no PROD e deploy. A atualização SQL
+  modifica policies e revoga mutações diretas antigas; o frontend antigo pode não funcionar com o novo
+  banco. Planeje janela e rollback coordenados; não basta reverter apenas o JavaScript.
+
+4. DECISÕES DE PRODUTO / LIMITAÇÕES
+- Premium R$29,90/mês ou R$299/ano; Plus R$49,90 ou R$499; Empresas R$79,90 ou R$799 (prévia).
+- Um grupo próprio por titular novo; Premium inclui 2 pessoas no total e Plus 5. Admin/override: 5.
+- Grupos legados preservados. O primeiro administrador ativo pela data de entrada foi escolhido como
+  titular quando não havia titular no schema anterior; grupos sem admin permanecem para revisão manual.
+- Membros existentes não são removidos automaticamente em downgrade; novos convites/aceites ficam
+  bloqueados se o titular não tem capacidade. Membro convidado não precisa de outra assinatura para o grupo.
+- Dados familiares não são debitados da conta pessoal automaticamente. Balanço familiar é apenas
+  acerto pendente das divisões. Pagador já conta como pago na divisão criada.
+- Empresas: piloto de acesso e papéis (titular/admin/gestor/colaborador), tabelas isoladas, até 5 usuários,
+  uma empresa própria por titular. Fluxo de caixa, pró-labore, faturamento e relatórios empresariais ainda
+  não implementados neste pacote. Os papéis não dão acesso a módulos financeiros empresariais inexistentes.
+- Cobrança, cancelamento comercial, trial real com expiração, automações Plus e WhatsApp continuam
+  pendentes; a página não ativa assinatura nem apresenta contagem fictícia de 7 dias.
+- Nenhuma chave, senha, token, .env ou dados reais incluídos.
+
+5. VALIDAÇÃO REALIZADA NO AMBIENTE DE PREPARAÇÃO
+- Instalação dos 21 arquivos testada em uma cópia do ZIP fornecido e nova execução sem mudanças.
+- 17 arquivos JS/JSX integrados analisados pelo parser TypeScript: 0 erros de sintaxe.
+- 7 verificações unitárias da divisão familiar e saldo pendente aprovadas.
+- SHA-256 de src/index.css e src/pages/Dashboard.jsx permaneceu igual após a instalação de teste.
+- NÃO executados: build Vite completo (dependências não instaladas no ambiente de preparação), execução
+  PostgreSQL/Supabase, validação RLS real, testes E2E ou visual no iPhone. Não afirmar pronto para PROD.

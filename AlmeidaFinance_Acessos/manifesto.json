@@ -1,0 +1,18 @@
+{
+  "src/hooks/useFamilyExpenseSplits.js": "f4dbc96657df05b85c1e3cd9bb86e7ea067bae7f8c73722552254f448bfaacbd",
+  "src/hooks/useFamilyGoals.js": "45dbf3cebe1ae21f95947ebd63f3b512791d68feeb496cd1ca86f4344a6cb1a3",
+  "src/hooks/useFamilyGroups.js": "72435bc2ecc27d454135dbc563ae244ff4ccae52c959190159f2c3ad235ca8d7",
+  "src/hooks/useFamilyInvitations.js": "130aaa3b53bab3a6c4b4bbe25524b05fc6cb45541e19003eaec6de0c8b97d8de",
+  "src/hooks/useFamilyMembers.js": "e60826a02b34135e03dbed4cb3e4f1f4560186d0471ac425303132ebd19dd9cf",
+  "src/hooks/useSubscriptionPlans.js": "91add2353f73352ebe0e36f3f3f484816ee13d03b71b397fb1c69a5167dd38dd",
+  "src/lib/afAcessos.js": null,
+  "src/pages/Acessos.jsx": null,
+  "src/pages/AlmeidaFamilia.jsx": "42f21928ebb7895198bc3fb8438570253c1261c837f2989e3bb96b40ae3931cf",
+  "src/pages/Calendario.jsx": "8868bc5c9fa6117bfffd453280219d4530410391d274a58b2cf5413410a078e6",
+  "src/pages/GrupoFamiliar.jsx": "8e3bf99f97352939618f790ffd6649b401cb0a3d9793b3e027056190106c5119",
+  "src/pages/Planos.jsx": "4a69d006f5a4a15f361f5e3a636b95426ec6bc99ebf28404584e931e3c16e36c",
+  "src/pages/PlanosAcessos.css": null,
+  "supabase/migrations/202611280001_af_acessos_familia.sql": null,
+  "supabase/migrations/202611280002_af_acessos_empresas.sql": null,
+  "supabase/migrations/202611280003_af_familia_dados.sql": null
+}

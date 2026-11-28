@@ -6,9 +6,9 @@ import './PlanosAcessos.css'
 
 const moeda = valor => valor.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 const planos = [
-  { id: 'premium', nome: 'Almeida Premium', mensal: 29.90, anual: 299, Icone: UserRound, descricao: 'Organize sua vida financeira em um só lugar.', recursos: ['Gestão financeira pessoal completa', 'Calendário financeiro', 'Receitas, despesas e cartões', 'Investimentos, metas e parcelamentos', 'Simuladores e central de importação', 'Almeida Família: titular + 1 membro', 'WhatsApp: até 100 respostas/mês¹'] },
-  { id: 'plus', nome: 'Almeida Plus', mensal: 49.90, anual: 499, Icone: Crown, destaque: true, descricao: 'Mais capacidade para você e sua família.', recursos: ['Tudo do Premium', 'Almeida Família: até 5 pessoas no total', 'WhatsApp: até 300 respostas/mês¹', 'Automações financeiras avançadas¹', 'Relatórios avançados¹', 'Suporte prioritário¹'] },
-  { id: 'empresas', nome: 'Almeida Empresas', mensal: 79.90, anual: 799, Icone: Building2, emBreve: true, descricao: 'Ambiente independente para a gestão do seu negócio.', recursos: ['Até 5 usuários no total, incluindo titular', 'Administrador, gestor e colaborador', 'Fluxo de caixa e faturamento¹', 'Contas a pagar e receber¹', 'Lucro, prejuízo e pró-labore¹', 'Relatórios empresariais¹'] },
+  { id: 'premium', nome: 'Almeida Premium', mensal: 29.90, anual: 299, Icone: UserRound, descricao: 'Organize sua vida financeira em um só lugar.', recursos: ['Gestão financeira pessoal completa', 'Calendário financeiro', 'Receitas, despesas e cartões', 'Investimentos, metas e parcelamentos', 'Simuladores e central de importação', 'Acesso individual: somente o titular', 'WhatsApp: até 100 respostas/mês¹'] },
+  { id: 'plus', nome: 'Almeida Plus', mensal: 49.90, anual: 499, Icone: Crown, destaque: true, descricao: 'Mais capacidade para você e sua família.', recursos: ['Tudo do Premium', 'Almeida Família: titular + 2 familiares (3 pessoas)', 'WhatsApp: até 300 respostas/mês¹', 'Automações financeiras avançadas¹', 'Relatórios avançados¹', 'Suporte prioritário¹'] },
+  { id: 'empresas', nome: 'Almeida Empresas', mensal: 79.90, anual: 799, Icone: Building2, emBreve: true, descricao: 'Finanças pessoais, familiares e empresariais em ambientes separados.', recursos: ['4 pessoas: titular + 2 familiares + 1 colaborador', 'Ambiente pessoal, família e empresa; acessos independentes', 'Fluxo de caixa e faturamento¹', 'Contas a pagar e receber¹', 'Lucro, prejuízo e pró-labore¹', 'Relatórios empresariais¹'] },
 ]
 
 export default function Planos() {

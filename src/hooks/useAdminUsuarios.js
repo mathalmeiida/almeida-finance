@@ -33,7 +33,7 @@ export function useAdminUsuarios() {
     try {
       const { data, error } = await supabase
         .from('perfis')
-        .select('id, nome, email, criado_em, ultimo_acesso, onboarding_concluido, papel, ativo')
+        .select('id, nome, email, criado_em, ultimo_acesso, onboarding_concluido, papel, ativo, subscription_plan')
         .order('criado_em', { ascending: false })
       if (error) throw error
       setUsuarios(data || [])
@@ -52,7 +52,7 @@ export function useAdminUsuarios() {
       .from('perfis')
       .update({ ativo })
       .eq('id', id)
-      .select('id, nome, email, criado_em, ultimo_acesso, onboarding_concluido, papel, ativo')
+      .select('id, nome, email, criado_em, ultimo_acesso, onboarding_concluido, papel, ativo, subscription_plan')
       .single()
     if (error) throw error
     setUsuarios(prev => prev.map(u => (u.id === id ? data : u)))
@@ -73,7 +73,7 @@ export function useAdminUsuarios() {
       .from('perfis')
       .update({ onboarding_concluido: false })
       .eq('id', id)
-      .select('id, nome, email, criado_em, ultimo_acesso, onboarding_concluido, papel, ativo')
+      .select('id, nome, email, criado_em, ultimo_acesso, onboarding_concluido, papel, ativo, subscription_plan')
       .single()
     if (error) throw error
     setUsuarios(prev => prev.map(u => (u.id === id ? data : u)))

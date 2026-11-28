@@ -1,0 +1,16 @@
+/* Exclusivo da visão familiar. Nenhuma regra global. */
+.af-familia-visao{display:grid;gap:14px;min-width:0;align-items:start}
+.af-familia-visao .af-familia-mes{display:flex;justify-content:space-between;align-items:center;gap:8px;text-transform:capitalize}
+.af-familia-visao .af-familia-mes button{min-height:44px;min-width:44px;display:grid;place-items:center;color:var(--af-accent)}
+.af-familia-visao .af-familia-dias{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;text-align:center;margin-block:10px}
+.af-familia-visao .af-familia-dias button{min-height:42px;border-radius:10px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px}
+.af-familia-visao .af-familia-dias button[aria-current=date]{box-shadow:inset 0 0 0 1px var(--af-accent)}
+.af-familia-visao .af-familia-dias button[aria-pressed=true]{background:#801d39;color:white}
+.af-familia-visao .af-familia-ponto{width:5px;height:5px;border-radius:100%;background:transparent}.af-familia-visao .af-familia-ponto.ativo{background:currentColor}
+.af-familia-visao .af-familia-resumo{padding:20px;border-radius:20px;background:linear-gradient(140deg,#801d39,#420d1d);color:#fff;min-width:0}
+.af-familia-visao .af-familia-resumo strong{display:block;font-size:clamp(1.5rem,4vw,2.2rem);overflow-wrap:anywhere;margin:5px 0 18px}
+.af-familia-visao .af-familia-resumo-linha{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;border-top:1px solid #ffffff40;padding-top:12px}
+.af-familia-visao .af-familia-resumo-linha b{display:block;overflow-wrap:anywhere}.af-familia-visao .af-familia-resumo small{display:block;color:#f4e5e9}
+.af-familia-visao .af-familia-atalhos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.af-familia-visao .af-familia-atalhos button{display:flex;align-items:center;justify-content:center;gap:8px;min-height:48px}
+.af-familia-visao .af-familia-progresso{height:8px;border-radius:20px;background:var(--af-soft);overflow:hidden}.af-familia-visao .af-familia-progresso>div{height:100%;background:var(--af-accent)}
+@media(min-width:900px){.af-familia-visao{grid-template-columns:repeat(2,minmax(0,1fr))}.af-familia-visao .af-familia-cal{grid-row:span 2}}
