@@ -123,5 +123,12 @@ assert('detecta iPhone, iPad e Windows', plataformaDispositivo({ userAgent: 'Moz
 assert('login protegido contra chamadas simultâneas', src('src/contexts/AuthContext.jsx').includes('semConcorrencia(() => supabase.auth.signInWithPasskey())'))
 assert('exclusão reconsulta o servidor', conf.includes('passkey.delete({ passkeyId: id })') && conf.includes('listaPasskeys(data)'))
 
+console.log('\n# Empresas: estornos na interface')
+const emp = src('src/components/EmpresaFinanceiro.jsx')
+assert('estorno usa a RPC do servidor com motivo', emp.includes("rpc('af_empresa_estornar_movimento'") && emp.includes('p_motivo'))
+assert('botão de estorno só para titular e admin', emp.includes("podeExcluir && <button type={'button'} className={'text-red-600 font-semibold'}"))
+assert('exclusão bloqueada com pagamento ativo na interface', emp.includes('disabled={busy || !podeExcluirLancamento(l, movs)}') && emp.includes('if (!podeExcluirLancamento(l, movs))'))
+assert('estornados exibem data e motivo', emp.includes('m.motivo_estorno') && emp.includes('estornado,estornado_em,motivo_estorno'))
+
 console.log(falhas === 0 ? '\nOK — todos os testes passaram' : '\n' + falhas + ' FALHA(S)')
 process.exit(falhas === 0 ? 0 : 1)

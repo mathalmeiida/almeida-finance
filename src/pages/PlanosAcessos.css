@@ -28,3 +28,11 @@
 .tema-preto .af-indicador-receita strong,.tema-escuro .af-indicador-receita strong,.tema-preto .af-valor-receita,.tema-escuro .af-valor-receita{color:#6ee7b7}
 .tema-preto .af-indicador-despesa strong,.tema-escuro .af-indicador-despesa strong,.tema-preto .af-indicador-negativo strong,.tema-escuro .af-indicador-negativo strong,.tema-preto .af-valor-despesa,.tema-escuro .af-valor-despesa{color:#fca5a5}
 @media (prefers-color-scheme:dark){.tema-automatico .af-indicador-receita strong,.tema-automatico .af-valor-receita{color:#6ee7b7}.tema-automatico .af-indicador-despesa strong,.tema-automatico .af-indicador-negativo strong,.tema-automatico .af-valor-despesa{color:#fca5a5}}
+
+.af-status{display:inline-flex;align-items:center;border-radius:999px;padding:2px 8px;font-size:.7rem;font-weight:700;white-space:nowrap}
+.af-status-pendente{background:rgb(245 158 11/.12);color:#92400e}
+.af-status-atrasado{background:rgb(220 38 38/.1);color:#b91c1c}
+.af-status-pago,.af-status-recebido{background:rgb(16 185 129/.12);color:#047857}
+.tema-preto .af-status-pendente,.tema-escuro .af-status-pendente{color:#fcd34d}
+.tema-preto .af-status-atrasado,.tema-escuro .af-status-atrasado{color:#fca5a5}
+.tema-preto .af-status-pago,.tema-escuro .af-status-pago,.tema-preto .af-status-recebido,.tema-escuro .af-status-recebido{color:#6ee7b7}
