@@ -14,3 +14,24 @@ export const mensagemAcesso = erro => {
   if (erro?.code === 'PGRST202' || erro?.code === '42P01' || erro?.code === '42883') return 'O ambiente ainda não possui a atualização de acessos. Confirme as migrations no Supabase DEV.'
   return erro?.message || (typeof erro === 'string' ? erro : 'Não foi possível concluir a operação.')
 }
+
+export function linkConvite(tipo, id) {
+  const url = new URL(tipo === 'familia' ? '/familia' : window.location.pathname, window.location.origin)
+  if (tipo === 'empresa') url.searchParams.set('aba', 'empresas')
+  url.searchParams.set('convite', id)
+  return url.href
+}
+export async function copiarConvite(tipo, id) {
+  const link = linkConvite(tipo, id)
+  try {
+    await navigator.clipboard.writeText(link)
+    window.alert('Link copiado!')
+  } catch {
+    window.prompt('Copie o link do convite:', link)
+  }
+}
+export function whatsappConvite(tipo, id) {
+  const ambiente = tipo === 'familia' ? 'Almeida Família' : 'Almeida Empresas'
+  const mensagem = `Você recebeu um convite para ${ambiente}. Entre ou cadastre-se com o e-mail convidado e confirme seu e-mail. Abra a área de convites recebidos para aceitar: ${linkConvite(tipo, id)}`
+  return `https://wa.me/?text=${encodeURIComponent(mensagem)}`
+}
