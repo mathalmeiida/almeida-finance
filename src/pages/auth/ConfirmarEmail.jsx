@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { CheckCircle2, AlertCircle } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
+import { lerConvite } from '../../lib/conviteDestino'
 import LogoMarca from '../../components/LogoMarca'
 
 // ─── Callback de confirmação de e-mail ────────────────────────────────────────
@@ -62,7 +63,7 @@ export default function ConfirmarEmail() {
           // Mantemos o loading até a navegação para nunca exibir tela branca.
           setEstado('processando')
           setMensagem('E-mail confirmado! Entrando na sua conta...')
-          navigate('/', { replace: true })
+          navigate(lerConvite() || '/', { replace: true })
         } else {
           // E-mail confirmado, mas sem sessão (ex.: provedor exige login manual).
           setEstado('sucesso')

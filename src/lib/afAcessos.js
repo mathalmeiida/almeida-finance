@@ -16,7 +16,7 @@ export const mensagemAcesso = erro => {
 }
 
 export function linkConvite(tipo, id) {
-  const url = new URL(tipo === 'familia' ? '/familia' : window.location.pathname, window.location.origin)
+  const url = new URL(tipo === 'familia' ? '/familia' : '/acessos', window.location.origin)
   if (tipo === 'empresa') url.searchParams.set('aba', 'empresas')
   url.searchParams.set('convite', id)
   return url.href
@@ -32,6 +32,11 @@ export async function copiarConvite(tipo, id) {
 }
 export function whatsappConvite(tipo, id) {
   const ambiente = tipo === 'familia' ? 'Almeida Família' : 'Almeida Empresas'
-  const mensagem = `Você recebeu um convite para ${ambiente}. Entre ou cadastre-se com o e-mail convidado e confirme seu e-mail. Abra a área de convites recebidos para aceitar: ${linkConvite(tipo, id)}`
+  const mensagem = `Você recebeu um convite para ${ambiente}. Entre ou cadastre-se com o e-mail convidado e confirme seu e-mail. Abra o link e aceite o convite: ${linkConvite(tipo, id)}`
   return `https://wa.me/?text=${encodeURIComponent(mensagem)}`
+}
+
+export async function renovarConvite(tipo, id, ambiente) {
+ const {error}=await supabase.rpc('af_renovar_convite',{p_tipo:tipo,p_id:id,p_ambiente:ambiente})
+ if(error) throw error
 }

@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react'
 
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom'
 
+import { guardarConvite, lerConvite, limparConvite } from './lib/conviteDestino'
 import { AuthProvider, useAuth } from './contexts/AuthContext'
 
 import { OcultarValoresProvider } from './contexts/OcultarValoresContext'
@@ -137,7 +138,7 @@ function RotaPrivada({ children }) {
     />
   }
 
-  if (!autenticado) return <Navigate to="/login" replace />
+  if (!autenticado) { guardarConvite(window.location.pathname, window.location.search); return <Navigate to="/login" replace /> }
 
   return children
 
@@ -358,6 +359,11 @@ function AreaAutenticada({ children }) {
     return <OnboardingNovo6Etapas aoConcluir={encerrarOnboarding} etapaInicial={etapaInicial} />
   }
 
+  const destinoPendente = !modoConsultoria && lerConvite()
+  if (destinoPendente) {
+    if (location.pathname + location.search === destinoPendente) limparConvite()
+    else return <Navigate to={destinoPendente} replace />
+  }
   // consultoria (visualizando outra conta) — ali ele é o consultor, não o alvo.
 
   if (!modoConsultoria && pendentesParaMim.length > 0) {
@@ -410,7 +416,7 @@ function RotaPublica({ children, destino = "/" }) {
 
   if (carregando) return <Carregando />
 
-  if (autenticado) return <Navigate to={destino} replace />
+  if (autenticado) return <Navigate to={lerConvite() || destino} replace />
 
   return children
 

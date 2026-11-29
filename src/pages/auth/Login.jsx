@@ -1,3 +1,4 @@
+import { lerConvite } from '../../lib/conviteDestino'
 import React, { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Mail, Lock, Eye, EyeOff, AlertCircle, ShieldCheck, Wallet, Target, ShoppingCart, Sparkles, Smartphone, CheckCircle2, ArrowRight } from 'lucide-react'
@@ -44,7 +45,7 @@ export default function Login() {
   const { entrar } = useAuth()
   const navigate = useNavigate()
   const [mostrarApresentacao, setMostrarApresentacao] = useState(() => {
-    if (typeof window === 'undefined') return false
+    if (typeof window === 'undefined' || lerConvite()) return false
     try { return localStorage.getItem(CHAVE_APRES_PUBLICA) !== '1' }
     catch { return false }
   })
@@ -74,7 +75,7 @@ export default function Login() {
     setErro('')
     try {
       await entrar({ email: form.email, senha: form.senha })
-      navigate('/ambientes', { replace: true })
+      navigate(lerConvite() || '/ambientes', { replace: true })
     } catch (err) {
       setErro(traduzirErro(err?.message))
     } finally {
