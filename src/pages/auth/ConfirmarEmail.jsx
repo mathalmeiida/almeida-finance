@@ -1,3 +1,4 @@
+import { urlBaseApp } from '../../lib/dominio.js'
 import React, { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { CheckCircle2, AlertCircle } from 'lucide-react'
@@ -93,7 +94,7 @@ export default function ConfirmarEmail() {
       const { error } = await supabase.auth.resend({
         type: 'signup',
         email,
-        options: { emailRedirectTo: `${window.location.origin}/auth/callback` },
+        options: { emailRedirectTo: `${urlBaseApp()}/auth/callback` },
       })
       if (error) throw error
       setAvisoReenvio('Enviamos um novo link de confirmação. Verifique seu e-mail.')

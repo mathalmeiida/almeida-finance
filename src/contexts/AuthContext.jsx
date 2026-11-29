@@ -1,3 +1,4 @@
+import { urlBaseApp } from '../lib/dominio.js'
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react'
 
 import { supabase } from '../lib/supabase'
@@ -539,7 +540,7 @@ export function AuthProvider({ children }) {
         // origem atual (produção na Vercel ou localhost) + a rota de callback,
         // que processa o retorno na MESMA aba. Esta URL precisa estar liberada
         // em Authentication → URL Configuration → Redirect URLs no Supabase.
-        emailRedirectTo: `${window.location.origin}/auth/callback`,
+        emailRedirectTo: `${urlBaseApp()}/auth/callback`,
 
       },
 
@@ -606,7 +607,7 @@ export function AuthProvider({ children }) {
 
     const { error } = await supabase.auth.resetPasswordForEmail(email, {
 
-      redirectTo: `${window.location.origin}/redefinir-senha`,
+      redirectTo: `${urlBaseApp()}/redefinir-senha`,
 
     })
 

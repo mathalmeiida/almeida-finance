@@ -5,6 +5,7 @@ import { useNavigate } from 'react-router-dom'
 import { User, Mail, AlertTriangle, Loader2, Trash2, LogOut, Sparkles, Eye, EyeOff, Clock, MessageSquarePlus, CheckCircle2, Palette, Check, Moon, Lock, ShieldCheck, Fingerprint } from 'lucide-react'
 
 import { useAuth } from '../contexts/AuthContext'
+import { traduzirErroPasskey, avisoAmbientePasskey } from '../lib/biometria'
 
 import { useZerarDados } from '../hooks/useZerarDados'
 
@@ -228,6 +229,8 @@ export function ConfigurarBiometria() {
 
   async function registrarPasskey() {
     setErro('')
+    const aviso = avisoAmbientePasskey({ url: import.meta.env.VITE_SUPABASE_URL, hostname: window.location.hostname })
+    if (aviso) { setErro(aviso); return }
     setRegistrando(true)
     try {
       if (!supabase.auth?.registerPasskey) {
@@ -244,7 +247,7 @@ export function ConfigurarBiometria() {
         setCredenciais(listaPasskeys(lista))
       }
     } catch (err) {
-      setErro(err.message || 'Erro ao registrar biometria. Tente novamente.')
+      setErro(traduzirErroPasskey(err) || '')
       console.error('[Biometria] Erro ao registrar:', err)
     } finally {
       setRegistrando(false)

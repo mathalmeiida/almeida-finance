@@ -1,3 +1,4 @@
+import { urlBaseApp } from './dominio.js'
 import { supabase } from './supabase'
 export async function familiaAcao(acao, args = {}) {
   const { data, error } = await supabase.rpc('af_familia_acao', { p_acao: acao, ...args })
@@ -16,7 +17,7 @@ export const mensagemAcesso = erro => {
 }
 
 export function linkConvite(tipo, id) {
-  const url = new URL(tipo === 'familia' ? '/familia' : '/acessos', window.location.origin)
+  const url = new URL(tipo === 'familia' ? '/familia' : '/acessos', urlBaseApp())
   if (tipo === 'empresa') url.searchParams.set('aba', 'empresas')
   url.searchParams.set('convite', id)
   return url.href

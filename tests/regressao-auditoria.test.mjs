@@ -1,6 +1,7 @@
 // Regressão dos defeitos corrigidos na auditoria (biometria, estorno, custo de vida, extrato).
 import { readFileSync } from 'fs'
-import { suportaPasskey, traduzirErroPasskey } from '../src/lib/biometria.js'
+import { suportaPasskey, traduzirErroPasskey, avisoAmbientePasskey, ambienteSupabase } from '../src/lib/biometria.js'
+import { urlBaseApp, URL_PROD, DOMINIO_PROD as DOMINIO } from '../src/lib/dominio.js'
 import { textoPDFParaTransacoes, detectarTipoDocumento } from '../src/lib/importacaoLeitura.js'
 import { normalizarConfigAtalhos } from '../src/lib/atalhosHome.js'
 
@@ -19,6 +20,30 @@ assert('usuário cancelou', /cancelada/.test(traduzirErroPasskey({ name: 'NotAll
 assert('navegador incompatível', /não oferece biometria/.test(traduzirErroPasskey({ message: 'Browser does not support WebAuthn' })))
 assert('desafio expirado', /expirou/.test(traduzirErroPasskey({ error_code: 'webauthn_challenge_expired', message: 'x' })))
 assert('erro desconhecido tem saída por senha', /e-mail e senha/.test(traduzirErroPasskey(new Error('???'))))
+
+console.log('\n# Biometria (domínio e ambiente)')
+assert('RP ID inválido traduzido', /outro domínio/.test(traduzirErroPasskey({ name: 'SecurityError', message: 'The RP ID x is invalid for this domain' })))
+assert('código RP_ID traduzido', /outro domínio/.test(traduzirErroPasskey({ code: 'ERROR_INVALID_RP_ID', message: 'x' })))
+const PROD = 'https://ievccupeijzuzhomphwn.supabase.co', DEV = 'https://gxfcfpdwyjqcrfssxgbi.supabase.co'
+assert('localhost + PROD bloqueado', /somente em https/.test(avisoAmbientePasskey({ url: PROD, hostname: 'localhost' })))
+assert('localhost + DEV liberado', avisoAmbientePasskey({ url: DEV, hostname: 'localhost' }) === null)
+assert('PROD no domínio oficial liberado', avisoAmbientePasskey({ url: PROD, hostname: 'almeida-finance.vercel.app' }) === null)
+assert('PROD em preview da Vercel bloqueado', avisoAmbientePasskey({ url: PROD, hostname: 'almeida-finance-git-x.vercel.app' }) !== null)
+assert('DEV fora do localhost bloqueado', avisoAmbientePasskey({ url: DEV, hostname: 'almeida-finance.vercel.app' }) !== null)
+assert('IP bloqueado', /endereço IP/.test(avisoAmbientePasskey({ url: DEV, hostname: '127.0.0.1' })))
+assert('refs reconhecidos', ambienteSupabase(DEV) === 'dev' && ambienteSupabase(PROD) === 'producao')
+assert('domínio oficial correto', DOMINIO === 'almeida-finance.vercel.app' && URL_PROD === 'https://almeida-finance.vercel.app')
+assert('domínio antigo bloqueado na PROD', avisoAmbientePasskey({ url: PROD, hostname: 'almeida-finance-three.vercel.app' }) !== null)
+assert('links da PROD usam o domínio oficial mesmo em preview', urlBaseApp({ supabaseUrl: PROD, origem: 'https://almeida-finance-git-x.vercel.app' }) === 'https://almeida-finance.vercel.app')
+assert('links do DEV usam a origem local', urlBaseApp({ supabaseUrl: DEV, origem: 'http://localhost:5173' }) === 'http://localhost:5173')
+assert('DEV sem origem cai no localhost:5173', urlBaseApp({ supabaseUrl: DEV, origem: '' }) === 'http://localhost:5173')
+assert('convites, cadastro e recuperação usam urlBaseApp', src('src/lib/afAcessos.js').includes('urlBaseApp())') && src('src/contexts/AuthContext.jsx').includes('urlBaseApp()}/redefinir-senha') && src('src/contexts/AuthContext.jsx').includes('urlBaseApp()}/auth/callback') && src('src/pages/auth/ConfirmarEmail.jsx').includes('urlBaseApp()}/auth/callback'))
+assert('sem domínio antigo no código', !['src/lib/dominio.js','src/lib/biometria.js','src/lib/supabase.js','src/lib/afAcessos.js','src/contexts/AuthContext.jsx','src/pages/auth/ConfirmarEmail.jsx'].some(a => src(a).includes('almeida-finance-three')))
+const sb = src('src/lib/supabase.js')
+assert('dev bloqueia Supabase de produção', sb.includes('import.meta.env.DEV && ambienteSupabase(supabaseUrl)'))
+const confB = src('src/pages/Configuracoes.jsx'), loginB = src('src/pages/auth/Login.jsx')
+assert('cadastro e login verificam o domínio', confB.includes('avisoAmbientePasskey(') && loginB.includes('avisoAmbientePasskey('))
+assert('erro de cadastro traduzido', confB.includes('setErro(traduzirErroPasskey(err)'))
 
 console.log('\n# Biometria (chamadas à API instalada)')
 const conf = src('src/pages/Configuracoes.jsx')

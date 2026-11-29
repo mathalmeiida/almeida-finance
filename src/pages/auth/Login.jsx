@@ -2,7 +2,7 @@ import { lerConvite } from '../../lib/conviteDestino'
 import React, { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Mail, Lock, Eye, EyeOff, AlertCircle, ShieldCheck, Wallet, Target, ShoppingCart, Sparkles, Smartphone, CheckCircle2, ArrowRight, Fingerprint } from 'lucide-react'
-import { suportaPasskey, traduzirErroPasskey } from '../../lib/biometria'
+import { suportaPasskey, traduzirErroPasskey, avisoAmbientePasskey } from '../../lib/biometria'
 import { useAuth } from '../../contexts/AuthContext'
 import Apresentacao from '../../components/Apresentacao'
 import './LoginPwa.css'
@@ -86,6 +86,8 @@ export default function Login() {
   }
   async function handleBiometria() {
     if (carregando) return
+    const aviso = avisoAmbientePasskey({ url: import.meta.env.VITE_SUPABASE_URL, hostname: window.location.hostname })
+    if (aviso) { setErro(aviso); return }
     setCarregando(true)
     setErro('')
     try {
