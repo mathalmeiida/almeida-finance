@@ -14,3 +14,8 @@
 .af-familia-visao .af-familia-atalhos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.af-familia-visao .af-familia-atalhos button{display:flex;align-items:center;justify-content:center;gap:8px;min-height:48px}
 .af-familia-visao .af-familia-progresso{height:8px;border-radius:20px;background:var(--af-soft);overflow:hidden}.af-familia-visao .af-familia-progresso>div{height:100%;background:var(--af-accent)}
 @media(min-width:900px){.af-familia-visao{grid-template-columns:repeat(2,minmax(0,1fr))}.af-familia-visao .af-familia-cal{grid-row:span 2}}
+
+/* Identidade premium: segue a cor do tema do usuário. */
+.af-familia-visao .af-familia-resumo{background:linear-gradient(140deg,rgb(var(--marca)),#420d1d);box-shadow:0 12px 28px -14px rgb(var(--marca)/.6)}
+.af-familia-visao .af-familia-dias button[aria-pressed=true]{background:rgb(var(--marca))}
+.af-familia-visao .af-familia-progresso>div{background:linear-gradient(90deg,rgb(var(--marca)),rgb(var(--marca)/.7))}
