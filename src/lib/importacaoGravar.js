@@ -6,6 +6,7 @@
 
 import { normalizarExistentes } from './importacaoRegras.js'
 import { parcelaCompraNoMes } from './faturaCartao.js'
+import { invalidarPorTabela } from './cacheDados.js'
 
 const LOTE = 50
 const somarDias = (iso, n) => new Date(Date.parse(`${iso}T12:00:00Z`) + n * 86400000).toISOString().slice(0, 10)
@@ -69,6 +70,7 @@ export async function gravarRegistros(supabase, { usuarioId, registros, criarMov
         falhas.push({ tabela, quantidade: lote.length, mensagem: error?.message || 'O banco não confirmou a gravação.' })
         continue
       }
+      invalidarPorTabela(usuarioId, tabela)
       lote.forEach((r, j) => gravados.push({ ...r.ref, tabela, id: data[j].id }))
     }
   }
@@ -95,6 +97,7 @@ export async function gravarRegistros(supabase, { usuarioId, registros, criarMov
           .select('id')
           .single()
         if (error) throw error
+        invalidarPorTabela(usuarioId, 'beneficios_movimentacoes')
         m = data
       }
       gravados.push({ ...r.ref, tabela: 'beneficios_movimentacoes', id: m?.id ?? null })

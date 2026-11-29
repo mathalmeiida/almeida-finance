@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react'
+import React, { Suspense, useState, useEffect, useCallback, useMemo } from 'react'
 
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom'
 
@@ -13,12 +13,12 @@ import { useOnboarding } from './hooks/useOnboarding'
 
 import Layout from './components/Layout'
 
-import Onboarding from './pages/Onboarding'
 import OnboardingNovo6Etapas from './pages/OnboardingNovo6Etapas'
-import OnboardingNovo from './pages/OnboardingNovo'
 import ApresentacaoNova from './pages/ApresentacaoNova'
-import RegistrarRapido from './pages/RegistrarRapido'
-import Calendario from './pages/Calendario'
+
+import RotaFallback from './components/RotaFallback'
+import { carregarRota } from './lib/carregarRota'
+import { registrarPreload } from './lib/preloadRotas'
 
 import ErrorBoundary from './components/ErrorBoundary'
 
@@ -34,60 +34,24 @@ import { useConsultoriaAcessos } from './hooks/useConsultoriaAcessos'
 
 import Dashboard from './pages/Dashboard'
 
-import PaginaCenarios from './pages/PaginaCenarios'
-import MinhaEvolucao from './pages/MinhaEvolucao'
 
-import Receitas from './pages/Receitas'
 
-import Despesas from './pages/Despesas'
 
-import Cartoes from './pages/Cartoes'
 
-import Beneficios from './pages/Beneficios'
 
-import Projecao from './pages/Projecao'
 
-import PossoComprar from './pages/PossoCComprar'
 
-import Metas from './pages/Metas'
 
-import Mais from './pages/Mais'
 
 // Subpáginas do menu Mais
-import PerfilPage from './pages/mais/Perfil'
-import FuncionalidadesPage from './pages/mais/Funcionalidades'
-import AjudaFeedbackPage from './pages/mais/AjudaFeedback'
-import SobreAppPage from './pages/mais/SobreApp'
 
-import Consultoria from './pages/Consultoria'
 
-import Configuracoes from './pages/Configuracoes'
 
-import ReverApresentacao from './pages/ReverApresentacao'
 
-import Investimentos from './pages/Investimentos'
 
-import CustoDeVida from './pages/CustoDeVida'
-import SaudeFinanceira from './pages/SaudeFinanceira'
-import AlertasFinanceiros from './pages/AlertasFinanceiros'
-import AssinaturasPage from './pages/AssinaturasPage'
-import ReservaEmergenciaPage from './pages/ReservaEmergenciaPage'
-import FechamentoMensal from './pages/FechamentoMensal'
-import PlanejadorDividas from './pages/PlanejadorDividas'
 
-import AlmeidaFamilia from './pages/AlmeidaFamilia'
-import GrupoFamiliar from './pages/GrupoFamiliar'
-import Planos from './pages/Planos'
-import Acessos from './pages/Acessos'
-import Ambientes from './pages/Ambientes'
-import AdminPlanos from './pages/admin/AdminPlanos'
 
-import ImportacaoInteligente from './pages/ImportacaoInteligente'
-import CentralImportacao from './pages/CentralImportacao'
-import ExportarDados from './pages/ExportarDados'
 
-import Admin from './pages/Admin'
-import AdminWhatsApp from './pages/admin/AdminWhatsApp'
 
 // Páginas públicas (autenticação)
 
@@ -100,6 +64,69 @@ import RecuperarSenha from './pages/auth/RecuperarSenha'
 import RedefinirSenha from './pages/auth/RedefinirSenha'
 
 import ConfirmarEmail from './pages/auth/ConfirmarEmail'
+
+// Páginas carregadas sob demanda (code splitting). `carregar` centraliza o lazy
+// para que a recuperação de falha de chunk (tarefa 5.3) seja plugada num só ponto.
+const carregar = carregarRota
+
+const OnboardingNovo = carregar(() => import('./pages/OnboardingNovo'))
+const RegistrarRapido = carregar(() => import('./pages/RegistrarRapido'))
+const Calendario = carregar(() => import('./pages/Calendario'))
+const PaginaCenarios = carregar(() => import('./pages/PaginaCenarios'))
+const MinhaEvolucao = carregar(() => import('./pages/MinhaEvolucao'))
+const Receitas = carregar(() => import('./pages/Receitas'))
+const Despesas = carregar(() => import('./pages/Despesas'))
+const Cartoes = carregar(() => import('./pages/Cartoes'))
+const Beneficios = carregar(() => import('./pages/Beneficios'))
+const Projecao = carregar(() => import('./pages/Projecao'))
+const PossoComprar = carregar(() => import('./pages/PossoCComprar'))
+const Metas = carregar(() => import('./pages/Metas'))
+const Mais = carregar(() => import('./pages/Mais'))
+const PerfilPage = carregar(() => import('./pages/mais/Perfil'))
+const FuncionalidadesPage = carregar(() => import('./pages/mais/Funcionalidades'))
+const AjudaFeedbackPage = carregar(() => import('./pages/mais/AjudaFeedback'))
+const SobreAppPage = carregar(() => import('./pages/mais/SobreApp'))
+const Consultoria = carregar(() => import('./pages/Consultoria'))
+const Configuracoes = carregar(() => import('./pages/Configuracoes'))
+const ReverApresentacao = carregar(() => import('./pages/ReverApresentacao'))
+const Investimentos = carregar(() => import('./pages/Investimentos'))
+const CustoDeVida = carregar(() => import('./pages/CustoDeVida'))
+const SaudeFinanceira = carregar(() => import('./pages/SaudeFinanceira'))
+const AlertasFinanceiros = carregar(() => import('./pages/AlertasFinanceiros'))
+const AssinaturasPage = carregar(() => import('./pages/AssinaturasPage'))
+const ReservaEmergenciaPage = carregar(() => import('./pages/ReservaEmergenciaPage'))
+const FechamentoMensal = carregar(() => import('./pages/FechamentoMensal'))
+const PlanejadorDividas = carregar(() => import('./pages/PlanejadorDividas'))
+const AlmeidaFamilia = carregar(() => import('./pages/AlmeidaFamilia'))
+const GrupoFamiliar = carregar(() => import('./pages/GrupoFamiliar'))
+const Planos = carregar(() => import('./pages/Planos'))
+const Acessos = carregar(() => import('./pages/Acessos'))
+const Ambientes = carregar(() => import('./pages/Ambientes'))
+const AdminPlanos = carregar(() => import('./pages/admin/AdminPlanos'))
+const ImportacaoInteligente = carregar(() => import('./pages/ImportacaoInteligente'))
+const CentralImportacao = carregar(() => import('./pages/CentralImportacao'))
+const ExportarDados = carregar(() => import('./pages/ExportarDados'))
+const Admin = carregar(() => import('./pages/Admin'))
+const AdminWhatsApp = carregar(() => import('./pages/admin/AdminWhatsApp'))
+
+// Registro de pré-carregamento (hover/touch/focus nos itens de navegação)
+;[
+  ['/registrar', RegistrarRapido], ['/calendario', Calendario], ['/e-se', PaginaCenarios],
+  ['/minha-evolucao', MinhaEvolucao], ['/receitas', Receitas], ['/despesas', Despesas],
+  ['/cartoes', Cartoes], ['/beneficios', Beneficios], ['/projecao', Projecao],
+  ['/posso-comprar', PossoComprar], ['/metas', Metas], ['/mais', Mais],
+  ['/mais/perfil', PerfilPage], ['/mais/funcionalidades', FuncionalidadesPage],
+  ['/mais/ajuda', AjudaFeedbackPage], ['/mais/sobre', SobreAppPage],
+  ['/consultoria', Consultoria], ['/configuracoes', Configuracoes],
+  ['/investimentos', Investimentos], ['/custo-de-vida', CustoDeVida],
+  ['/saude-financeira', SaudeFinanceira], ['/alertas', AlertasFinanceiros],
+  ['/assinaturas', AssinaturasPage], ['/reserva-emergencia', ReservaEmergenciaPage],
+  ['/fechamento', FechamentoMensal], ['/planejador-dividas', PlanejadorDividas],
+  ['/familia', AlmeidaFamilia], ['/planos', Planos], ['/acessos', Acessos],
+  ['/ambientes', Ambientes], ['/admin/planos', AdminPlanos],
+  ['/central-importacao', CentralImportacao], ['/importacao', ImportacaoInteligente],
+  ['/exportar-dados', ExportarDados], ['/admin', Admin], ['/admin/whatsapp', AdminWhatsApp],
+].forEach(([caminho, comp]) => registrarPreload(caminho, comp))
 
 // Tela de carregamento enquanto verifica a sessão
 
@@ -426,6 +453,7 @@ function Rotas() {
 
   return (
 
+    <Suspense fallback={<RotaFallback />}>
     <Routes>
 
       {/* Rotas públicas */}
@@ -478,7 +506,7 @@ function Rotas() {
 
             <Layout>
 
-              <Routes>
+                            <Routes>
 
                 <Route path="/" element={<Dashboard />} />
                 <Route path="/registrar" element={<RegistrarRapido />} />
@@ -548,6 +576,7 @@ function Rotas() {
                 <Route path="*" element={<Navigate to="/" replace />} />
 
               </Routes>
+              
 
             </Layout>
 
@@ -564,6 +593,7 @@ function Rotas() {
       />
 
     </Routes>
+    </Suspense>
 
   )
 

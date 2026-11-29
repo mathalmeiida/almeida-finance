@@ -2,6 +2,8 @@
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../contexts/AuthContext'
 import { bloquearSeConsultoria } from '../lib/consultoriaGuard'
+import { invalidarUsuario } from '../lib/queryCache'
+import { AMBIENTE_CACHE } from '../lib/cacheDados'
 
 export function useZerarDados() {
   const { usuario, modoConsultoria } = useAuth()
@@ -38,6 +40,9 @@ export function useZerarDados() {
         'Falha ao zerar dados financeiros. Operação não foi concluída.'
       )
     }
+
+    // Os dados em cache (receitas, despesas, cartões...) deixaram de existir no banco.
+    invalidarUsuario(AMBIENTE_CACHE, usuario.id)
 
     // SUCESSO: todos os dados financeiros foram excluídos atomicamente.
     // Agora limpamos o armazenamento local (só após confirmação de sucesso).

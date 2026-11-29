@@ -1,8 +1,9 @@
 import { semConcorrencia } from '../lib/biometria.js'
 import { urlBaseApp } from '../lib/dominio.js'
-import React, { createContext, useContext, useEffect, useRef, useState } from 'react'
+import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
 
 import { supabase } from '../lib/supabase'
+import { limparTudo } from '../lib/queryCache.js'
 
 
 
@@ -431,6 +432,9 @@ export function AuthProvider({ children }) {
 
 
 
+        // Logout, USER_DELETED ou troca de usuário: nunca reaproveitar dados em cache.
+        if (mudouUsuario || _event === 'SIGNED_OUT' || _event === 'USER_DELETED') limparTudo()
+
         if (mudouUsuario) {
 
           console.log('[AuthContext] Usuário mudou de', idAnterior?.substring(0,8), 'para', idNovo?.substring(0,8))
@@ -595,7 +599,11 @@ export function AuthProvider({ children }) {
       }
     } catch { /* logout continua mesmo sem rede */ }
 
+    limparTudo()
+
     const { error } = await supabase.auth.signOut()
+
+    limparTudo()
 
     if (error) throw error
 
@@ -858,6 +866,7 @@ export function AuthProvider({ children }) {
     if (error) throw error
 
     // Desativado com sucesso → encerra a sessão.
+    limparTudo()
     await supabase.auth.signOut()
 
   }
@@ -951,6 +960,7 @@ export function AuthProvider({ children }) {
 
     }
 
+    limparTudo() // troca de alvo: descarta dados do alvo anterior
     setPerfilCliente(data)
 
     setConsultoriaAlvo({ id: cliente.id, nome: data.nome || cliente.nome || cliente.email || 'cliente', email: data.email || cliente.email || '' })
@@ -963,6 +973,8 @@ export function AuthProvider({ children }) {
 
   // Sai do modo consultoria e volta a ver os próprios dados.
   function sairModoConsultoria() {
+
+    limparTudo()
 
     setConsultoriaAlvo(null)
 
@@ -1042,7 +1054,9 @@ export function AuthProvider({ children }) {
 
 
 
-  const valor = {
+  // As funcoes expostas sao closures sobre o estado do provider; o value so e
+  // recriado quando algum desses estados muda (o resto e derivado ou ref estavel).
+  const valor = useMemo(() => ({
 
     usuario,
 
@@ -1106,7 +1120,8 @@ export function AuthProvider({ children }) {
 
     tentarNovamente,
 
-  }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }), [usuario, perfil, perfilCliente, consultoriaAlvo, carregando, erroCarregamento, corTemaLocal])
 
 
 

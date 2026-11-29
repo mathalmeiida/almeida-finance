@@ -1201,7 +1201,7 @@ export default function Onboarding({ aoConcluir, etapaInicial = '' }) {
           {etapa === RETOMAR && (
             <div className="py-2" data-testid="onboarding-retomar">
               <div className="flex items-center gap-3 mb-4">
-                <img src="/branding/af-icone.png" alt="Almeida Finance" className="w-12 h-auto flex-shrink-0" />
+                <img src="/branding/af-icone.png" alt="Almeida Finance" width="48" height="48" decoding="async" className="w-12 h-auto flex-shrink-0" />
                 <div className="min-w-0">
                   <h1 className="text-lg font-bold text-gray-900 leading-tight">Bem-vindo de volta</h1>
                   <p className="text-xs text-gray-500 mt-0.5">Sua configuração ficou pela metade.</p>

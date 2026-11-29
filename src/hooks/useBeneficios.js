@@ -3,6 +3,8 @@ import { supabase } from '../lib/supabase'
 import { useAuth } from '../contexts/AuthContext'
 import { bloquearSeConsultoria } from '../lib/consultoriaGuard'
 import { hojeISO, partesHojeBrasil } from '../lib/utils'
+import { obterOuBuscar } from '../lib/queryCache'
+import { AMBIENTE_CACHE, invalidarDados } from '../lib/cacheDados'
 import { efeitoNoSaldo, calcularSaldo, totalGastoNoMesCompetencia } from '../lib/beneficiosCalculos'
 
 export { efeitoNoSaldo }
@@ -15,7 +17,8 @@ export function useBeneficios() {
   const [carregando, setCarregando] = useState(true)
   const [erro, setErro] = useState(null)
 
-  const buscar = useCallback(async () => {
+  // Mantém select('*'): linhas inteiras alimentam edição, saldo derivado e exportação.
+  const buscar = useCallback(async (forcar = false) => {
     if (!idEfetivo) {
       setBeneficios([])
       setMovimentacoes([])
@@ -25,14 +28,22 @@ export function useBeneficios() {
     setCarregando(true)
     setErro(null)
     try {
+      // Recarga explícita (forcar) descarta o cache antes de ler.
+      if (forcar === true) invalidarDados(idEfetivo, 'beneficios')
       const [b, m] = await Promise.all([
-        supabase.from('beneficios').select('*').eq('usuario_id', idEfetivo).order('criado_em', { ascending: true }),
-        supabase.from('beneficios_movimentacoes').select('*').eq('usuario_id', idEfetivo).order('data', { ascending: false }),
+        obterOuBuscar(AMBIENTE_CACHE, idEfetivo, 'beneficios', {}, async () => {
+          const { data, error } = await supabase.from('beneficios').select('*').eq('usuario_id', idEfetivo).order('criado_em', { ascending: true })
+          if (error) throw error
+          return data || []
+        }),
+        obterOuBuscar(AMBIENTE_CACHE, idEfetivo, 'beneficios-movimentacoes', {}, async () => {
+          const { data, error } = await supabase.from('beneficios_movimentacoes').select('*').eq('usuario_id', idEfetivo).order('data', { ascending: false })
+          if (error) throw error
+          return data || []
+        }),
       ])
-      if (b.error) throw b.error
-      if (m.error) throw m.error
-      setBeneficios(b.data || [])
-      setMovimentacoes(m.data || [])
+      setBeneficios([...b])
+      setMovimentacoes([...m])
     } catch (err) {
       setErro(err.message)
     } finally {
@@ -56,6 +67,7 @@ export function useBeneficios() {
       }])
       .select().single()
     if (error) throw error
+    invalidarDados(usuario.id, 'beneficios')
     setBeneficios(prev => [...prev, data])
     const ini = Number(saldo_inicial) || 0
     if (ini > 0) {
@@ -74,6 +86,7 @@ export function useBeneficios() {
       .eq('id', id).eq('usuario_id', usuario.id)
       .select().single()
     if (error) throw error
+    invalidarDados(usuario.id, 'beneficios')
     setBeneficios(prev => prev.map(b => b.id === id ? data : b))
     return data
   }
@@ -83,6 +96,7 @@ export function useBeneficios() {
     const { error } = await supabase.from('beneficios').delete()
       .eq('id', id).eq('usuario_id', usuario.id)
     if (error) throw error
+    invalidarDados(usuario.id, 'beneficios')
     setBeneficios(prev => prev.filter(b => b.id !== id))
     setMovimentacoes(prev => prev.filter(m => m.beneficio_id !== id))
   }
@@ -102,6 +116,7 @@ export function useBeneficios() {
       }])
       .select().single()
     if (error) throw error
+    invalidarDados(usuario.id, 'beneficios')
     setMovimentacoes(prev => [data, ...prev])
     return data
   }
@@ -115,6 +130,7 @@ export function useBeneficios() {
       .eq('id', id).eq('usuario_id', usuario.id)
       .select().single()
     if (error) throw error
+    invalidarDados(usuario.id, 'beneficios')
     setMovimentacoes(prev => prev.map(m => m.id === id ? data : m))
     return data
   }
@@ -124,6 +140,7 @@ export function useBeneficios() {
     const { error } = await supabase.from('beneficios_movimentacoes').delete()
       .eq('id', id).eq('usuario_id', usuario.id)
     if (error) throw error
+    invalidarDados(usuario.id, 'beneficios')
     setMovimentacoes(prev => prev.filter(m => m.id !== id))
   }
 
@@ -227,6 +244,6 @@ export function useBeneficios() {
     registrarGastoRapido,
     aplicarRecargasDoMes,
     saldoDoBeneficio, totalGastoNoMes, movsDeBeneficio, proximaRecarga,
-    recarregar: buscar,
+    recarregar: () => buscar(true),
   }
 }

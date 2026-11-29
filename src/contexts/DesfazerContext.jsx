@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useCallback, useRef } from 'react'
+import React, { createContext, useContext, useState, useCallback, useMemo, useRef } from 'react'
 
 const DesfazerContext = createContext()
 
@@ -50,8 +50,10 @@ export function DesfazerProvider({ children }) {
     limparTimeout()
   }, [limparTimeout])
 
+  const valor = useMemo(() => ({ acaoAtual, desfazer, cancelar, registrarAcao }), [acaoAtual, desfazer, cancelar, registrarAcao])
+
   return (
-    <DesfazerContext.Provider value={{ acaoAtual, desfazer, cancelar, registrarAcao }}>
+    <DesfazerContext.Provider value={valor}>
       {children}
     </DesfazerContext.Provider>
   )

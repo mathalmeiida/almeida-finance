@@ -649,7 +649,7 @@ export default function Admin() {
 
     <div className="af-admin-pro">
       <aside className="af-admin-sidebar">
-        <div className="af-admin-brand"><img src="/branding/af-icone.png" alt=""/><div><strong>Almeida Finance</strong><small>Central administrativa</small></div></div>
+        <div className="af-admin-brand"><img src="/branding/af-icone.png" alt="" width="40" height="40" decoding="async"/><div><strong>Almeida Finance</strong><small>Central administrativa</small></div></div>
         <nav aria-label="Menu administrativo" className="af-admin-nav">
         {ABAS.map(t => (
 

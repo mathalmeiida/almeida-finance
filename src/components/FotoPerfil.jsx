@@ -50,6 +50,9 @@ export default function FotoPerfil({
         <img 
           src={fotoUrl}
           alt="Foto de perfil"
+          width={{ sm: 36, md: 64, lg: 96, xl: 128 }[tamanho] || 64}
+          height={{ sm: 36, md: 64, lg: 96, xl: 128 }[tamanho] || 64}
+          decoding="async"
           className="w-full h-full object-cover"
           onError={() => setFalhou(true)}
           data-testid="foto-perfil-img"

@@ -4,6 +4,8 @@ import { supabase } from '../lib/supabase'
 import { useAuth } from '../contexts/AuthContext'
 import { bloquearSeConsultoria } from '../lib/consultoriaGuard'
 import { hojeISO } from '../lib/utils'
+import { obterOuBuscar } from '../lib/queryCache'
+import { AMBIENTE_CACHE, invalidarDados } from '../lib/cacheDados'
 
 const CAMPOS = '*, categorias (id, nome, icone, cor)'
 
@@ -96,7 +98,7 @@ export function useDespesas(mes, ano) {
   const [carregando, setCarregando] = useState(true)
   const [erro, setErro] = useState(null)
 
-  const buscar = useCallback(async () => {
+  const buscar = useCallback(async (forcar = false) => {
     if (!idEfetivo) {
       setDespesas([])
       setCarregando(false)
@@ -107,34 +109,43 @@ export function useDespesas(mes, ano) {
     setErro(null)
 
     try {
-      let query = supabase
-        .from('despesas')
-        .select(CAMPOS)
-        .eq('usuario_id', idEfetivo)
-        .order('data', { ascending: false })
+      // Recarga explícita (forcar) descarta o cache antes de ler.
+      if (forcar === true) invalidarDados(idEfetivo, 'despesas')
 
-      if (mes != null && ano != null) {
-        const inicio =
-          `${ano}-${String(mes).padStart(2, '0')}-01`
+      const data = await obterOuBuscar(
+        AMBIENTE_CACHE, idEfetivo, 'despesas',
+        { mes: mes ?? null, ano: ano ?? null },
+        async () => {
+          let query = supabase
+            .from('despesas')
+            .select(CAMPOS)
+            .eq('usuario_id', idEfetivo)
+            .order('data', { ascending: false })
 
-        const ultimoDia =
-          new Date(ano, mes, 0).getDate()
+          if (mes != null && ano != null) {
+            const inicio =
+              `${ano}-${String(mes).padStart(2, '0')}-01`
 
-        const fim =
-          `${ano}-${String(mes).padStart(2, '0')}-` +
-          String(ultimoDia).padStart(2, '0')
+            const ultimoDia =
+              new Date(ano, mes, 0).getDate()
 
-        query = query
-          .gte('data', inicio)
-          .lte('data', fim)
-      }
+            const fim =
+              `${ano}-${String(mes).padStart(2, '0')}-` +
+              String(ultimoDia).padStart(2, '0')
 
-      const { data, error } = await query
+            query = query
+              .gte('data', inicio)
+              .lte('data', fim)
+          }
 
-      if (error) throw error
+          const { data: linhas, error } = await query
+          if (error) throw error
+          return linhas || []
+        }
+      )
 
-      setDespesas(data || [])
-      return data || []
+      setDespesas([...data])
+      return data
     } catch (err) {
       console.error('[Despesas] Erro ao carregar:', err)
       setErro(err.message || 'Erro ao carregar despesas')
@@ -151,16 +162,21 @@ export function useDespesas(mes, ano) {
     }
 
     try {
-      const { data, error } = await supabase
-        .from('despesas')
-        .select(CAMPOS)
-        .eq('usuario_id', idEfetivo)
-        .eq('recorrente', true)
+      const data = await obterOuBuscar(
+        AMBIENTE_CACHE, idEfetivo, 'despesas-recorrentes', {},
+        async () => {
+          const { data: linhas, error } = await supabase
+            .from('despesas')
+            .select(CAMPOS)
+            .eq('usuario_id', idEfetivo)
+            .eq('recorrente', true)
+          if (error) throw error
+          return linhas || []
+        }
+      )
 
-      if (error) throw error
-
-      setRecorrentes(data || [])
-      return data || []
+      setRecorrentes([...data])
+      return data
     } catch (err) {
       console.error(
         '[Despesas] Erro ao carregar recorrentes:',
@@ -207,6 +223,9 @@ export function useDespesas(mes, ano) {
   }, [idEfetivo, buscar, buscarRecorrentes])
 
   async function sincronizar() {
+    // Chamada sempre após uma escrita bem-sucedida: descarta o cache de despesas.
+    invalidarDados(usuario?.id || idEfetivo, 'despesas')
+
     const resultados = await Promise.allSettled([
       buscar(),
       buscarRecorrentes()
@@ -352,6 +371,6 @@ export function useDespesas(mes, ano) {
     alterarTipo,
     anteciparPagamento,
     desfazerAntecipacao,
-    recarregar: buscar
+    recarregar: () => buscar(true)
   }
 }

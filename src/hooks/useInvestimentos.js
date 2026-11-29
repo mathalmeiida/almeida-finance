@@ -2,6 +2,8 @@ import { useState, useEffect, useCallback, useRef } from 'react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../contexts/AuthContext'
 import { bloquearSeConsultoria } from '../lib/consultoriaGuard'
+import { obterOuBuscar } from '../lib/queryCache'
+import { AMBIENTE_CACHE, invalidarDados } from '../lib/cacheDados'
 
 // Gera UUID v4 para chave de idempotência de UI (bloco de duplo-clique).
 // Usa crypto.randomUUID() quando disponível; fallback sem dependência externa.
@@ -67,7 +69,8 @@ export function useInvestimentos() {
   const opPendente = useRef(new Map())
 
   // ── Leitura ────────────────────────────────────────────────────────────────
-  const buscar = useCallback(async () => {
+  // Mantém select('*'): linhas inteiras alimentam formulários de edição, cálculos e exportação.
+  const buscar = useCallback(async (forcar = false) => {
     if (!idEfetivo) {
       setInvestimentos([])
       setMovimentacoes([])
@@ -77,22 +80,30 @@ export function useInvestimentos() {
     setCarregando(true)
     setErro(null)
     try {
+      // Recarga explícita (forcar) descarta o cache antes de ler.
+      if (forcar === true) invalidarDados(idEfetivo, 'investimentos')
       const [inv, mov] = await Promise.all([
-        supabase
-          .from('investimentos')
-          .select('*')
-          .eq('usuario_id', idEfetivo)
-          .order('criado_em', { ascending: true }),
-        supabase
-          .from('investimentos_movimentacoes')
-          .select('*')
-          .eq('usuario_id', idEfetivo)
-          .order('data', { ascending: false }),
+        obterOuBuscar(AMBIENTE_CACHE, idEfetivo, 'investimentos', {}, async () => {
+          const { data, error } = await supabase
+            .from('investimentos')
+            .select('*')
+            .eq('usuario_id', idEfetivo)
+            .order('criado_em', { ascending: true })
+          if (error) throw error
+          return data || []
+        }),
+        obterOuBuscar(AMBIENTE_CACHE, idEfetivo, 'investimentos-movimentacoes', {}, async () => {
+          const { data, error } = await supabase
+            .from('investimentos_movimentacoes')
+            .select('*')
+            .eq('usuario_id', idEfetivo)
+            .order('data', { ascending: false })
+          if (error) throw error
+          return data || []
+        }),
       ])
-      if (inv.error) throw inv.error
-      if (mov.error) throw mov.error
-      setInvestimentos(inv.data || [])
-      setMovimentacoes(mov.data || [])
+      setInvestimentos([...inv])
+      setMovimentacoes([...mov])
     } catch (err) {
       setErro(err.message)
       throw err
@@ -113,6 +124,7 @@ export function useInvestimentos() {
       .select()
       .single()
     if (error) throw error
+    invalidarDados(usuario.id, 'investimentos')
     setInvestimentos(prev => [...prev, data])
     return data
   }
@@ -127,6 +139,7 @@ export function useInvestimentos() {
       .select()
       .single()
     if (error) throw error
+    invalidarDados(usuario.id, 'investimentos')
     setInvestimentos(prev => prev.map(i => (i.id === id ? data : i)))
     return data
   }
@@ -139,6 +152,7 @@ export function useInvestimentos() {
       .eq('id', id)
       .eq('usuario_id', usuario.id)
     if (error) throw error
+    invalidarDados(usuario.id, 'investimentos')
     setInvestimentos(prev => prev.filter(i => i.id !== id))
     setMovimentacoes(prev => prev.filter(m => m.investimento_id !== id))
   }
@@ -225,6 +239,7 @@ export function useInvestimentos() {
         .select()
         .single()
       if (errMov) throw errMov
+      invalidarDados(usuario.id, 'investimentos')
 
       // 2) Atualiza os saldos da posição.
       const { data: invAtualizado, error: errUpd } = await supabase
@@ -237,9 +252,12 @@ export function useInvestimentos() {
 
       if (errUpd) {
         // O insert já persistiu; re-sincroniza o estado local com o banco.
-        await buscar()
+        await buscar(true)
         throw errUpd
       }
+
+      // Saldo da posição mudou: descarta o cache novamente.
+      invalidarDados(usuario.id, 'investimentos')
 
       // Atualiza estado local de forma otimista (sem nova leitura de rede).
       setMovimentacoes(prev => [nova, ...prev])
@@ -299,6 +317,7 @@ export function useInvestimentos() {
       .eq('id', id)
       .eq('usuario_id', usuario.id)
     if (errDel) throw errDel
+    invalidarDados(usuario.id, 'investimentos')
 
     // 2) Atualiza saldos da posição.
     const { data: invAtualizado, error: errUpd } = await supabase
@@ -311,9 +330,10 @@ export function useInvestimentos() {
 
     if (errUpd) {
       // Delete já ocorreu; re-sincroniza.
-      await buscar()
+      await buscar(true)
       throw errUpd
     }
+    invalidarDados(usuario.id, 'investimentos')
 
     // Atualiza estado local.
     setMovimentacoes(prev => prev.filter(m => m.id !== id))
@@ -396,6 +416,6 @@ export function useInvestimentos() {
     distribuicaoPorCategoria, movsDeInvestimento,
     proventosDeInvestimento, totalAportadoDeInvestimento,
     totalResgatadoDeInvestimento, rentabilidadeDeInvestimento,
-    recarregar: buscar,
+    recarregar: () => buscar(true),
   }
 }

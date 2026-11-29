@@ -293,6 +293,9 @@ export default function SeletorFotoPerfil({
                   <img 
                     src={urlFotoAtual || undefined}
                     alt="Foto atual"
+                    width="64"
+                    height="64"
+                    decoding="async"
                     className="w-16 h-16 rounded-full object-cover"
                   />
                   <div className="flex-1">

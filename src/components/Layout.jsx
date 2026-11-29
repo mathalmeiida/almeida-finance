@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react'
+import React, { useState, useEffect, useRef, useMemo, Suspense } from 'react'
 import { NavLink, useNavigate, useLocation } from 'react-router-dom'
 import {
   LayoutDashboard,
@@ -39,7 +39,9 @@ import {
 } from 'lucide-react'
 import { useAuth } from '../contexts/AuthContext'
 import NavegacaoInferior from './NavegacaoInferior'
+import { handlersPreload } from '../lib/preloadRotas'
 import LogoMarca from './LogoMarca'
+import RotaFallback from './RotaFallback'
 import FotoPerfil from './FotoPerfil'
 import MenusMobileAlmeidaFinance from './MenusMobileAlmeidaFinance'
 
@@ -105,6 +107,7 @@ function grupoDaRota(pathname) {
 function NavItem({ item, recolhida = false, subitem = false }) {
   return (
     <NavLink to={item.to} end={item.to === '/' || item.to === '/admin'} title={recolhida ? item.label : undefined}
+      {...handlersPreload(item.to)}
       aria-label={item.label}
       className={({ isActive }) => `flex items-center gap-3 rounded-xl text-sm font-medium transition-colors ${recolhida ? 'justify-center px-1 py-3' : subitem ? 'px-3 py-2.5' : 'px-3 py-3'} ${isActive ? 'bg-marca text-white shadow-sm' : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900'}`}>
       {({ isActive }) => <>
@@ -207,6 +210,17 @@ export default function Layout({ children }) {
       console.error('Erro ao sair:', err)
     }
   }
+  // Grupos visiveis: recalcula quando papel/plano/modo consultoria mudam.
+  const gruposVisiveis = useMemo(() => navGrupos.map(grupo => {
+    const itens = grupo.itens.filter(i => {
+      if (modoConsultoria && (i.adminOnly || grupo.id === 'configuracoes' || grupo.id === 'servicos')) return false
+      if (i.adminOnly && !ehAdmin) return false
+      if (i.premiumOnly && perfil?.subscription_plan === 'free') return false
+      return true
+    })
+    return { grupo, itens }
+  }), [modoConsultoria, ehAdmin, perfil?.subscription_plan])
+
   return (
     <div className="af-app-layout flex w-full max-w-full min-w-0">
       {/* ── Sidebar desktop recolhível ── */}
@@ -219,13 +233,7 @@ export default function Layout({ children }) {
           </div>}
         </div>
         <nav aria-label="Menu principal" className="flex-1 min-h-0 px-2 py-3 overflow-y-auto overflow-x-hidden space-y-1">
-          {navGrupos.map(grupo => {
-            const itens = grupo.itens.filter(i => {
-              if (modoConsultoria && (i.adminOnly || grupo.id === 'configuracoes' || grupo.id === 'servicos')) return false
-              if (i.adminOnly && !ehAdmin) return false
-              if (i.premiumOnly && perfil?.subscription_plan === 'free') return false
-              return true
-            })
+          {gruposVisiveis.map(({ grupo, itens }) => {
             if (!itens.length) return null
             if (grupo.direto) return <NavItem key={grupo.id} item={itens[0]} recolhida={recolhida} />
             const ativo = itens.some(i => rotaAtiva(location.pathname, i.to))
@@ -316,7 +324,9 @@ export default function Layout({ children }) {
             IMPORTANTE: usa flex-1 para esticar até o fim disponível sem forçar altura
             adicional. O padding pb-mobilenav já garante o espaço para o menu. */}
         <main className="flex-1 min-w-0 w-full max-w-none px-4 pt-1 pb-mobilenav md:px-6 md:pt-5 md:pb-8 xl:px-8">
-          {children}
+          <Suspense fallback={<RotaFallback />}>
+            {children}
+          </Suspense>
         </main>
       </div>
 

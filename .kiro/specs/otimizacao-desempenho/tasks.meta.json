@@ -1,0 +1,377 @@
+{
+  "pbtResults": {},
+  "executionHistory": {
+    "1. Registrar linha de base de build": [
+      {
+        "executionId": "081618fa-370e-4dd5-bb19-1dbb23b3aaef",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1795978807757
+      },
+      {
+        "executionId": "081618fa-370e-4dd5-bb19-1dbb23b3aaef",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1795978817146
+      },
+      {
+        "executionId": "081618fa-370e-4dd5-bb19-1dbb23b3aaef",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1795979131007
+      }
+    ],
+    "2.1 Implementar `src/lib/queryCache.js`": [
+      {
+        "executionId": "081618fa-370e-4dd5-bb19-1dbb23b3aaef",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1795978807959
+      },
+      {
+        "executionId": "081618fa-370e-4dd5-bb19-1dbb23b3aaef",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1795979134980
+      },
+      {
+        "executionId": "081618fa-370e-4dd5-bb19-1dbb23b3aaef",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1795979168101
+      }
+    ],
+    "3.1 Atualizar `useReceitas.js`, `useDespesas.js`, `useCartoes.js`, `useInvestimentos.js` e `useBeneficios.js`": [
+      {
+        "executionId": "081618fa-370e-4dd5-bb19-1dbb23b3aaef",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1795978808027
+      },
+      {
+        "executionId": "081618fa-370e-4dd5-bb19-1dbb23b3aaef",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1795979172947
+      },
+      {
+        "executionId": "081618fa-370e-4dd5-bb19-1dbb23b3aaef",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1795979420738
+      }
+    ],
+    "3.2 Integrar a limpeza do cache no logout": [
+      {
+        "executionId": "081618fa-370e-4dd5-bb19-1dbb23b3aaef",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1795978808103
+      },
+      {
+        "executionId": "081618fa-370e-4dd5-bb19-1dbb23b3aaef",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1795979173428
+      },
+      {
+        "executionId": "081618fa-370e-4dd5-bb19-1dbb23b3aaef",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1795979421089
+      }
+    ],
+    "4. Checkpoint — Garantir que os testes unitários passam": [
+      {
+        "executionId": "081618fa-370e-4dd5-bb19-1dbb23b3aaef",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1795978808161
+      },
+      {
+        "executionId": "081618fa-370e-4dd5-bb19-1dbb23b3aaef",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1795979425364
+      },
+      {
+        "executionId": "081618fa-370e-4dd5-bb19-1dbb23b3aaef",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1795979458866
+      }
+    ],
+    "5.1 Configurar `manualChunks` em `vite.config.js`": [
+      {
+        "executionId": "081618fa-370e-4dd5-bb19-1dbb23b3aaef",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1795978808200
+      },
+      {
+        "executionId": "081618fa-370e-4dd5-bb19-1dbb23b3aaef",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1795979463100
+      },
+      {
+        "executionId": "081618fa-370e-4dd5-bb19-1dbb23b3aaef",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1795979518006
+      }
+    ],
+    "5.2 Converter as rotas elegíveis de `src/App.jsx` para `React.lazy`": [
+      {
+        "executionId": "081618fa-370e-4dd5-bb19-1dbb23b3aaef",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1795978808288
+      },
+      {
+        "executionId": "081618fa-370e-4dd5-bb19-1dbb23b3aaef",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1795979524293
+      },
+      {
+        "executionId": "081618fa-370e-4dd5-bb19-1dbb23b3aaef",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1795979610536
+      }
+    ],
+    "5.3 Criar o wrapper de recuperação de falha de chunk": [
+      {
+        "executionId": "081618fa-370e-4dd5-bb19-1dbb23b3aaef",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1795978808322
+      },
+      {
+        "executionId": "081618fa-370e-4dd5-bb19-1dbb23b3aaef",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1795979614467
+      },
+      {
+        "executionId": "081618fa-370e-4dd5-bb19-1dbb23b3aaef",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1795979646255
+      }
+    ],
+    "6.1 Criar `src/components/RotaFallback.jsx`": [
+      {
+        "executionId": "081618fa-370e-4dd5-bb19-1dbb23b3aaef",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1795978808356
+      },
+      {
+        "executionId": "081618fa-370e-4dd5-bb19-1dbb23b3aaef",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1795979463666
+      },
+      {
+        "executionId": "081618fa-370e-4dd5-bb19-1dbb23b3aaef",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1795979518711
+      }
+    ],
+    "6.2 Envolver `children` com `<Suspense fallback={<RotaFallback />}>` dentro de `src/components/Layout.jsx`": [
+      {
+        "executionId": "081618fa-370e-4dd5-bb19-1dbb23b3aaef",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1795978808390
+      },
+      {
+        "executionId": "081618fa-370e-4dd5-bb19-1dbb23b3aaef",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1795979650060
+      },
+      {
+        "executionId": "081618fa-370e-4dd5-bb19-1dbb23b3aaef",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1795979691045
+      }
+    ],
+    "7.1 Adicionar pré-carregamento ao passar o mouse/tocar nos itens de navegação": [
+      {
+        "executionId": "081618fa-370e-4dd5-bb19-1dbb23b3aaef",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1795978808424
+      },
+      {
+        "executionId": "081618fa-370e-4dd5-bb19-1dbb23b3aaef",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1795979696145
+      },
+      {
+        "executionId": "081618fa-370e-4dd5-bb19-1dbb23b3aaef",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1795979739014
+      }
+    ],
+    "7.2 Memoizar `navGrupos` filtrado, `NavegacaoInferior` e o `value` dos provedores de contexto": [
+      {
+        "executionId": "081618fa-370e-4dd5-bb19-1dbb23b3aaef",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1795978808458
+      },
+      {
+        "executionId": "081618fa-370e-4dd5-bb19-1dbb23b3aaef",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1795979739870
+      },
+      {
+        "executionId": "081618fa-370e-4dd5-bb19-1dbb23b3aaef",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1795979850113
+      }
+    ],
+    "8.1 Adicionar `preconnect` ao domínio do Supabase em `index.html`": [
+      {
+        "executionId": "081618fa-370e-4dd5-bb19-1dbb23b3aaef",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1795978808491
+      },
+      {
+        "executionId": "081618fa-370e-4dd5-bb19-1dbb23b3aaef",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1795979854888
+      },
+      {
+        "executionId": "081618fa-370e-4dd5-bb19-1dbb23b3aaef",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1795979916860
+      }
+    ],
+    "8.2 Adicionar `width`, `height` e `decoding=\"async\"` às imagens de marca/avatares já existentes": [
+      {
+        "executionId": "081618fa-370e-4dd5-bb19-1dbb23b3aaef",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1795978808524
+      },
+      {
+        "executionId": "081618fa-370e-4dd5-bb19-1dbb23b3aaef",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1795979855886
+      },
+      {
+        "executionId": "081618fa-370e-4dd5-bb19-1dbb23b3aaef",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1795979917856
+      }
+    ],
+    "8.3 Atualizar `vercel.json` com os headers de cache (`/sw.js`, `/index.html`, `/assets/(.*)`)": [
+      {
+        "executionId": "081618fa-370e-4dd5-bb19-1dbb23b3aaef",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1795978808558
+      },
+      {
+        "executionId": "081618fa-370e-4dd5-bb19-1dbb23b3aaef",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1795979856832
+      },
+      {
+        "executionId": "081618fa-370e-4dd5-bb19-1dbb23b3aaef",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1795979918918
+      }
+    ],
+    "9. Checkpoint — Garantir que todos os testes automatizados passam": [
+      {
+        "executionId": "081618fa-370e-4dd5-bb19-1dbb23b3aaef",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1795978808591
+      },
+      {
+        "executionId": "081618fa-370e-4dd5-bb19-1dbb23b3aaef",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1795979923291
+      },
+      {
+        "executionId": "09b21088-56cc-4e15-9b15-d96662f41e41",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1795980116169
+      },
+      {
+        "executionId": "09b21088-56cc-4e15-9b15-d96662f41e41",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1795980119894
+      }
+    ],
+    "10. Build final, comparação com a linha de base e correção de regressões": [
+      {
+        "executionId": "081618fa-370e-4dd5-bb19-1dbb23b3aaef",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1795978808624
+      },
+      {
+        "executionId": "09b21088-56cc-4e15-9b15-d96662f41e41",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1795980123564
+      },
+      {
+        "executionId": "09b21088-56cc-4e15-9b15-d96662f41e41",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1795980192581
+      }
+    ],
+    "2. Criar o cache de dados em memória": [
+      {
+        "executionId": "081618fa-370e-4dd5-bb19-1dbb23b3aaef",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1795979168158
+      }
+    ],
+    "3. Integrar o cache nos hooks de leitura de dados financeiros": [
+      {
+        "executionId": "081618fa-370e-4dd5-bb19-1dbb23b3aaef",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1795979421200
+      }
+    ],
+    "5. Dividir o bundle por rota e por domínio": [
+      {
+        "executionId": "081618fa-370e-4dd5-bb19-1dbb23b3aaef",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1795979646300
+      }
+    ],
+    "6. Mover o Suspense para dentro do Layout e criar o fallback discreto": [
+      {
+        "executionId": "081618fa-370e-4dd5-bb19-1dbb23b3aaef",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1795979691094
+      }
+    ],
+    "7. Adicionar pré-carregamento de rota e memoização dirigida por medição": [
+      {
+        "executionId": "081618fa-370e-4dd5-bb19-1dbb23b3aaef",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1795979850287
+      }
+    ],
+    "8. Ajustar assets, `index.html`, `vercel.json` e `sw.js`": [
+      {
+        "executionId": "081618fa-370e-4dd5-bb19-1dbb23b3aaef",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1795979918975
+      }
+    ],
+    "2.2 Escrever testes de propriedade para o cache de dados": [
+      {
+        "executionId": "7333d64b-1eff-47dd-977b-ba06e8f26e7f",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1795980292760
+      },
+      {
+        "executionId": "7333d64b-1eff-47dd-977b-ba06e8f26e7f",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1795980433593
+      }
+    ],
+    "8.4 Escrever testes de exemplo para `vercel.json` e `public/sw.js`": [
+      {
+        "executionId": "7333d64b-1eff-47dd-977b-ba06e8f26e7f",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1795980292869
+      },
+      {
+        "executionId": "7333d64b-1eff-47dd-977b-ba06e8f26e7f",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1795980434612
+      }
+    ],
+    "3.3 Escrever testes unitários para o comportamento observável dos hooks ajustados": [
+      {
+        "executionId": "7333d64b-1eff-47dd-977b-ba06e8f26e7f",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1795980435482
+      },
+      {
+        "executionId": "775da8e3-b45a-46e9-8d18-7964441317ee",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1795980757197
+      }
+    ]
+  }
+}

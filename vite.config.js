@@ -1,4 +1,4 @@
-import { defineConfig } from 'vite'
+import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 import { readFileSync, mkdirSync, copyFileSync, existsSync } from 'node:fs'
 
@@ -27,10 +27,46 @@ function copiarArquivosOcr() {
   }
 }
 
+// preconnect ao Supabase do proprio ambiente (VITE_SUPABASE_URL): DEV aponta para DEV.
+// Sem a variavel (ou com URL invalida), nenhuma tag e emitida.
+function preconnectSupabase() {
+  let origem = ''
+  return {
+    name: 'af-preconnect-supabase',
+    configResolved(cfg) {
+      const env = loadEnv(cfg.mode, cfg.envDir || process.cwd(), 'VITE_')
+      try { origem = new URL(env.VITE_SUPABASE_URL || '').origin } catch { origem = '' }
+    },
+    transformIndexHtml() {
+      if (!origem) return []
+      return [{ tag: 'link', attrs: { rel: 'preconnect', href: origem, crossorigin: '' }, injectTo: 'head-prepend' }]
+    },
+  }
+}
 export default defineConfig({
-  plugins: [react(), copiarArquivosOcr()],
+  plugins: [react(), copiarArquivosOcr(), preconnectSupabase()],
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
     __APP_BUILD__: JSON.stringify(commit),
+  },
+  build: {
+    rollupOptions: {
+      output: {
+        // Vendors pesados em chunks próprios e cacheáveis. pdfjs-dist, xlsx e
+        // tesseract.js ficam de fora de propósito: continuam carregados sob
+        // demanda via import() dinâmico. Não há chunk "vendor" genérico, para
+        // não arrastar bibliotecas lazy para o carregamento inicial.
+        manualChunks(id) {
+          const p = id.replace(/\\/g, '/')
+          if (!p.includes('/node_modules/')) return undefined
+          if (/\/node_modules\/(react-router-dom|react-router|@remix-run\/router)\//.test(p)) return 'vendor-router'
+          if (/\/node_modules\/(react|react-dom|scheduler)\//.test(p)) return 'vendor-react'
+          if (p.includes('/node_modules/@supabase/')) return 'vendor-supabase'
+          if (/\/node_modules\/(recharts|recharts-scale|victory-vendor|d3-[^/]+|internmap)\//.test(p)) return 'vendor-charts'
+          if (p.includes('/node_modules/lucide-react/')) return 'vendor-icons'
+          return undefined
+        },
+      },
+    },
   },
 })

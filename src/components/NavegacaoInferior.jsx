@@ -1,8 +1,9 @@
 import React from 'react'
 import { NavLink } from 'react-router-dom'
+import { handlersPreload } from '../lib/preloadRotas'
 import { Home, CalendarDays, Wallet, MessageSquare, MoreHorizontal } from 'lucide-react'
 
-export default function NavegacaoInferior({ navRef }) {
+function NavegacaoInferior({ navRef }) {
   const itens = [
     { to: '/', icon: Home, label: 'Início', end: true },
     { to: '/calendario', icon: CalendarDays, label: 'Calendário' },
@@ -22,6 +23,7 @@ export default function NavegacaoInferior({ navRef }) {
             key={item.to}
             to={item.to}
             end={item.end}
+            {...handlersPreload(item.to)}
             className={({ isActive }) =>
               `flex flex-col items-center justify-center gap-1 py-2 px-1 min-w-0 flex-1 transition-colors ${
                 item.destaque
@@ -58,3 +60,5 @@ export default function NavegacaoInferior({ navRef }) {
     </nav>
   )
 }
+
+export default React.memo(NavegacaoInferior)

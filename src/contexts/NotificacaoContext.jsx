@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useCallback } from 'react'
+import React, { createContext, useContext, useState, useCallback, useMemo } from 'react'
 import { CheckCircle2, XCircle, AlertCircle, Info, X } from 'lucide-react'
 
 /**
@@ -38,15 +38,17 @@ export function NotificacaoProvider({ children }) {
     return id
   }, [remover])
 
-  const notificar = {
+  const notificar = useMemo(() => ({
     sucesso: (msg, duracao) => adicionar('sucesso', msg, duracao),
     erro: (msg, duracao) => adicionar('erro', msg, duracao),
     aviso: (msg, duracao) => adicionar('aviso', msg, duracao),
     info: (msg, duracao) => adicionar('info', msg, duracao),
-  }
+  }), [adicionar])
+
+  const valor = useMemo(() => ({ notificar, remover }), [notificar, remover])
 
   return (
-    <NotificacaoContext.Provider value={{ notificar, remover }}>
+    <NotificacaoContext.Provider value={valor}>
       {children}
       <Notificacoes notificacoes={notificacoes} onRemover={remover} />
     </NotificacaoContext.Provider>

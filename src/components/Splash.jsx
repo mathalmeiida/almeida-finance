@@ -25,6 +25,9 @@ export default function Splash({ saindo = false }) {
       <img
         src="/branding/af-icone.png"
         alt="Almeida Finance"
+        width="144"
+        height="144"
+        decoding="async"
         className="animate-splash-logo w-36 max-w-[55vw] h-auto"
       />
       {/* Barra de carregamento indeterminada */}

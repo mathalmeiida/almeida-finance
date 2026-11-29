@@ -29,6 +29,9 @@ export default function LogoMarca({
       <img
         src="/branding/af-icone.png"
         alt="Almeida Finance"
+        width={compact ? 40 : 64}
+        height={compact ? 40 : 64}
+        decoding="async"
         // Sem rounded-* aqui — a imagem já tem shape arredondado incorporado.
         // object-contain preserva proporção sem distorção.
         className={`object-contain ${compact ? 'h-10 w-10' : imgClassName}`}

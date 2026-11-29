@@ -9,6 +9,7 @@ import { useCartoes } from '../hooks/useCartoes'
 import { useInvestimentos } from '../hooks/useInvestimentos'
 import { useCategorias } from '../hooks/useCategorias'
 import { supabase } from '../lib/supabase'
+import { invalidarPorTabela } from '../lib/cacheDados'
 import Modal from '../components/Modal'
 import { hojeISO, formatCurrency } from '../lib/utils'
 /**
@@ -352,6 +353,7 @@ export default function OnboardingNovo6Etapas({ aoConcluir }) {
           const receitasNovas = receitasParaSalvar.filter(r => !descExistentes.has(r.descricao))
           if (receitasNovas.length > 0) {
             const { error: erroInsercao } = await supabase.from('receitas').insert(receitasNovas)
+            invalidarPorTabela(usuario.id, 'receitas')
             if (erroInsercao) throw erroInsercao
           }
         }
@@ -384,6 +386,7 @@ export default function OnboardingNovo6Etapas({ aoConcluir }) {
           const despesasNovas = despesasParaSalvar.filter(d => !descExistentes.has(d.descricao))
           if (despesasNovas.length > 0) {
             const { error: erroInsercao } = await supabase.from('despesas').insert(despesasNovas)
+            invalidarPorTabela(usuario.id, 'despesas')
             if (erroInsercao) throw erroInsercao
           }
         }

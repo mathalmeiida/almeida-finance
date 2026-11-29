@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react'
+import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react'
 import { definirOcultarValoresGlobal } from '../lib/utils'
 import { supabase } from '../lib/supabase'
 
@@ -98,8 +98,10 @@ export function OcultarValoresProvider({ children }) {
 
   const alternar = useCallback(() => setOcultar(v => !v), [])
 
+  const valor = useMemo(() => ({ ocultar, alternar, sincronizando }), [ocultar, alternar, sincronizando])
+
   return (
-    <OcultarValoresContext.Provider value={{ ocultar, alternar, sincronizando }}>
+    <OcultarValoresContext.Provider value={valor}>
       {children}
     </OcultarValoresContext.Provider>
   )

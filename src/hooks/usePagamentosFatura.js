@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../contexts/AuthContext'
 import { bloquearSeConsultoria } from '../lib/consultoriaGuard'
+import { invalidarDados } from '../lib/cacheDados'
 /**
  * Hook para gerenciar pagamentos de faturas de cartão de crédito.
  *
@@ -129,6 +130,8 @@ export function usePagamentosFatura(faturaId = null) {
       console.error('Erro ao registrar pagamento:', error)
       throw new Error('Erro ao registrar pagamento: ' + error.message)
     }
+    // O trigger do banco cria uma despesa para o pagamento: descarta o cache de despesas.
+    invalidarDados(usuario.id, 'despesas')
     // Atualiza lista local
     setPagamentos(prev => [data, ...prev])
     return data
@@ -191,6 +194,8 @@ export function usePagamentosFatura(faturaId = null) {
       console.error('Erro ao estornar pagamento:', error)
       throw new Error('Erro ao estornar pagamento: ' + error.message)
     }
+    // O trigger do banco remove a despesa do pagamento: descarta o cache de despesas.
+    invalidarDados(usuario.id, 'despesas')
     // Atualiza lista local
     setPagamentos(prev =>
       prev.map(p => p.id === pagamentoId ? data : p)

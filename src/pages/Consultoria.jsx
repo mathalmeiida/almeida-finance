@@ -167,7 +167,7 @@ export default function Consultoria() {
 
                 src={fotoMatheus}
 
-                alt="Foto profissional de Matheus Almeida"
+                alt="Foto profissional de Matheus Almeida" decoding="async"
 
                 className="block w-full h-auto object-contain"
 

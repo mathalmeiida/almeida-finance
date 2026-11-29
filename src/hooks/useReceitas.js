@@ -4,6 +4,8 @@ import { supabase } from '../lib/supabase'
 import { useAuth } from '../contexts/AuthContext'
 import { bloquearSeConsultoria } from '../lib/consultoriaGuard'
 import { humanizarErro } from '../lib/errosAPI'
+import { obterOuBuscar } from '../lib/queryCache'
+import { AMBIENTE_CACHE, invalidarDados } from '../lib/cacheDados'
 import {
   valorReceitaRecorrenteNoMes,
   frequenciaDaReceita,
@@ -71,6 +73,50 @@ function pertenceAoMes(dataISO, mes, ano) {
   return dataISO.startsWith(prefixo)
 }
 
+// Leituras com cache (ambiente + usuário efetivo + recurso + params).
+// Mantém select('*'): as linhas inteiras alimentam formulários de edição,
+// exportação e cálculos de recorrência.
+function lerReceitas(idEfetivo, mes, ano) {
+  return obterOuBuscar(
+    AMBIENTE_CACHE, idEfetivo, 'receitas',
+    { mes: mes ?? null, ano: ano ?? null },
+    async () => {
+      let query = supabase
+        .from('receitas')
+        .select('*')
+        .eq('usuario_id', idEfetivo)
+        .order('data', { ascending: false })
+
+      if (mes != null && ano != null) {
+        const inicio = `${ano}-${String(mes).padStart(2, '0')}-01`
+        const ultimoDia = new Date(ano, mes, 0).getDate()
+        const fim = `${ano}-${String(mes).padStart(2, '0')}-${String(ultimoDia).padStart(2, '0')}`
+        query = query.gte('data', inicio).lte('data', fim)
+      }
+
+      const { data, error } = await query
+      if (error) throw error
+      return data || []
+    }
+  ).then(lista => [...lista])
+}
+
+// Chave única compartilhada por carregar() e buscarRecorrentes().
+function lerRecorrentesReceitas(idEfetivo) {
+  return obterOuBuscar(
+    AMBIENTE_CACHE, idEfetivo, 'receitas-recorrentes', {},
+    async () => {
+      const { data, error } = await supabase
+        .from('receitas')
+        .select('*')
+        .eq('usuario_id', idEfetivo)
+        .eq('recorrente', true)
+      if (error) throw error
+      return data || []
+    }
+  ).then(lista => [...lista])
+}
+
 export function useReceitas(mes, ano) {
   const { usuario, idEfetivo, modoConsultoria } = useAuth()
   const [receitas, setReceitas] = useState([])
@@ -92,34 +138,14 @@ export function useReceitas(mes, ano) {
 
     async function carregar() {
       try {
-        let query = supabase
-          .from('receitas')
-          .select('*')
-          .eq('usuario_id', idEfetivo)
-          .order('data', { ascending: false })
-
-        if (mes != null && ano != null) {
-          const inicio = `${ano}-${String(mes).padStart(2, '0')}-01`
-          const ultimoDia = new Date(ano, mes, 0).getDate()
-          const fim = `${ano}-${String(mes).padStart(2, '0')}-${String(ultimoDia).padStart(2, '0')}`
-          query = query.gte('data', inicio).lte('data', fim)
-        }
-
         const [lista, todas] = await Promise.all([
-          query,
-          supabase
-            .from('receitas')
-            .select('*')
-            .eq('usuario_id', idEfetivo)
-            .eq('recorrente', true),
+          lerReceitas(idEfetivo, mes, ano),
+          lerRecorrentesReceitas(idEfetivo),
         ])
 
-        if (lista.error) throw lista.error
-        if (todas.error) throw todas.error
-
         if (!cancelado) {
-          setReceitas(lista.data || [])
-          setRecorrentes(todas.data || [])
+          setReceitas(lista)
+          setRecorrentes(todas)
         }
       } catch (e) {
         if (!cancelado) {
@@ -141,22 +167,14 @@ export function useReceitas(mes, ano) {
     setErro(null)
 
     try {
-      let query = supabase
-        .from('receitas')
-        .select('*')
-        .eq('usuario_id', idEfetivo)
-        .order('data', { ascending: false })
-
-      if (mes != null && ano != null) {
-        const inicio = `${ano}-${String(mes).padStart(2, '0')}-01`
-        const ultimoDia = new Date(ano, mes, 0).getDate()
-        const fim = `${ano}-${String(mes).padStart(2, '0')}-${String(ultimoDia).padStart(2, '0')}`
-        query = query.gte('data', inicio).lte('data', fim)
-      }
-
-      const { data, error } = await query
-      if (error) throw error
-      setReceitas(data || [])
+      // Recarga explícita: descarta o cache para ler dados atuais.
+      invalidarDados(idEfetivo, 'receitas')
+      const [lista, todas] = await Promise.all([
+        lerReceitas(idEfetivo, mes, ano),
+        lerRecorrentesReceitas(idEfetivo),
+      ])
+      setReceitas(lista)
+      setRecorrentes(todas)
     } catch (e) {
       setErro(e.message || 'Erro ao carregar receitas.')
       throw e
@@ -168,18 +186,12 @@ export function useReceitas(mes, ano) {
   async function buscarRecorrentes() {
     if (!idEfetivo) return
 
-    const { data, error } = await supabase
-      .from('receitas')
-      .select('*')
-      .eq('usuario_id', idEfetivo)
-      .eq('recorrente', true)
-
-    if (error) {
+    try {
+      setRecorrentes(await lerRecorrentesReceitas(idEfetivo))
+    } catch (error) {
       setErro(error.message)
       throw error
     }
-
-    setRecorrentes(data || [])
   }
 
   async function criar(dados) {
@@ -203,6 +215,7 @@ export function useReceitas(mes, ano) {
       setReceitas(prev => [data, ...prev])
     }
 
+    invalidarDados(usuario.id, 'receitas')
     await buscarRecorrentes()
     return data
   }
@@ -231,6 +244,7 @@ export function useReceitas(mes, ano) {
         : semAntiga
     })
 
+    invalidarDados(usuario.id, 'receitas')
     await buscarRecorrentes()
     return data
   }
@@ -250,6 +264,7 @@ export function useReceitas(mes, ano) {
     if (error) throw error
 
     setReceitas(prev => prev.filter(r => r.id !== id))
+    invalidarDados(usuario.id, 'receitas')
     await buscarRecorrentes()
   }
 

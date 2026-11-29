@@ -2,6 +2,8 @@ import { useState, useEffect } from 'react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../contexts/AuthContext'
 import { bloquearSeConsultoria } from '../lib/consultoriaGuard'
+import { obterOuBuscar } from '../lib/queryCache'
+import { AMBIENTE_CACHE, invalidarDados } from '../lib/cacheDados'
 
 export function useCartoes() {
   // LEITURAS usam idEfetivo (cliente no modo consultoria); ESCRITAS usam usuario.id.
@@ -15,17 +17,26 @@ export function useCartoes() {
     buscar()
   }, [idEfetivo])
 
-  async function buscar() {
+  // Mantém select('*'): linhas inteiras alimentam formulários de edição, faturas e exportação.
+  async function buscar(forcar = false) {
     setCarregando(true)
     setErro(null)
     try {
-      const { data, error } = await supabase
-        .from('cartoes')
-        .select('*')
-        .eq('usuario_id', idEfetivo)
-        .order('criado_em', { ascending: true })
-      if (error) throw error
-      setCartoes(data || [])
+      // Recarga explícita (forcar) descarta o cache antes de ler.
+      if (forcar === true) invalidarDados(idEfetivo, 'cartoes')
+      const data = await obterOuBuscar(
+        AMBIENTE_CACHE, idEfetivo, 'cartoes', {},
+        async () => {
+          const { data: linhas, error } = await supabase
+            .from('cartoes')
+            .select('*')
+            .eq('usuario_id', idEfetivo)
+            .order('criado_em', { ascending: true })
+          if (error) throw error
+          return linhas || []
+        }
+      )
+      setCartoes([...data])
     } catch (err) {
       setErro(err.message)
     } finally {
@@ -41,6 +52,7 @@ export function useCartoes() {
       .select()
       .single()
     if (error) throw error
+    invalidarDados(usuario.id, 'cartoes')
     setCartoes(prev => [...prev, data])
     return data
   }
@@ -55,6 +67,7 @@ export function useCartoes() {
       .select()
       .single()
     if (error) throw error
+    invalidarDados(usuario.id, 'cartoes')
     setCartoes(prev => prev.map(c => c.id === id ? data : c))
     return data
   }
@@ -119,8 +132,9 @@ export function useCartoes() {
       .eq('usuario_id', usuario.id)
     
     if (error) throw error
+    invalidarDados(usuario.id, 'cartoes')
     setCartoes(prev => prev.filter(c => c.id !== id))
   }
 
-  return { cartoes, carregando, erro, criar, atualizar, remover, recarregar: buscar }
+  return { cartoes, carregando, erro, criar, atualizar, remover, recarregar: () => buscar(true) }
 }
