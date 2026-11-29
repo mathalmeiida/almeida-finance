@@ -1,3 +1,4 @@
+import { semConcorrencia } from '../lib/biometria.js'
 import { urlBaseApp } from '../lib/dominio.js'
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react'
 
@@ -576,7 +577,7 @@ export function AuthProvider({ children }) {
 
   // Login por passkey (Face ID, Touch ID, Android, Windows Hello).
   async function entrarComBiometria() {
-    const { data, error } = await supabase.auth.signInWithPasskey()
+    const { data, error } = await semConcorrencia(() => supabase.auth.signInWithPasskey())
     if (error) throw error
     try { await supabase.rpc('af_pro_registrar_login') } catch { /* login não depende da métrica */ }
     return data

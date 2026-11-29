@@ -5,7 +5,7 @@ import { useNavigate } from 'react-router-dom'
 import { User, Mail, AlertTriangle, Loader2, Trash2, LogOut, Sparkles, Eye, EyeOff, Clock, MessageSquarePlus, CheckCircle2, Palette, Check, Moon, Lock, ShieldCheck, Fingerprint } from 'lucide-react'
 
 import { useAuth } from '../contexts/AuthContext'
-import { traduzirErroPasskey, avisoAmbientePasskey } from '../lib/biometria'
+import { traduzirErroPasskey, avisoAmbientePasskey, registrarPasskeyPlataforma, plataformaDisponivel, listaPasskeys, orientacaoProvedor } from '../lib/biometria'
 
 import { useZerarDados } from '../hooks/useZerarDados'
 
@@ -179,11 +179,6 @@ export function AlterarSenha() {
 // Documentação: https://supabase.com/docs/guides/auth/passkeys
 // Usa WebAuthn/Passkeys nativos do Supabase — nenhum dado biométrico é armazenado.
 // Requer: Passkeys habilitados no Dashboard (Authentication → Passkeys).
-// GET /passkeys pode devolver lista direta ou objeto com a lista.
-function listaPasskeys(data) {
-  if (Array.isArray(data)) return data
-  return data?.passkeys || data?.all_passkey_identities || []
-}
 
 export function ConfigurarBiometria() {
   const { usuario } = useAuth()
@@ -192,6 +187,8 @@ export function ConfigurarBiometria() {
   const [verificando, setVerificando] = useState(true)
   const [registrando, setRegistrando] = useState(false)
   const [erro, setErro] = useState('')
+  const [sucesso, setSucesso] = useState('')
+  const [semProvedor, setSemProvedor] = useState(false)
 
   useEffect(() => {
     async function verificar() {
@@ -207,11 +204,12 @@ export function ConfigurarBiometria() {
 
       try {
         // Verifica se há passkeys de plataforma (FaceID, TouchID, Windows Hello)
-        const suporta = await window.PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable()
-        setSuportaBio(suporta)
+        const suporta = await plataformaDisponivel(window)
+        setSuportaBio(true)
+        setSemProvedor(!suporta)
 
-        // Lista credenciais existentes do usuário
-        if (usuario && suporta && supabase.auth?.passkey?.list) {
+        // Lista as chaves da conta, inclusive as de outros aparelhos
+        if (usuario && supabase.auth?.passkey?.list) {
           const { data, error } = await supabase.auth.passkey.list()
           if (!error && data) {
             setCredenciais(listaPasskeys(data))
@@ -228,26 +226,20 @@ export function ConfigurarBiometria() {
   }, [usuario])
 
   async function registrarPasskey() {
+    if (registrando) return
     setErro('')
+    setSucesso('')
     const aviso = avisoAmbientePasskey({ url: import.meta.env.VITE_SUPABASE_URL, hostname: window.location.hostname })
     if (aviso) { setErro(aviso); return }
     setRegistrando(true)
     try {
-      if (!supabase.auth?.registerPasskey) {
-        throw new Error('Passkeys não disponível nesta versão. Tente atualizar o app.')
-      }
-      // Usa API nativa do Supabase para registrar passkey
-      const { data, error } = await supabase.auth.registerPasskey()
-
-      if (error) throw error
-
-      // Atualiza lista de credenciais
-      const { data: lista } = await supabase.auth.passkey.list()
-      if (lista) {
-        setCredenciais(listaPasskeys(lista))
-      }
+      // Registro (navigator.credentials.create) priorizando o autenticador do
+      // aparelho; o sucesso só aparece depois que o servidor lista a nova chave.
+      const lista = await registrarPasskeyPlataforma(supabase.auth, { idsAntes: credenciais.map(c => c.id), plataforma: !semProvedor })
+      setCredenciais(lista)
+      setSucesso('Biometria ativada neste aparelho. Use Entrar com biometria na tela de login.')
     } catch (err) {
-      setErro(traduzirErroPasskey(err) || '')
+      setErro(traduzirErroPasskey(err, { contexto: 'registro' }) || '')
       console.error('[Biometria] Erro ao registrar:', err)
     } finally {
       setRegistrando(false)
@@ -255,11 +247,16 @@ export function ConfigurarBiometria() {
   }
 
   async function removerCredencial(id) {
+    if (!window.confirm('Remover esta chave de acesso? O login por biometria deixará de funcionar no aparelho correspondente.')) return
+    setErro('')
+    setSucesso('')
     try {
       if (!supabase.auth?.passkey?.delete) throw new Error('API de passkeys não disponível')
       const { error } = await supabase.auth.passkey.delete({ passkeyId: id })
       if (error) throw error
-      setCredenciais(prev => prev.filter(c => c.id !== id))
+      // Reconsulta o servidor para mostrar a lista real após a exclusão.
+      const { data, error: erroLista } = await supabase.auth.passkey.list()
+      setCredenciais(erroLista ? (prev => prev.filter(c => c.id !== id)) : listaPasskeys(data))
     } catch (err) {
       setErro('Erro ao remover credencial.')
       console.error('[Biometria] Erro ao remover:', err)
@@ -290,6 +287,12 @@ export function ConfigurarBiometria() {
             <span>FaceID, TouchID e Windows Hello</span>
           </div>
 
+          {semProvedor && (
+            <div className="mt-3 text-xs text-amber-800 bg-amber-50 border border-amber-100 rounded-lg p-2">
+              {orientacaoProvedor()}
+            </div>
+          )}
+
           {temCredenciais ? (
             <div className="mt-4 space-y-2">
               {credenciais.map(c => (
@@ -318,9 +321,15 @@ export function ConfigurarBiometria() {
             </div>
           )}
 
+          {sucesso && (
+            <div className="mt-3 text-xs text-green-700 bg-green-50 border border-green-100 rounded-lg p-2">
+              {sucesso}
+            </div>
+          )}
+
           <button
             onClick={registrarPasskey}
-            disabled={registrando}
+            disabled={registrando || semProvedor}
             className="mt-3 inline-flex items-center gap-2 btn-secondary text-sm disabled:opacity-50"
           >
             {registrando ? (

@@ -1,6 +1,6 @@
 // Regressão dos defeitos corrigidos na auditoria (biometria, estorno, custo de vida, extrato).
 import { readFileSync } from 'fs'
-import { suportaPasskey, traduzirErroPasskey, avisoAmbientePasskey, ambienteSupabase } from '../src/lib/biometria.js'
+import { suportaPasskey, traduzirErroPasskey, avisoAmbientePasskey, ambienteSupabase, listaPasskeys, prepararOpcoesRegistro, registrarPasskeyPlataforma, plataformaDispositivo } from '../src/lib/biometria.js'
 import { urlBaseApp, URL_PROD, DOMINIO_PROD as DOMINIO } from '../src/lib/dominio.js'
 import { textoPDFParaTransacoes, detectarTipoDocumento } from '../src/lib/importacaoLeitura.js'
 import { normalizarConfigAtalhos } from '../src/lib/atalhosHome.js'
@@ -10,7 +10,7 @@ function assert(nome, cond) { if (!cond) falhas++; console.log((cond ? 'PASS' : 
 const src = f => readFileSync(new URL('../' + f, import.meta.url), 'utf8')
 
 console.log('# Biometria (lib)')
-const win = { isSecureContext: true, PublicKeyCredential: function () {}, navigator: { credentials: { get() {} } } }
+const win = { isSecureContext: true, PublicKeyCredential: function () {}, navigator: { credentials: { get() {}, create() {} } } }
 assert('suporta com WebAuthn', suportaPasskey(win))
 assert('sem PublicKeyCredential não suporta', !suportaPasskey({ ...win, PublicKeyCredential: undefined }))
 assert('contexto inseguro (http) não suporta', !suportaPasskey({ ...win, isSecureContext: false }))
@@ -43,13 +43,13 @@ const sb = src('src/lib/supabase.js')
 assert('dev bloqueia Supabase de produção', sb.includes('import.meta.env.DEV && ambienteSupabase(supabaseUrl)'))
 const confB = src('src/pages/Configuracoes.jsx'), loginB = src('src/pages/auth/Login.jsx')
 assert('cadastro e login verificam o domínio', confB.includes('avisoAmbientePasskey(') && loginB.includes('avisoAmbientePasskey('))
-assert('erro de cadastro traduzido', confB.includes('setErro(traduzirErroPasskey(err)'))
+assert('erro de cadastro traduzido', confB.includes("setErro(traduzirErroPasskey(err, { contexto: 'registro' })"))
 
 console.log('\n# Biometria (chamadas à API instalada)')
 const conf = src('src/pages/Configuracoes.jsx')
-assert('registro usa registerPasskey (cerimônia completa)', conf.includes('supabase.auth.registerPasskey()') && !conf.includes('passkey.startRegistration('))
+assert('cadastro usa a cerimônia de registro com autenticador do aparelho', conf.includes('registrarPasskeyPlataforma(supabase.auth'))
 assert('exclusão envia passkeyId', conf.includes('passkey.delete({ passkeyId: id })'))
-assert('lista aceita array direto', conf.includes('function listaPasskeys'))
+assert('lista aceita array direto ou objeto', listaPasskeys([{ id: 1 }]).length === 1 && listaPasskeys({ passkeys: [{ id: 2 }] })[0].id === 2 && listaPasskeys(null).length === 0)
 const auth = src('src/contexts/AuthContext.jsx'), login = src('src/pages/auth/Login.jsx')
 assert('login usa signInWithPasskey', auth.includes('supabase.auth.signInWithPasskey()') && login.includes('entrarComBiometria'))
 assert('login convencional preservado', login.includes('type="submit"') && auth.includes('signInWithPassword'))
@@ -72,6 +72,56 @@ assert('valor é o lançamento, não o saldo', r.transacoes.some(t => /SALARIO/.
 
 console.log('\n# Atalhos v4')
 assert('config v4 preservada', normalizarConfigAtalhos({ versao: 4, ordem: ['metas'] }).ordem[0] === 'metas')
+
+console.log('\n# Biometria (cerimônia de registro)')
+const opJson = { challenge: 'AQID', rp: { id: 'almeida-finance.vercel.app', name: 'Almeida' }, user: { id: 'BAUG', name: 'a@b.c', displayName: 'A' }, pubKeyCredParams: [{ type: 'public-key', alg: -7 }], authenticatorSelection: { authenticatorAttachment: 'cross-platform', residentKey: 'discouraged', userVerification: 'discouraged' }, hints: ['hybrid'], excludeCredentials: [{ type: 'public-key', id: 'BwgJ' }] }
+const prep = prepararOpcoesRegistro(opJson)
+assert('prioriza o autenticador do aparelho', prep.authenticatorSelection.authenticatorAttachment === 'platform' && prep.hints.join() === 'client-device')
+assert('chave descoberta e verificação obrigatórias', prep.authenticatorSelection.residentKey === 'required' && prep.authenticatorSelection.userVerification === 'required')
+assert('RP ID e desafio do servidor preservados', prep.rp.id === 'almeida-finance.vercel.app' && prep.challenge === 'AQID')
+assert('não altera o objeto do servidor', opJson.authenticatorSelection.authenticatorAttachment === 'cross-platform')
+let chamadas
+const credFake = () => ({ id: 'cred1', type: 'public-key', response: { attestationObject: new Uint8Array([1, 2]).buffer, clientDataJSON: new Uint8Array([3]).buffer }, getClientExtensionResults: () => ({}), authenticatorAttachment: 'platform' })
+function mockAmbiente({ listaFinal = [{ id: 'k1' }], uv = true, criar } = {}) {
+  chamadas = { create: 0, get: 0, verify: null, publicKey: null }
+  const win = { isSecureContext: true, PublicKeyCredential: Object.assign(function () {}, { isUserVerifyingPlatformAuthenticatorAvailable: async () => uv }), navigator: { credentials: {
+    get: async () => { chamadas.get++; return null },
+    create: criar || (async ({ publicKey }) => { chamadas.create++; chamadas.publicKey = publicKey; return credFake() }) } } }
+  const auth = { passkey: {
+    startRegistration: async () => ({ data: { challenge_id: 'ch1', options: opJson }, error: null }),
+    verifyRegistration: async v => { chamadas.verify = v; return { data: {}, error: null } },
+    list: async () => ({ data: listaFinal, error: null }) } }
+  return { win, auth }
+}
+let amb = mockAmbiente()
+const listaOk = await registrarPasskeyPlataforma(amb.auth, { win: amb.win })
+assert('usa credentials.create, nunca get', chamadas.create === 1 && chamadas.get === 0)
+assert('create recebe platform e desafio decodificado', chamadas.publicKey.authenticatorSelection.authenticatorAttachment === 'platform' && chamadas.publicKey.challenge.byteLength === 3 && chamadas.publicKey.user.id.byteLength === 3 && chamadas.publicKey.excludeCredentials[0].id.byteLength === 3)
+assert('verifica com challenge_id do servidor', chamadas.verify.challengeId === 'ch1' && chamadas.verify.credential.response.attestationObject === 'AQI' && chamadas.verify.credential.rawId === 'cred1')
+assert('sucesso só com a chave listada', listaOk.length === 1)
+amb = mockAmbiente({ listaFinal: [{ id: 'antiga' }] })
+let erroR = null
+try { await registrarPasskeyPlataforma(amb.auth, { win: amb.win, idsAntes: ['antiga'] }) } catch (e) { erroR = e }
+assert('sem chave nova no servidor não informa sucesso', erroR?.name === 'NaoConfirmado' && /não confirmou/.test(traduzirErroPasskey(erroR, { contexto: 'registro' })))
+amb = mockAmbiente({ uv: false })
+erroR = null
+try { await registrarPasskeyPlataforma(amb.auth, { win: amb.win }) } catch (e) { erroR = e }
+assert('sem autenticador local não abre o QR e orienta', erroR?.name === 'SemProvedor' && chamadas.create === 0 && /Ajustes/.test(traduzirErroPasskey(erroR, { contexto: 'registro', plataforma: 'ios' })))
+let liberar
+amb = mockAmbiente({ criar: () => new Promise(res => { chamadas.create++; liberar = res }) })
+const p1 = registrarPasskeyPlataforma(amb.auth, { win: amb.win })
+let erroDuplo = null
+try { await registrarPasskeyPlataforma(amb.auth, { win: amb.win }) } catch (e) { erroDuplo = e }
+await new Promise(res => setTimeout(res, 10))
+liberar(credFake())
+await p1
+assert('segunda cerimônia simultânea é bloqueada', erroDuplo?.name === 'EmAndamento' && traduzirErroPasskey(erroDuplo) === null && chamadas.create === 1)
+assert('cadastro cancelado no iPhone orienta o app Senhas', /app Senhas/.test(traduzirErroPasskey({ name: 'NotAllowedError' }, { contexto: 'registro', plataforma: 'ios' })))
+assert('login sem chave orienta cadastro com senha', /Meu perfil > Segurança/.test(traduzirErroPasskey({ name: 'NotAllowedError' })))
+assert('chave já cadastrada neste aparelho', /já tem uma chave/.test(traduzirErroPasskey({ name: 'InvalidStateError' }, { contexto: 'registro' })))
+assert('detecta iPhone, iPad e Windows', plataformaDispositivo({ userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)' }) === 'ios' && plataformaDispositivo({ userAgent: 'Macintosh', maxTouchPoints: 5 }) === 'ios' && plataformaDispositivo({ userAgent: 'Windows NT 10.0' }) === 'windows')
+assert('login protegido contra chamadas simultâneas', src('src/contexts/AuthContext.jsx').includes('semConcorrencia(() => supabase.auth.signInWithPasskey())'))
+assert('exclusão reconsulta o servidor', conf.includes('passkey.delete({ passkeyId: id })') && conf.includes('listaPasskeys(data)'))
 
 console.log(falhas === 0 ? '\nOK — todos os testes passaram' : '\n' + falhas + ' FALHA(S)')
 process.exit(falhas === 0 ? 0 : 1)
