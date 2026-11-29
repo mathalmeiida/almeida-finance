@@ -845,6 +845,11 @@ export function detectarTipoDocumento(linhas) {
     return 'investimentos'
   }
 
+  // Título de extrato bancário prevalece: extratos citam "pagamento fatura cartão".
+  if (/extrato (de |da )?(conta|bancario|corrente|poupanca|mensal)/.test(t)) {
+    return 'extrato'
+  }
+
   if (
     /\bfatura\b/.test(t) &&
     /cartao|vencimento|limite|fechamento/.test(t)
@@ -1792,7 +1797,7 @@ export function textoPDFParaTransacoes(
 
     erro: transacoes.length
       ? null
-      : 'Nenhum lançamento com data, descrição e valor foi reconhecido neste PDF.'
+      : 'Nenhum lançamento com data, descrição e valor foi reconhecido neste PDF. Você pode cadastrar os lançamentos manualmente.'
   }
 }
 

@@ -96,8 +96,9 @@ export function usePagamentosFatura(faturaId = null) {
       throw new Error('Usuário não autenticado')
     }
     // Validação prévia
+    if (!(Number(valor_pago) > 0)) throw new Error('Informe um valor de pagamento maior que zero')
     const validacao = await validarPagamento(fatura_id, valor_pago)
-    if (!validacao.valido) {
+    if (!validacao || !validacao.valido) {
       throw new Error(validacao.erro || 'Pagamento inválido')
     }
     // Registra o pagamento
@@ -168,9 +169,10 @@ export function usePagamentosFatura(faturaId = null) {
       .update({
         estornado: true,
         estornado_em: new Date().toISOString(),
-        motivo_estorno: motivo
+        motivo_estorno: (motivo && String(motivo).trim()) || 'Estorno solicitado pelo usuário'
       })
       .eq('id', pagamentoId)
+      .eq('estornado', false)
       .eq('usuario_id', usuario.id)
       .select(`
         *,

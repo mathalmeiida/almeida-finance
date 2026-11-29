@@ -1,6 +1,6 @@
 
 import { useMemo } from 'react'
-import { useDespesas } from './useDespesas'
+import { useDespesas, valorDespesaRecorrenteNoMes, frequenciaDaDespesa } from './useDespesas'
 import { useCartoes } from './useCartoes'
 import { useComprasCartao } from './useComprasCartao'
 import { useFaturasCartao } from './useFaturasCartao'
@@ -367,6 +367,23 @@ export function useCustoDeVida(ano, mes) {
       // 1. Despesas cadastradas para o mês.
 
       despesasValidas.forEach(despesa => {
+        if (frequenciaDaDespesa(despesa) !== 'nao_repete') {
+          const base = dataValida(despesa.data)
+          const valorRec = base ? valorDespesaRecorrenteNoMes(despesa, anoCalculo, mesCalculo) : 0
+          if (valorRec > 0) {
+            const nomeRec = categoriaNome(despesa)
+            adicionarItem(mapearCategoria(nomeRec, despesa.descricao), {
+              id: despesa.id + '-' + anoCalculo + '-' + mesCalculo,
+              descricao: despesa.descricao,
+              valor: valorRec,
+              data: dataDoMes(anoCalculo, mesCalculo, base.dia),
+              tipo: 'despesa',
+              categoriaOriginal: nomeRec
+            })
+          }
+          return
+        }
+
 
         const data =
           dataValida(despesa.data) ||

@@ -573,6 +573,14 @@ export function AuthProvider({ children }) {
 
 
 
+  // Login por passkey (Face ID, Touch ID, Android, Windows Hello).
+  async function entrarComBiometria() {
+    const { data, error } = await supabase.auth.signInWithPasskey()
+    if (error) throw error
+    try { await supabase.rpc('af_pro_registrar_login') } catch { /* login não depende da métrica */ }
+    return data
+  }
+
   // Logout
   async function sair() {
     // O dispositivo compartilhado não deve receber lembretes da conta encerrada.
@@ -1047,6 +1055,8 @@ export function AuthProvider({ children }) {
     sair,
 
     solicitarRecuperacaoSenha,
+
+    entrarComBiometria,
 
     redefinirSenha,
 

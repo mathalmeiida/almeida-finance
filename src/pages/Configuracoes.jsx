@@ -178,6 +178,12 @@ export function AlterarSenha() {
 // Documentação: https://supabase.com/docs/guides/auth/passkeys
 // Usa WebAuthn/Passkeys nativos do Supabase — nenhum dado biométrico é armazenado.
 // Requer: Passkeys habilitados no Dashboard (Authentication → Passkeys).
+// GET /passkeys pode devolver lista direta ou objeto com a lista.
+function listaPasskeys(data) {
+  if (Array.isArray(data)) return data
+  return data?.passkeys || data?.all_passkey_identities || []
+}
+
 export function ConfigurarBiometria() {
   const { usuario } = useAuth()
   const [suportaBio, setSuportaBio] = useState(false)
@@ -207,7 +213,7 @@ export function ConfigurarBiometria() {
         if (usuario && suporta && supabase.auth?.passkey?.list) {
           const { data, error } = await supabase.auth.passkey.list()
           if (!error && data) {
-            setCredenciais(data.all_passkey_identities || [])
+            setCredenciais(listaPasskeys(data))
           }
         }
       } catch (err) {
@@ -224,21 +230,18 @@ export function ConfigurarBiometria() {
     setErro('')
     setRegistrando(true)
     try {
-      if (!supabase.auth?.passkey?.startRegistration) {
+      if (!supabase.auth?.registerPasskey) {
         throw new Error('Passkeys não disponível nesta versão. Tente atualizar o app.')
       }
       // Usa API nativa do Supabase para registrar passkey
-      const { data, error } = await supabase.auth.passkey.startRegistration({
-        // Opcionalmente, pode passar um nome personalizado:
-        // credential_nickname: 'Meu iPhone',
-      })
+      const { data, error } = await supabase.auth.registerPasskey()
 
       if (error) throw error
 
       // Atualiza lista de credenciais
       const { data: lista } = await supabase.auth.passkey.list()
       if (lista) {
-        setCredenciais(lista.all_passkey_identities || [])
+        setCredenciais(listaPasskeys(lista))
       }
     } catch (err) {
       setErro(err.message || 'Erro ao registrar biometria. Tente novamente.')
@@ -251,7 +254,7 @@ export function ConfigurarBiometria() {
   async function removerCredencial(id) {
     try {
       if (!supabase.auth?.passkey?.delete) throw new Error('API de passkeys não disponível')
-      const { error } = await supabase.auth.passkey.delete({ id })
+      const { error } = await supabase.auth.passkey.delete({ passkeyId: id })
       if (error) throw error
       setCredenciais(prev => prev.filter(c => c.id !== id))
     } catch (err) {
@@ -291,7 +294,7 @@ export function ConfigurarBiometria() {
                   <div className="flex items-center gap-2 min-w-0">
                     <Fingerprint size={14} className="text-gray-400 flex-shrink-0" />
                     <span className="text-sm text-gray-700 truncate">
-                      {c.credential_nickname || 'Passkey sem nome'}
+                      {c.friendly_name || c.credential_nickname || 'Passkey sem nome'}
                     </span>
                   </div>
                   <button

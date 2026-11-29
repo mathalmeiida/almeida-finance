@@ -1,7 +1,8 @@
 import { lerConvite } from '../../lib/conviteDestino'
 import React, { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { Mail, Lock, Eye, EyeOff, AlertCircle, ShieldCheck, Wallet, Target, ShoppingCart, Sparkles, Smartphone, CheckCircle2, ArrowRight } from 'lucide-react'
+import { Mail, Lock, Eye, EyeOff, AlertCircle, ShieldCheck, Wallet, Target, ShoppingCart, Sparkles, Smartphone, CheckCircle2, ArrowRight, Fingerprint } from 'lucide-react'
+import { suportaPasskey, traduzirErroPasskey } from '../../lib/biometria'
 import { useAuth } from '../../contexts/AuthContext'
 import Apresentacao from '../../components/Apresentacao'
 import './LoginPwa.css'
@@ -42,7 +43,8 @@ function Fundo() {
 }
 
 export default function Login() {
-  const { entrar } = useAuth()
+  const { entrar, entrarComBiometria } = useAuth()
+  const [temBiometria] = useState(() => suportaPasskey())
   const navigate = useNavigate()
   const [mostrarApresentacao, setMostrarApresentacao] = useState(() => {
     if (typeof window === 'undefined' || lerConvite()) return false
@@ -78,6 +80,20 @@ export default function Login() {
       navigate(lerConvite() || '/ambientes', { replace: true })
     } catch (err) {
       setErro(traduzirErro(err?.message))
+    } finally {
+      setCarregando(false)
+    }
+  }
+  async function handleBiometria() {
+    if (carregando) return
+    setCarregando(true)
+    setErro('')
+    try {
+      await entrarComBiometria()
+      navigate(lerConvite() || '/ambientes', { replace: true })
+    } catch (err) {
+      const msg = traduzirErroPasskey(err)
+      if (msg) setErro(msg)
     } finally {
       setCarregando(false)
     }
@@ -121,6 +137,7 @@ export default function Login() {
               </div>
               <button type="submit" disabled={carregando} className="w-full rounded-xl py-4 flex items-center justify-center gap-3 text-lg font-bold text-white shadow-lg shadow-[#7c1336]/20 hover:brightness-110 active:brightness-95 disabled:opacity-60 disabled:cursor-not-allowed transition focus-visible:ring-2 focus-visible:ring-[#b32b55] focus-visible:ring-offset-2" style={{background:'linear-gradient(115deg,#a82950,#650c2a 60%,#420719)'}}>{carregando ? <><span className="w-5 h-5 border-2 border-white/40 border-t-white rounded-full animate-spin motion-reduce:animate-none"/>Entrando...</> : <>Entrar <ArrowRight size={20}/></>}</button>
             </form>
+            {temBiometria && <button type="button" onClick={handleBiometria} disabled={carregando} className="w-full mt-3 rounded-xl py-3.5 flex items-center justify-center gap-2 text-base font-semibold text-[#871638] border border-[#dac9cd] bg-white/75 hover:bg-white disabled:opacity-60 disabled:cursor-not-allowed transition focus-visible:ring-2 focus-visible:ring-[#b32b55]"><Fingerprint size={20}/>Entrar com biometria</button>}
             <div className="af-login-privacy border-t border-[#d9c6cb] mt-7 pt-5">
               <section className="rounded-2xl border border-white/80 bg-white/35 p-4 sm:p-5">
                 <div className="flex items-start gap-3"><ShieldCheck size={30} className="text-[#841c3c] shrink-0"/><div><h3 className="font-bold text-base sm:text-lg">Sua privacidade importa</h3><p className="text-xs sm:text-sm text-[#65515a] mt-1 leading-relaxed">Seus dados financeiros são pessoais e merecem proteção.</p></div></div>
