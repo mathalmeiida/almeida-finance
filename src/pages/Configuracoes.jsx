@@ -267,78 +267,80 @@ export function ConfigurarBiometria() {
   if (!suportaBio) return null
 
   const temCredenciais = credenciais.length > 0
+  const dataCadastro = c => {
+    const v = c?.created_at || c?.criado_em
+    const d = v ? new Date(v) : null
+    return d && !Number.isNaN(d.getTime()) ? d.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''
+  }
 
   return (
-    <div className="card">
-      <div className="flex items-start gap-3">
-        <div className="w-9 h-9 bg-surface-2 rounded-xl flex items-center justify-center shrink-0">
-          <Fingerprint size={16} className="text-marca" />
+    <div className={'card'}>
+      <div className={'flex items-start gap-4'}>
+        <div className={'af-icone-tile w-12 h-12'}>
+          <Fingerprint size={24} />
         </div>
-        <div className="flex-1 min-w-0">
-          <h2 className="text-base font-semibold text-gray-900">Biometria e Passkeys</h2>
-          <p className="text-sm text-gray-500 mt-1">
-            {temCredenciais
-              ? `${credenciais.length} credencial(is) ativa(s). Use biometria para fazer login.`
-              : 'Ative o login por biometria para acessar sem digitar senha.'}
-          </p>
+        <div className={'flex-1 min-w-0'}>
+          <h2 className={'text-base font-semibold text-gray-900'}>{temCredenciais ? 'Biometria ativada' : 'Ativar biometria'}</h2>
+          <p className={'text-sm text-gray-500 mt-1'}>Use sua digital ou o Face ID para acessar o app de forma rápida e segura.</p>
+        </div>
+      </div>
 
-          <div className="mt-3 flex items-center gap-2 text-xs text-gray-400">
-            <CheckCircle2 size={13} className="text-green-500" />
-            <span>FaceID, TouchID e Windows Hello</span>
-          </div>
+      {semProvedor && <div className={'af-alerta af-alerta-aviso mt-4'}>{orientacaoProvedor()}</div>}
+      {erro && <div role={'alert'} className={'af-alerta af-alerta-erro mt-4'}>{erro}</div>}
+      {sucesso && (
+        <div role={'status'} className={'af-alerta af-alerta-sucesso mt-4'}>
+          <CheckCircle2 size={18} className={'shrink-0'} />
+          <span>{sucesso}</span>
+        </div>
+      )}
 
-          {semProvedor && (
-            <div className="mt-3 text-xs text-amber-800 bg-amber-50 border border-amber-100 rounded-lg p-2">
-              {orientacaoProvedor()}
-            </div>
-          )}
+      <button
+        onClick={registrarPasskey}
+        disabled={registrando || semProvedor}
+        className={'btn-primary w-full mt-4 py-3 inline-flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed'}
+      >
+        {registrando ? (
+          <><Loader2 size={16} className={'animate-spin'} /> Confirme no seu aparelho...</>
+        ) : (
+          <><Fingerprint size={16} /> {temCredenciais ? 'Cadastrar neste aparelho' : 'Ativar biometria'}</>
+        )}
+      </button>
+      <p className={'mt-2 flex items-start gap-1.5 text-xs text-gray-500'}>
+        <ShieldCheck size={14} className={'shrink-0 mt-px text-marca'} />
+        <span>Seu aparelho precisa ter Face ID, Touch ID, Windows Hello ou bloqueio de tela configurado.</span>
+      </p>
 
-          {temCredenciais ? (
-            <div className="mt-4 space-y-2">
-              {credenciais.map(c => (
-                <div key={c.id} className="flex items-center justify-between p-2 bg-gray-50 rounded-lg">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <Fingerprint size={14} className="text-gray-400 flex-shrink-0" />
-                    <span className="text-sm text-gray-700 truncate">
-                      {c.friendly_name || c.credential_nickname || 'Passkey sem nome'}
-                    </span>
-                  </div>
-                  <button
-                    onClick={() => removerCredencial(c.id)}
-                    className="text-xs text-red-600 hover:underline flex-shrink-0"
-                    title="Remover credencial"
-                  >
-                    Remover
-                  </button>
+      <div className={'mt-5 pt-4 border-t border-gray-100'}>
+        <h3 className={'text-sm font-semibold text-gray-900 mb-2'}>Suas chaves de acesso</h3>
+        {temCredenciais ? (
+          <ul className={'space-y-2'}>
+            {credenciais.map(c => (
+              <li key={c.id} className={'flex items-center gap-3 p-3 rounded-xl bg-gray-50'}>
+                <div className={'af-icone-tile w-9 h-9'}><Fingerprint size={16} /></div>
+                <div className={'flex-1 min-w-0'}>
+                  <p className={'text-sm font-medium text-gray-800 truncate'}>{c.friendly_name || c.credential_nickname || 'Chave de acesso'}</p>
+                  {dataCadastro(c) && <p className={'text-xs text-gray-500'}>Registrada em {dataCadastro(c)}</p>}
                 </div>
-              ))}
+                <button
+                  onClick={() => removerCredencial(c.id)}
+                  className={'p-2 rounded-lg text-red-600 hover:bg-red-50 shrink-0'}
+                  aria-label={'Remover chave de acesso'}
+                  title={'Remover chave de acesso'}
+                >
+                  <Trash2 size={16} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <div className={'flex items-center gap-3 p-3 rounded-xl bg-gray-50'}>
+            <div className={'af-icone-tile w-9 h-9'}><Fingerprint size={16} /></div>
+            <div className={'min-w-0'}>
+              <p className={'text-sm font-medium text-gray-800'}>Nenhuma chave cadastrada</p>
+              <p className={'text-xs text-gray-500'}>Cadastre sua primeira chave para entrar com biometria.</p>
             </div>
-          ) : null}
-
-          {erro && (
-            <div className="mt-3 text-xs text-red-600 bg-red-50 border border-red-100 rounded-lg p-2">
-              {erro}
-            </div>
-          )}
-
-          {sucesso && (
-            <div className="mt-3 text-xs text-green-700 bg-green-50 border border-green-100 rounded-lg p-2">
-              {sucesso}
-            </div>
-          )}
-
-          <button
-            onClick={registrarPasskey}
-            disabled={registrando || semProvedor}
-            className="mt-3 inline-flex items-center gap-2 btn-secondary text-sm disabled:opacity-50"
-          >
-            {registrando ? (
-              <><Loader2 size={15} className="animate-spin" /> Registrando...</>
-            ) : (
-              <><Fingerprint size={15} /> {temCredenciais ? 'Adicionar outra' : 'Ativar biometria'}</>
-            )}
-          </button>
-        </div>
+          </div>
+        )}
       </div>
     </div>
   )
