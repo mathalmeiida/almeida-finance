@@ -1,0 +1,242 @@
+{
+  "pbtResults": {},
+  "executionHistory": {
+    "1. Criar módulo puro `src/lib/onboardingRascunho.js`": [
+      {
+        "executionId": "f9b75198-2f03-4aaa-a3f6-714877312c5c",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1795981662697
+      },
+      {
+        "executionId": "f9b75198-2f03-4aaa-a3f6-714877312c5c",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1795981671577
+      },
+      {
+        "executionId": "f9b75198-2f03-4aaa-a3f6-714877312c5c",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1795984209136
+      }
+    ],
+    "3. Checkpoint — Garantir que os testes do módulo puro passam": [
+      {
+        "executionId": "f9b75198-2f03-4aaa-a3f6-714877312c5c",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1795981662871
+      },
+      {
+        "executionId": "f9b75198-2f03-4aaa-a3f6-714877312c5c",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1795984214584
+      },
+      {
+        "executionId": "f9b75198-2f03-4aaa-a3f6-714877312c5c",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1795984218620
+      }
+    ],
+    "4. Reescrever a Etapa 1 (Boas-vindas) em `OnboardingNovo6Etapas.jsx`": [
+      {
+        "executionId": "f9b75198-2f03-4aaa-a3f6-714877312c5c",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1795981662911
+      },
+      {
+        "executionId": "f9b75198-2f03-4aaa-a3f6-714877312c5c",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1795984222682
+      },
+      {
+        "executionId": "f9b75198-2f03-4aaa-a3f6-714877312c5c",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1795984353726
+      }
+    ],
+    "5. Reescrever a Etapa 2 (Seu dinheiro) em `OnboardingNovo6Etapas.jsx`": [
+      {
+        "executionId": "f9b75198-2f03-4aaa-a3f6-714877312c5c",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1795981662946
+      },
+      {
+        "executionId": "f9b75198-2f03-4aaa-a3f6-714877312c5c",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1795984357514
+      },
+      {
+        "executionId": "f9b75198-2f03-4aaa-a3f6-714877312c5c",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1795984473320
+      }
+    ],
+    "6. Reescrever a Etapa 3 (Seus compromissos) em `OnboardingNovo6Etapas.jsx`": [
+      {
+        "executionId": "f9b75198-2f03-4aaa-a3f6-714877312c5c",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1795981662987
+      },
+      {
+        "executionId": "f9b75198-2f03-4aaa-a3f6-714877312c5c",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1795984477656
+      },
+      {
+        "executionId": "f9b75198-2f03-4aaa-a3f6-714877312c5c",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1795984606194
+      }
+    ],
+    "7.1 Função `executarGravacaoFinal`": [
+      {
+        "executionId": "f9b75198-2f03-4aaa-a3f6-714877312c5c",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1795981663024
+      },
+      {
+        "executionId": "f9b75198-2f03-4aaa-a3f6-714877312c5c",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1795984610467
+      },
+      {
+        "executionId": "0ef3eb6c-1179-40cc-ad1f-e10a8054c81c",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1796036452476
+      }
+    ],
+    "8.1 Tela \"Tudo pronto\" e conclusão do fluxo": [
+      {
+        "executionId": "f9b75198-2f03-4aaa-a3f6-714877312c5c",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1795981663060
+      },
+      {
+        "executionId": "0ef3eb6c-1179-40cc-ad1f-e10a8054c81c",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1796036455882
+      },
+      {
+        "executionId": "0ef3eb6c-1179-40cc-ad1f-e10a8054c81c",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1796036747162
+      }
+    ],
+    "9.1 Ajustes de estabilidade e layout comuns às 4 etapas": [
+      {
+        "executionId": "f9b75198-2f03-4aaa-a3f6-714877312c5c",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1795981663097
+      },
+      {
+        "executionId": "0ef3eb6c-1179-40cc-ad1f-e10a8054c81c",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1796036750658
+      },
+      {
+        "executionId": "0ef3eb6c-1179-40cc-ad1f-e10a8054c81c",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1796036956027
+      }
+    ],
+    "10. Checkpoint — Garantir que os testes unitários passam": [
+      {
+        "executionId": "f9b75198-2f03-4aaa-a3f6-714877312c5c",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1795981663135
+      },
+      {
+        "executionId": "0ef3eb6c-1179-40cc-ad1f-e10a8054c81c",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1796036963577
+      },
+      {
+        "executionId": "0ef3eb6c-1179-40cc-ad1f-e10a8054c81c",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1796037026704
+      }
+    ],
+    "11. Adicionar `tests/onboarding-rascunho.test.mjs` à cadeia `test:unit`": [
+      {
+        "executionId": "f9b75198-2f03-4aaa-a3f6-714877312c5c",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1795981663211
+      },
+      {
+        "executionId": "0ef3eb6c-1179-40cc-ad1f-e10a8054c81c",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1796037030261
+      },
+      {
+        "executionId": "0ef3eb6c-1179-40cc-ad1f-e10a8054c81c",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1796037054049
+      }
+    ],
+    "12. Criar especificação Playwright simulada `tests/e2e/onboarding-simplificado-simulado.spec.js`": [
+      {
+        "executionId": "f9b75198-2f03-4aaa-a3f6-714877312c5c",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1795981663244
+      },
+      {
+        "executionId": "0ef3eb6c-1179-40cc-ad1f-e10a8054c81c",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1796037057540
+      },
+      {
+        "executionId": "0ef3eb6c-1179-40cc-ad1f-e10a8054c81c",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1796037203191
+      }
+    ],
+    "13. Checkpoint final — testes unitários, Playwright simulado e build": [
+      {
+        "executionId": "f9b75198-2f03-4aaa-a3f6-714877312c5c",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1795981663281
+      },
+      {
+        "executionId": "0ef3eb6c-1179-40cc-ad1f-e10a8054c81c",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1796037206712
+      },
+      {
+        "executionId": "0ef3eb6c-1179-40cc-ad1f-e10a8054c81c",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1796037351193
+      }
+    ],
+    "7. Implementar a orquestração da Gravação_Final": [
+      {
+        "executionId": "0ef3eb6c-1179-40cc-ad1f-e10a8054c81c",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1796036452581
+      }
+    ],
+    "8. Reescrever a Etapa 4 (Tudo pronto) e conclusão": [
+      {
+        "executionId": "0ef3eb6c-1179-40cc-ad1f-e10a8054c81c",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1796036747234
+      }
+    ],
+    "9. Estabilidade do fluxo e indicador de progresso comum": [
+      {
+        "executionId": "0ef3eb6c-1179-40cc-ad1f-e10a8054c81c",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1796036956074
+      }
+    ],
+    "7.2 Propriedade: cache, consultoria e exclusão de duplicados na reabertura": [
+      {
+        "executionId": "28398412-89dd-4916-b2ea-206f6319db1d",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1796038439084
+      },
+      {
+        "executionId": "28398412-89dd-4916-b2ea-206f6319db1d",
+        "chatSessionId": "sess_45c79470-2879-4c64-8c15-4a604a86daa0",
+        "timestamp": 1796038677297
+      }
+    ]
+  }
+}

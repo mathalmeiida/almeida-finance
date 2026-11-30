@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { useAuth } from '../contexts/AuthContext'
 
 /**
@@ -18,9 +18,13 @@ export function useOnboarding() {
   const { usuario, perfil, marcarOnboardingConcluido } = useAuth()
   const [verificando, setVerificando] = useState(true)
   const [precisaOnboarding, setPrecisaOnboarding] = useState(false)
+  // Após a 1ª verificação, mudanças de perfil (atualizarPerfilOpcional, refresh
+  // de token) não reativam 'verificando', para não cobrir o onboarding aberto.
+  const jaVerificou = useRef(false)
 
   const verificar = useCallback(async () => {
     if (!usuario) {
+      jaVerificou.current = false
       setVerificando(false)
       setPrecisaOnboarding(false)
       return
@@ -30,11 +34,11 @@ export function useOnboarding() {
     // não chegar, mantém "verificando" para não liberar o app nem piscar o
     // onboarding antes de sabermos o status real.
     if (perfil == null) { 
-      setVerificando(true); 
+      if (!jaVerificou.current) setVerificando(true)
       return 
     }
 
-    setVerificando(true)
+    if (!jaVerificou.current) setVerificando(true)
     try {
       // Fonte principal e ÚNICA: a flag persistida no banco.
       //  - true  → onboarding concluído, nunca mostra.
@@ -53,6 +57,7 @@ export function useOnboarding() {
       // Em falha de rede, por segurança NÃO interrompe o acesso ao app.
       setPrecisaOnboarding(false)
     } finally {
+      jaVerificou.current = true
       setVerificando(false)
     }
   }, [usuario, perfil])

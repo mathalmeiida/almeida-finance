@@ -376,11 +376,11 @@ function AreaAutenticada({ children }) {
   }, [deveBloquear, precisaOnboarding, refazer])
 
   // Returns condicionais DEPOIS de todos os hooks
-  if (usuario && perfil == null) return <Carregando />
+  if (usuario && perfil == null && !emOnboarding) return <Carregando />
 
   if (contaDesativada) return <ContaDesativada />
 
-  if (verificando) return <Carregando />
+  if (verificando && !emOnboarding) return <Carregando />
   
   if (emOnboarding) {
     return <OnboardingNovo6Etapas aoConcluir={encerrarOnboarding} etapaInicial={etapaInicial} />

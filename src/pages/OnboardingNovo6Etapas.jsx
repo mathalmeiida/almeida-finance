@@ -1,43 +1,49 @@
-import React, { useState, useEffect } from 'react'
-import { 
-  Wallet, TrendingUp, TrendingDown, CreditCard, 
-  PiggyBank, CheckCircle2, ArrowRight, ArrowLeft,
-  Plus, X, Loader2
+import React, { useState, useEffect, useRef } from 'react'
+import { useNavigate } from 'react-router-dom'
+import {
+  Sparkles, Wallet, TrendingDown, CheckCircle2,
+  ArrowRight, ArrowLeft, Plus, X, Loader2, Check, CreditCard
 } from 'lucide-react'
 import { useAuth } from '../contexts/AuthContext'
-import { useCartoes } from '../hooks/useCartoes'
-import { useInvestimentos } from '../hooks/useInvestimentos'
-import { useCategorias } from '../hooks/useCategorias'
 import { supabase } from '../lib/supabase'
-import { invalidarPorTabela } from '../lib/cacheDados'
-import Modal from '../components/Modal'
-import { hojeISO, formatCurrency } from '../lib/utils'
+import { invalidarDados } from '../lib/cacheDados'
+import { competenciaPrimeiraParcela, anoMesChave } from '../lib/faturaCartao'
+import { hojeISO } from '../lib/utils'
+import { calcularSaldoDisponivel } from '../lib/saldoDisponivel'
+import { OBJETIVOS_FINANCEIROS, alternarObjetivo } from '../lib/onboardingFluxo'
+import {
+  TOTAL_ETAPAS, rascunhoVazio, lerRascunho, gravarRascunho, apagarRascunho,
+  novoUid, definirItem, removerItem, prepararRenda, proximaDataAlvo, lerValor,
+  ehCampoVazio, normalizarDia, prepararCartao, AVISO_RENDA_SEM_VALOR,
+  acaoGravacao, registrarCriado, removerRegistro, itensParaRemover,
+  itensGravados, limiteHojeDisponivel
+} from '../lib/onboardingRascunho'
+
 /**
- * Onboarding Simplificado - 6 Etapas
- * 
- * 1. Saldo bancário atual
- * 2. Receitas
- * 3. Despesas recorrentes
- * 4. Cartões de crédito
- * 5. Investimentos
- * 6. Revisão e conclusão
+ * Onboarding simplificado - 4 etapas
+ * 1. Boas-vindas   2. Seu dinheiro   3. Seus compromissos   4. Tudo pronto
+ *
+ * Estado inteiro vive no Rascunho (onboardingRascunho.js), com autosave em
+ * localStorage por usuário. As etapas 2-4 abaixo são provisórias (ver STUB)
+ * e serão substituídas pelas tarefas 5, 6, 7.1 e 8.1.
  */
+
+const TITULOS = ['Boas-vindas', 'Seu dinheiro', 'Seus compromissos', 'Tudo pronto']
+const DEBOUNCE_MS = 300
+
 // Máscara monetária local: o estado continua em reais, nunca em centavos.
 function formatarSaldoOnboarding(valor) {
   if (valor == null || valor === '') return ''
   if (valor === '-') return '-'
   const numero = Number(valor)
   if (!Number.isFinite(numero)) return ''
-  return numero.toLocaleString('pt-BR', {
-    minimumFractionDigits: 2, maximumFractionDigits: 2,
-  })
+  return numero.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 }
 
 function interpretarSaldoOnboarding(texto, permitirNegativo = false) {
   const negativo = permitirNegativo && texto.trim().startsWith('-')
   const digitos = texto.replace(/\D/g, '')
   if (!digitos) return negativo ? '-' : ''
-  // Limita a precisão para que o valor em centavos seja um inteiro seguro.
   const centavos = Number(digitos)
   if (!Number.isSafeInteger(centavos) || centavos > 999999999999) return null
   const reais = (centavos / 100).toFixed(2)
@@ -60,1017 +66,689 @@ function InputMoeda({ valor, onChangeValor, permitirNegativo = false,
           const novo = interpretarSaldoOnboarding(e.target.value, permitirNegativo)
           if (novo !== null) onChangeValor(novo)
         }}
-        onBlur={() => {
-          if (valor === '-') onChangeValor('')
-        }}
+        onBlur={() => { if (valor === '-') onChangeValor('') }}
       />
     </div>
   )
 }
 
-const ETAPAS = {
-  SALDO: 'saldo',
-  RECEITAS: 'receitas',
-  DESPESAS: 'despesas',
-  CARTOES: 'cartoes',
-  INVESTIMENTOS: 'investimentos',
-  REVISAO: 'revisao'
+// Lista editável simples (STUB das etapas 2 e 3): descrição, valor e dia.
+function ListaItens({ itens, rotuloAdd, placeholderDesc, aoAlterar, aoAdicionar, aoRemover }) {
+  return (
+    <div className="space-y-3">
+      {itens.map((item) => (
+        <div key={item.uid} className="flex gap-3 items-start p-3 bg-gray-50 rounded-lg">
+          <div className="flex-1 space-y-2 min-w-0">
+            <input
+              type="text"
+              value={item.descricao ?? ''}
+              onChange={(e) => aoAlterar(item.uid, { descricao: e.target.value })}
+              placeholder={placeholderDesc}
+              aria-label="Descrição"
+              className="input text-sm"
+            />
+            <div className="flex gap-2">
+              <InputMoeda
+                valor={item.valor}
+                onChangeValor={(v) => aoAlterar(item.uid, { valor: v })}
+                className="input text-sm"
+                placeholder="R$ 0,00"
+                aria-label="Valor em reais"
+              />
+              <input
+                type="number" min="1" max="31" inputMode="numeric"
+                value={item.dia ?? ''}
+                onChange={(e) => aoAlterar(item.uid, { dia: e.target.value })}
+                placeholder="Dia"
+                aria-label="Dia do mês (1 a 31)"
+                className="input text-sm !w-24 shrink-0"
+              />
+            </div>
+          </div>
+          <button
+            type="button" onClick={() => aoRemover(item.uid)}
+            aria-label="Remover item"
+            className="p-2 text-red-500 hover:bg-red-50 rounded-lg"
+          >
+            <X size={18} />
+          </button>
+        </div>
+      ))}
+      <button type="button" onClick={aoAdicionar} className="btn-secondary w-full flex items-center justify-center gap-2">
+        <Plus size={18} />
+        {rotuloAdd}
+      </button>
+    </div>
+  )
 }
-const ORDEM_ETAPAS = [
-  ETAPAS.SALDO,
-  ETAPAS.RECEITAS,
-  ETAPAS.DESPESAS,
-  ETAPAS.CARTOES,
-  ETAPAS.INVESTIMENTOS,
-  ETAPAS.REVISAO
-]
-const CHAVE_PROGRESSO = 'almeida_onboarding_progresso_v2'
+
+// Botão "Não utilizo": alterna a seção sem apagar o que foi digitado.
+function BotaoNaoUtilizo({ ativo, aoAlternar }) {
+  return (
+    <button
+      type="button" onClick={aoAlternar} aria-pressed={ativo}
+      className={`shrink-0 text-sm font-medium px-3 py-2 rounded-lg border-2 transition-all ${ativo ? 'border-marca bg-marca/5 text-marca' : 'border-gray-300 text-gray-700 hover:border-gray-400'}`}
+    >
+      {ativo ? 'Não utilizo ✓' : 'Não utilizo'}
+    </button>
+  )
+}
+
 export default function OnboardingNovo6Etapas({ aoConcluir }) {
-  const { usuario, modoConsultoria, atualizarPreferenciasLimite, marcarOnboardingConcluido } = useAuth()
-  const { criar: criarCartao } = useCartoes()
-  const { criar: criarInvestimento } = useInvestimentos()
-  const { categorias: categoriasReceita } = useCategorias('receita')
-  const { categorias: categoriasDespesa } = useCategorias('despesa')
-  const [etapaAtual, setEtapaAtual] = useState(ETAPAS.SALDO)
+  const { usuario, perfilProprio, modoConsultoria, atualizarPreferenciasLimite,
+    marcarOnboardingConcluido, atualizarPerfilOpcional } = useAuth()
+  const [r, setR] = useState(() => rascunhoVazio())
+  const [carregado, setCarregado] = useState(false)
   const [salvando, setSalvando] = useState(false)
-  const [modalCartao, setModalCartao] = useState(false)
-  const [modalInvestimento, setModalInvestimento] = useState(false)
-  // Dados do onboarding
-  const [dados, setDados] = useState({
-    saldo: '',
-    receitas: [],
-    despesas: [],
-    cartoes: [],
-    investimentos: [],
-    cartoes_nao_utilizo: false,
-    investimentos_nao_utilizo: false,
-    cartoes_importados: [],
-    investimentos_importados: []
-  })
-  // Form de cartão
-  const [formCartao, setFormCartao] = useState({
-    nome: '',
-    limite_total: '',
-    dia_fechamento: '',
-    dia_vencimento: '',
-    cor: '#6366f1'
-  })
-  // Form de investimento
-  const [formInvestimento, setFormInvestimento] = useState({
-    nome: '',
-    tipo: 'renda_fixa',
-    valor_atual: '',
-    rentabilidade_mes: ''
-  })
-  // Carregar progresso salvo
+  const [erro, setErro] = useState('')
+  const navigate = useNavigate()
+  const rRef = useRef(r)
+  rRef.current = r
+
+  // Restaura o Rascunho do usuário (inválido/ausente => Etapa 1 vazia).
   useEffect(() => {
     if (!usuario?.id) return
-    try {
-      const chave = `${CHAVE_PROGRESSO}_${usuario.id}`
-      const salvo = localStorage.getItem(chave)
-      if (salvo) {
-        const progresso = JSON.parse(salvo)
-        if (progresso.dados) setDados(atuais => ({ ...atuais, ...progresso.dados }))
-        if (ORDEM_ETAPAS.includes(progresso.etapaAtual)) setEtapaAtual(progresso.etapaAtual)
-      }
-    } catch (err) {
-      console.error('Erro ao carregar progresso:', err)
-    }
+    const salvo = lerRascunho(usuario.id)
+    if (salvo) setR(salvo)
+    setCarregado(true)
   }, [usuario?.id])
-  // Salvar progresso
-  function salvarProgresso(novosDados = dados, novaEtapa = etapaAtual) {
-    if (!usuario?.id) return
-    try {
-      const chave = `${CHAVE_PROGRESSO}_${usuario.id}`
-      localStorage.setItem(chave, JSON.stringify({
-        dados: novosDados,
-        etapaAtual: novaEtapa,
-        ultimaAtualizacao: new Date().toISOString()
-      }))
-    } catch (err) {
-      console.error('Erro ao salvar progresso:', err)
+
+  // Autosave com debounce, só depois da restauração (não sobrescreve o salvo).
+  useEffect(() => {
+    if (!usuario?.id || !carregado) return undefined
+    const t = setTimeout(() => gravarRascunho(usuario.id, r), DEBOUNCE_MS)
+    return () => clearTimeout(t)
+  }, [r, usuario?.id, carregado])
+
+  // Saldo já cadastrado no banco: exibido e nunca sobrescrito pelo onboarding.
+  const saldoExistente = perfilProprio?.saldo_base_data && perfilProprio?.saldo_base != null
+    ? Number(perfilProprio.saldo_base).toFixed(2) : null
+
+  function alterarRenda(uid, campos) {
+    const c = { ...campos }
+    if ('dia' in c) {
+      const bruto = String(c.dia ?? '').trim()
+      const ok = normalizarDia(bruto)
+      if (bruto !== '' && ok === '') return // fora de 1-31: ignora a digitação
+      c.dia = ok
     }
+    setR(a => ({ ...a, rendas: definirItem(a.rendas, uid, c) }))
   }
-  // Navegação entre etapas
-  function proximaEtapa(novosDados = dados) {
-    const indiceAtual = ORDEM_ETAPAS.indexOf(etapaAtual)
-    if (indiceAtual < ORDEM_ETAPAS.length - 1) {
-      const proxima = ORDEM_ETAPAS[indiceAtual + 1]
-      setEtapaAtual(proxima)
-      salvarProgresso(novosDados, proxima)
-    }
-  }
-  function etapaAnterior() {
-    const indiceAtual = ORDEM_ETAPAS.indexOf(etapaAtual)
-    if (indiceAtual > 0) {
-      const anterior = ORDEM_ETAPAS[indiceAtual - 1]
-      setEtapaAtual(anterior)
-      salvarProgresso(dados, anterior)
-    }
-  }
-  // Adicionar cartão manualmente
-  async function adicionarCartaoManual() {
-    if (!formCartao.nome || !formCartao.limite_total || !formCartao.dia_fechamento || !formCartao.dia_vencimento) {
-      alert('Preencha todos os campos obrigatórios do cartão')
-      return
-    }
-    try {
-      const novoCartao = await criarCartao({
-        nome: formCartao.nome,
-        limite_total: Number(formCartao.limite_total),
-        dia_fechamento: parseInt(formCartao.dia_fechamento),
-        dia_vencimento: parseInt(formCartao.dia_vencimento),
-        cor: formCartao.cor
-      })
-      const novosDados = {
-        ...dados,
-        cartoes: [...dados.cartoes, novoCartao],
-        cartoes_nao_utilizo: false
+
+  function alterarCartao(uid, campos) {
+    const c = { ...campos }
+    for (const k of ['diaFechamento', 'diaVencimento']) {
+      if (k in c) {
+        const bruto = String(c[k] ?? '').trim()
+        const ok = normalizarDia(bruto)
+        if (bruto !== '' && ok === '') return
+        c[k] = ok
       }
-      setDados(novosDados)
-      salvarProgresso(novosDados)
-      setFormCartao({
-        nome: '',
-        limite_total: '',
-        dia_fechamento: '',
-        dia_vencimento: '',
-        cor: '#6366f1'
-      })
-      setModalCartao(false)
-    } catch (err) {
-      console.error('Erro ao criar cartão:', err)
-      alert('Erro ao cadastrar cartão. Tente novamente.')
     }
+    setR(a => ({ ...a, cartoes: definirItem(a.cartoes, uid, c) }))
   }
-  // Adicionar investimento manualmente
-  async function adicionarInvestimentoManual() {
-    if (!formInvestimento.nome || !formInvestimento.valor_atual) {
-      alert('Preencha todos os campos obrigatórios do investimento')
-      return
-    }
+
+  function removerCartao(uid) {
+    setR(a => ({
+      ...a,
+      cartoes: removerItem(a.cartoes, uid),
+      faturas: a.faturas.filter(f => f.cartaoUid !== uid),
+    }))
+  }
+
+  // Uma fatura por cartão: uid derivado do cartão, valor opcional.
+  function alterarFatura(cartaoUid, valor) {
+    setR(a => ({ ...a, faturas: definirItem(a.faturas, `f_${cartaoUid}`, { cartaoUid, valor }) }))
+  }
+
+  const atualizar = (patch) => setR(atual => ({ ...atual, ...patch }))
+  const etapa = r.etapa
+  const percentual = Math.round((etapa / TOTAL_ETAPAS) * 100)
+
+  function irPara(n) {
+    setErro('')
+    atualizar({ etapa: Math.min(TOTAL_ETAPAS, Math.max(1, n)) })
+  }
+
+  // Etapa 1: avanço nunca é bloqueado; falha ao gravar objetivos é absorvida.
+  async function avancarDaEtapa1() {
+    irPara(2)
     try {
-      const novoInvestimento = await criarInvestimento({
-        nome: formInvestimento.nome,
-        tipo: formInvestimento.tipo,
-        valor_atual: Number(formInvestimento.valor_atual),
-        rentabilidade_mes: formInvestimento.rentabilidade_mes ? Number(formInvestimento.rentabilidade_mes) : null
-      })
-      const novosDados = {
-        ...dados,
-        investimentos: [...dados.investimentos, novoInvestimento],
-        investimentos_nao_utilizo: false
-      }
-      setDados(novosDados)
-      salvarProgresso(novosDados)
-      setFormInvestimento({
-        nome: '',
-        tipo: 'renda_fixa',
-        valor_atual: '',
-        rentabilidade_mes: ''
-      })
-      setModalInvestimento(false)
+      await atualizarPerfilOpcional?.({ objetivos_financeiros: rRef.current.objetivos })
     } catch (err) {
-      console.error('Erro ao criar investimento:', err)
-      alert('Erro ao cadastrar investimento. Tente novamente.')
+      console.warn('Objetivos não gravados no perfil (mantidos no rascunho):', err)
     }
   }
-  // Adicionar receita
-  function adicionarReceita() {
-    const novaReceita = {
-      id: Date.now(),
-      descricao: '',
-      valor: '',
-      recorrente: true
+
+  const listaOps = (chave) => ({
+    aoAlterar: (uid, campos) => setR(a => ({ ...a, [chave]: definirItem(a[chave], uid, campos) })),
+    aoAdicionar: () => setR(a => ({ ...a, [chave]: definirItem(a[chave], novoUid(), { descricao: '', valor: '', dia: '' }) })),
+    aoRemover: (uid) => setR(a => ({ ...a, [chave]: removerItem(a[chave], uid) })),
+  })
+
+  // Gravação_Final idempotente (tarefa 7.1). Persiste registrosCriados no
+  // Rascunho após cada escrita, atualiza itens editados e remove os excluídos.
+  // Não conclui o onboarding nem navega.
+  async function executarGravacaoFinal() {
+    if (!usuario?.id) throw new Error('Sessão inválida')
+    if (modoConsultoria) throw new Error('Modo consultoria: edição bloqueada')
+    const uid = usuario.id
+    const hoje = hojeISO()
+    const dados = rRef.current
+    let reg = dados.registrosCriados || {}
+    const ids = {} // uid do item -> id no banco (criado, conhecido ou já existente)
+    const GRUPO_CACHE = { receitas: 'receitas', despesas: 'despesas', cartoes: 'cartoes', faturas_cartao: 'cartoes' }
+
+    const persistir = () => {
+      gravarRascunho(uid, { ...rRef.current, registrosCriados: reg })
+      const atual = reg
+      setR(a => ({ ...a, registrosCriados: atual }))
     }
-    const novosDados = {
-      ...dados,
-      receitas: [...dados.receitas, novaReceita]
+    const aposEscrita = (tabela) => invalidarDados(uid, GRUPO_CACHE[tabela])
+
+    // Saldo: só se ainda não existe no banco e o campo foi informado ("0,00" conta).
+    const { data: perfilAtual, error: erroPerfil } = await supabase
+      .from('perfis').select('saldo_base_data').eq('id', uid).single()
+    if (erroPerfil) throw erroPerfil
+    if (!perfilAtual.saldo_base_data && !ehCampoVazio(dados.saldo)) {
+      const valor = lerValor(dados.saldo)
+      if (valor === null) throw new Error('Saldo inválido')
+      await atualizarPreferenciasLimite({ saldo_base: valor, saldo_base_data: hoje })
     }
-    setDados(novosDados)
-    salvarProgresso(novosDados)
+
+    const buscarExistentes = async (tabela, campo) => {
+      let consulta = supabase.from(tabela).select(`id, ${campo}`).eq('usuario_id', uid)
+      if (tabela === 'receitas' || tabela === 'despesas') consulta = consulta.eq('recorrente', true)
+      const { data, error } = await consulta
+      if (error) throw error
+      return new Map((data || []).map(x => [String(x[campo] ?? '').trim().toLowerCase(), x.id]))
+    }
+
+    const removerExcluidos = async (tabela, lista) => {
+      for (const item of itensParaRemover(lista, reg, tabela)) {
+        const { error } = await supabase.from(tabela).delete().eq('id', item.idBanco).eq('usuario_id', uid)
+        if (error) throw error
+        reg = removerRegistro(reg, item.uid)
+        persistir()
+        aposEscrita(tabela)
+      }
+    }
+
+    // montar(item) devolve o payload ou null (item incompleto: nada é gravado).
+    const sincronizar = async (tabela, lista, montar, campoNome) => {
+      await removerExcluidos(tabela, lista)
+      let existentes = null
+      for (const item of lista) {
+        const payload = montar(item)
+        if (!payload) continue
+        const acao = acaoGravacao(item, reg)
+        if (acao.tipo === 'pular') {
+          ids[item.uid] = acao.idBanco
+        } else if (acao.tipo === 'atualizar') {
+          const { error } = await supabase.from(tabela).update(payload)
+            .eq('id', acao.idBanco).eq('usuario_id', uid)
+          if (error) throw error
+          reg = registrarCriado(reg, item, tabela, acao.idBanco)
+          ids[item.uid] = acao.idBanco
+          persistir()
+          aposEscrita(tabela)
+        } else if (acao.tipo === 'criar') {
+          if (campoNome) {
+            if (!existentes) existentes = await buscarExistentes(tabela, campoNome)
+            const achado = existentes.get(String(payload[campoNome]).trim().toLowerCase())
+            if (achado) { ids[item.uid] = achado; continue } // já cadastrado: não duplica
+          }
+          const linha = { ...payload, usuario_id: uid }
+          // Cartão pré-existente reaproveitado: nunca altera fatura existente (só insere se não houver).
+          const cartaoCriadoAqui = tabela !== 'faturas_cartao' || Boolean(reg[item.cartaoUid])
+          if (!cartaoCriadoAqui) {
+            const { data: jaExiste, error: erroFat } = await supabase.from(tabela).select('id')
+              .eq('usuario_id', uid).eq('cartao_id', payload.cartao_id).eq('ano_mes', payload.ano_mes).limit(1)
+            if (erroFat) throw erroFat
+            if (jaExiste && jaExiste.length > 0) { ids[item.uid] = jaExiste[0].id; continue }
+          }
+          const consulta = tabela === 'faturas_cartao' && cartaoCriadoAqui
+            ? supabase.from(tabela).upsert(linha, { onConflict: 'cartao_id,ano_mes' })
+            : supabase.from(tabela).insert([linha])
+          const { data, error } = await consulta.select('id').single()
+          if (error) throw error
+          reg = registrarCriado(reg, item, tabela, data.id)
+          ids[item.uid] = data.id
+          persistir()
+          aposEscrita(tabela)
+        }
+      }
+    }
+
+    const rendas = dados.naoTenhoRenda ? [] : dados.rendas
+    await sincronizar('receitas', rendas, (i) => {
+      const p = prepararRenda(i, hoje)
+      if (!p.gravar || !p.payload.data) return null
+      return { descricao: p.payload.descricao, valor: p.payload.valor, data: p.payload.data, recorrente: true, frequencia: 'mensal' }
+    }, 'descricao')
+
+    const despesas = dados.naoTenhoDespesa ? [] : dados.despesas
+    await sincronizar('despesas', despesas, (i) => {
+      const valor = lerValor(i.valor)
+      const data = proximaDataAlvo(i.dia, hoje)?.data
+      if (ehCampoVazio(i.descricao) || valor === null || !data) return null
+      return { descricao: String(i.descricao).trim(), valor, data, recorrente: true, frequencia: 'mensal', tipo_despesa: 'fixa' }
+    }, 'descricao')
+
+    const cartoes = dados.naoTenhoCartao ? [] : dados.cartoes
+    const cartoesValidos = cartoes.filter(c => prepararCartao(c).gravar)
+    const faturasPossiveis = dados.naoTenhoFatura ? [] : dados.faturas.filter(f =>
+      cartoesValidos.some(c => c.uid === f.cartaoUid) && lerValor(f.valor) !== null && lerValor(f.valor) >= 0)
+    // Faturas excluídas saem antes dos cartões (evita violar a FK ao remover o cartão).
+    await removerExcluidos('faturas_cartao', faturasPossiveis)
+    await sincronizar('cartoes', cartoes, (c) => {
+      const p = prepararCartao(c)
+      return p.gravar ? { ...p.payload, cor: '#6366f1' } : null
+    }, 'nome')
+
+    const faturas = faturasPossiveis
+      .filter(f => ids[f.cartaoUid])
+      .map(f => {
+        const c = cartoesValidos.find(x => x.uid === f.cartaoUid)
+        const comp = competenciaPrimeiraParcela(hoje, Number(c.diaFechamento))
+        return { ...f, cartaoId: ids[f.cartaoUid], anoMes: anoMesChave(comp.ano, comp.mes), vencimentoDia: Number(c.diaVencimento) }
+      })
+    await sincronizar('faturas_cartao', faturas, (f) => ({
+      cartao_id: f.cartaoId, ano_mes: f.anoMes, valor_total: lerValor(f.valor), vencimento_dia: f.vencimentoDia,
+    }))
   }
-  // Remover receita
-  function removerReceita(id) {
-    const novosDados = {
-      ...dados,
-      receitas: dados.receitas.filter(r => r.id !== id)
-    }
-    setDados(novosDados)
-    salvarProgresso(novosDados)
-  }
-  // Atualizar receita
-  function atualizarReceita(id, campo, valor) {
-    const novosDados = {
-      ...dados,
-      receitas: dados.receitas.map(r =>
-        r.id === id ? { ...r, [campo]: valor } : r
-      )
-    }
-    setDados(novosDados)
-    salvarProgresso(novosDados)
-  }
-  // Adicionar despesa
-  function adicionarDespesa() {
-    const novaDespesa = {
-      id: Date.now(),
-      descricao: '',
-      valor: '',
-      recorrente: true
-    }
-    const novosDados = {
-      ...dados,
-      despesas: [...dados.despesas, novaDespesa]
-    }
-    setDados(novosDados)
-    salvarProgresso(novosDados)
-  }
-  // Remover despesa
-  function removerDespesa(id) {
-    const novosDados = {
-      ...dados,
-      despesas: dados.despesas.filter(d => d.id !== id)
-    }
-    setDados(novosDados)
-    salvarProgresso(novosDados)
-  }
-  // Atualizar despesa
-  function atualizarDespesa(id, campo, valor) {
-    const novosDados = {
-      ...dados,
-      despesas: dados.despesas.map(d =>
-        d.id === id ? { ...d, [campo]: valor } : d
-      )
-    }
-    setDados(novosDados)
-    salvarProgresso(novosDados)
-  }
-  // Concluir configuração
-  async function concluirConfiguracao() {
-    if (!usuario?.id || salvando) return
+
+  // STUB da conclusão (tarefa 8.1): chama a gravação e marca o onboarding concluído.
+  const gravandoRef = useRef(false)
+  async function concluir() {
+    if (!usuario?.id || gravandoRef.current) return
+    gravandoRef.current = true
     setSalvando(true)
+    setErro('')
     try {
-      if (modoConsultoria) throw new Error('Modo consultoria: edição bloqueada.')
-      const { data: perfilAtual, error: erroPerfil } = await supabase
-        .from('perfis').select('saldo_base, saldo_base_data, onboarding_concluido')
-        .eq('id', usuario.id).single()
-      if (erroPerfil) throw erroPerfil
-      // Preserva o saldo já reconciliado de contas existentes.
-      if (!perfilAtual.saldo_base_data && dados.saldo !== '') {
-        const valor = Number(dados.saldo)
-        if (!Number.isFinite(valor)) throw new Error('Saldo inválido.')
-        await atualizarPreferenciasLimite({ saldo_base: valor, saldo_base_data: hojeISO() })
-        const { data: confirmado, error: erroConfirmacao } = await supabase
-          .from('perfis').select('saldo_base, saldo_base_data').eq('id', usuario.id).single()
-        if (erroConfirmacao) throw erroConfirmacao
-        if (!confirmado?.saldo_base_data || Number(confirmado.saldo_base) !== valor) {
-          throw new Error('Não foi possível confirmar a gravação do saldo.')
-        }
-      }
-      // 2. Salvar receitas (evitar duplicações)
-      if (dados.receitas.length > 0) {
-        const receitasParaSalvar = dados.receitas
-          .filter(r => r.descricao && r.valor)
-          .map(r => ({
-            usuario_id: usuario.id,
-            descricao: r.descricao,
-            valor: Number(r.valor),
-            data: hojeISO(),
-            recorrente: r.recorrente,
-            frequencia: r.recorrente ? 'mensal' : 'nao_repete',
-            categoria: categoriasReceita.find(c => 
-              c.nome.toLowerCase().includes(r.descricao.toLowerCase().split(' ')[0])
-            )?.nome || null
-          }))
-        if (receitasParaSalvar.length > 0) {
-          // Verificar duplicações antes de inserir
-          const { data: receitasExistentes, error: erroConsulta } = await supabase
-            .from('receitas')
-            .select('descricao')
-            .eq('usuario_id', usuario.id)
-            .in('descricao', receitasParaSalvar.map(r => r.descricao))
-          if (erroConsulta) throw erroConsulta
-          const descExistentes = new Set((receitasExistentes || []).map(r => r.descricao))
-          const receitasNovas = receitasParaSalvar.filter(r => !descExistentes.has(r.descricao))
-          if (receitasNovas.length > 0) {
-            const { error: erroInsercao } = await supabase.from('receitas').insert(receitasNovas)
-            invalidarPorTabela(usuario.id, 'receitas')
-            if (erroInsercao) throw erroInsercao
-          }
-        }
-      }
-      // 3. Salvar despesas (evitar duplicações)
-      if (dados.despesas.length > 0) {
-        const despesasParaSalvar = dados.despesas
-          .filter(d => d.descricao && d.valor)
-          .map(d => ({
-            usuario_id: usuario.id,
-            descricao: d.descricao,
-            valor: Number(d.valor),
-            data: hojeISO(),
-            recorrente: d.recorrente,
-            frequencia: d.recorrente ? 'mensal' : 'nao_repete',
-            tipo_despesa: d.recorrente ? 'fixa' : 'variavel',
-            categoria_id: categoriasDespesa.find(c => 
-              c.nome.toLowerCase().includes(d.descricao.toLowerCase().split(' ')[0])
-            )?.id || null
-          }))
-        if (despesasParaSalvar.length > 0) {
-          // Verificar duplicações
-          const { data: despesasExistentes, error: erroConsulta } = await supabase
-            .from('despesas')
-            .select('descricao')
-            .eq('usuario_id', usuario.id)
-            .in('descricao', despesasParaSalvar.map(d => d.descricao))
-          if (erroConsulta) throw erroConsulta
-          const descExistentes = new Set((despesasExistentes || []).map(d => d.descricao))
-          const despesasNovas = despesasParaSalvar.filter(d => !descExistentes.has(d.descricao))
-          if (despesasNovas.length > 0) {
-            const { error: erroInsercao } = await supabase.from('despesas').insert(despesasNovas)
-            invalidarPorTabela(usuario.id, 'despesas')
-            if (erroInsercao) throw erroInsercao
-          }
-        }
-      }
-      // 4. Cartões e investimentos já foram salvos durante o cadastro manual
-      // (via criarCartao e criarInvestimento)
-      // Conclusão persistida e sincronizada pelo contexto existente.
+      await executarGravacaoFinal()
+      // Navega ANTES de liberar o app: o onboarding ainda está montado, então a Home nunca aparece.
+      navigate('/calendario', { replace: true })
       await marcarOnboardingConcluido()
-      // 6. Limpar progresso salvo
-      try {
-        const chave = `${CHAVE_PROGRESSO}_${usuario.id}`
-        localStorage.removeItem(chave)
-      } catch {}
-      // 7. Callback de conclusão
-      if (aoConcluir) {
-        await aoConcluir()
-      }
+      apagarRascunho(usuario.id)
+      if (aoConcluir) await aoConcluir()
     } catch (err) {
       console.error('Erro ao concluir onboarding:', err)
-      alert('Erro ao salvar configurações: ' + (err?.message || 'Erro desconhecido') + (err?.code ? ' (' + err.code + ')' : ''))
+      setErro('Não foi possível salvar agora. ' + (err?.message || '') + ' Tente novamente.')
     } finally {
+      gravandoRef.current = false
       setSalvando(false)
     }
   }
-  // Renderizar indicador de progresso
-  const indiceAtual = ORDEM_ETAPAS.indexOf(etapaAtual)
-  const percentualConcluido = Math.round(((indiceAtual + 1) / ORDEM_ETAPAS.length) * 100)
+
+  // Resumo da Etapa 4: só itens completos, com as mesmas regras da gravação.
+  const hojeStr = hojeISO()
+  const saldoResumo = saldoExistente ?? r.saldo
+  const rendasOk = r.naoTenhoRenda ? [] : r.rendas.filter(i => { const p = prepararRenda(i, hojeStr); return p.gravar && p.payload.data })
+  const despesasOk = r.naoTenhoDespesa ? [] : r.despesas.filter(i => !ehCampoVazio(i.descricao) && lerValor(i.valor) !== null && proximaDataAlvo(i.dia, hojeStr)?.data)
+  const cartoesOk = r.naoTenhoCartao ? [] : r.cartoes.filter(c => prepararCartao(c).gravar)
+  const faturasOk = r.naoTenhoFatura ? [] : r.faturas.filter(f => cartoesOk.some(c => c.uid === f.cartaoUid) && lerValor(f.valor) !== null && lerValor(f.valor) >= 0)
+  const resumo = itensGravados({ saldo: saldoResumo, rendas: rendasOk, despesas: despesasOk, cartoes: cartoesOk, faturas: faturasOk })
+  const textoResumo = (it) => {
+    const n = it.quantidade
+    const nomes = { renda: ['renda', 'rendas'], despesa: ['despesa recorrente', 'despesas recorrentes'], cartao: ['cartão', 'cartões'], fatura: ['fatura atual', 'faturas atuais'] }
+    if (it.tipo === 'saldo') return 'Saldo atual: ' + Number(it.valor).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+    return n + ' ' + nomes[it.tipo][n === 1 ? 0 : 1]
+  }
+  // Limite de hoje: regra única de saldo do app (calcularSaldoDisponivel), sem fórmula nova.
+  // Rendas/despesas do onboarding são datadas após hoje, então não entram no saldo de hoje.
+  const limiteHoje = limiteHojeDisponivel({ saldoInformado: saldoResumo, rendasGravadas: rendasOk })
+    ? calcularSaldoDisponivel({ saldoBase: lerValor(saldoResumo), marco: hojeStr, hoje: hojeStr }).saldo
+    : null
+
+  const Navegacao = ({ aoAvancar, rotulo = 'Continuar', desabilitado = false }) => (
+    <div className="flex gap-3">
+      {etapa > 1 && (
+        <button type="button" onClick={() => irPara(etapa - 1)}
+          className="btn-secondary flex-1 flex items-center justify-center gap-2 !py-4">
+          <ArrowLeft size={18} />
+          Voltar
+        </button>
+      )}
+      <button type="button" onClick={aoAvancar} disabled={desabilitado}
+        className="btn-primary flex-1 flex items-center justify-center gap-2 !py-4 disabled:opacity-60">
+        {desabilitado ? <Loader2 size={18} className="animate-spin" /> : null}
+        {rotulo}
+        {!desabilitado && <ArrowRight size={18} />}
+      </button>
+    </div>
+  )
+
   return (
-    <div className="min-h-[100dvh] bg-gradient-to-br from-marca/10 to-white flex flex-col">
-      {/* Header com progresso */}
+    <div
+      className="min-h-[100dvh] w-full max-w-full overflow-x-hidden bg-gradient-to-br from-marca/10 to-white flex flex-col"
+      style={{
+        paddingTop: 'env(safe-area-inset-top)',
+        paddingBottom: 'env(safe-area-inset-bottom)',
+        paddingLeft: 'env(safe-area-inset-left)',
+        paddingRight: 'env(safe-area-inset-right)',
+      }}
+    >
       <div className="bg-white border-b border-gray-200 py-4 px-4">
         <div className="max-w-4xl w-full mx-auto">
           <div className="flex items-center justify-between mb-2">
-            <h1 className="text-lg font-bold text-gray-900">Configuração inicial</h1>
-            <span className="text-sm text-gray-500">
-              Etapa {indiceAtual + 1} de {ORDEM_ETAPAS.length}
-            </span>
+            <h1 className="text-lg font-bold text-gray-900">{TITULOS[etapa - 1]}</h1>
+            <span className="text-sm text-gray-500">Etapa {etapa} de {TOTAL_ETAPAS}</span>
           </div>
-          <div className="w-full bg-gray-200 rounded-full h-2">
-            <div 
-              className="bg-marca h-2 rounded-full transition-all duration-300"
-              style={{ width: `${percentualConcluido}%` }}
-            />
+          <div className="w-full bg-gray-200 rounded-full h-2" role="progressbar"
+            aria-valuemin={1} aria-valuemax={TOTAL_ETAPAS} aria-valuenow={etapa}>
+            <div className="bg-marca h-2 rounded-full transition-all duration-300"
+              style={{ width: `${percentual}%` }} />
           </div>
         </div>
       </div>
-      {/* Conteúdo da etapa atual */}
+
       <div className="flex-1 flex flex-col py-6 sm:py-10 px-4 sm:px-8">
-        <div className="max-w-4xl w-full mx-auto my-auto">
-          {/* ETAPA 1: Saldo bancário */}
-          {etapaAtual === ETAPAS.SALDO && (
-            <div className="card space-y-7 !p-6 sm:!p-10 lg:!p-12 !rounded-3xl shadow-lg">
-              <div className="text-center">
-                <div className="w-20 h-20 bg-marca rounded-2xl flex items-center justify-center mx-auto mb-4">
-                  <Wallet size={32} className="text-white" />
-                </div>
-                <h2 className="text-2xl sm:text-3xl font-bold text-gray-900 mb-3">
-                  Qual é o seu saldo bancário atual?
-                </h2>
-                <p className="text-sm text-gray-500">
-                  Informe quanto você tem disponível em conta corrente
-                </p>
-              </div>
-              <div>
-                <label className="label">Saldo atual (R$)</label>
-                <InputMoeda
-                  valor={dados.saldo}
-                  permitirNegativo
-                  onChangeValor={(valor) => {
-                    const novosDados = { ...dados, saldo: valor }
-                    setDados(novosDados)
-                    salvarProgresso(novosDados)
-                  }}
-                  className="input !text-3xl sm:!text-4xl font-bold text-center !py-5"
-                  placeholder="0,00"
-                  aria-label="Saldo bancário atual em reais"
-                  autoFocus
-                />
-              </div>
-              <p className="text-sm text-gray-500 text-center">Digite os números: os dois últimos dígitos representam os centavos.</p>
-              <button
-                onClick={() => proximaEtapa()}
-                className="btn-primary w-full flex items-center justify-center gap-2 !py-4 !text-base"
-              >
-                Continuar
-                <ArrowRight size={18} />
-              </button>
-            </div>
-          )}
-          {/* ETAPA 2: Receitas */}
-          {etapaAtual === ETAPAS.RECEITAS && (
-            <div className="space-y-4">
-              <div className="card !p-6 sm:!p-10 !rounded-3xl shadow-lg">
-                <div className="text-center mb-6">
-                  <div className="w-20 h-20 bg-green-500 rounded-2xl flex items-center justify-center mx-auto mb-4">
-                    <TrendingUp size={32} className="text-white" />
+        <div className="max-w-4xl w-full mx-auto my-auto space-y-4">
+          {/* ETAPA 1: Boas-vindas */}
+          {etapa === 1 && (
+            <>
+              <div className="card space-y-6 !p-6 sm:!p-10 !rounded-3xl shadow-lg">
+                <div className="text-center">
+                  <div className="w-20 h-20 bg-marca rounded-2xl flex items-center justify-center mx-auto mb-4">
+                    <Sparkles size={32} className="text-white" />
                   </div>
                   <h2 className="text-2xl sm:text-3xl font-bold text-gray-900 mb-3">
-                    Quais são suas receitas?
+                    Bem-vindo ao Almeida Finance
                   </h2>
                   <p className="text-sm text-gray-500">
-                    Adicione salário, freelances e outras fontes de renda
+                    Em poucos passos você vê quanto pode gastar hoje. Tudo é opcional e você pode ajustar depois.
                   </p>
                 </div>
-                {dados.receitas.length === 0 && (
-                  <div className="text-center py-8 text-gray-500 text-sm">
-                    Nenhuma receita adicionada ainda
+                <div>
+                  <p className="label">O que você quer alcançar? (opcional)</p>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {OBJETIVOS_FINANCEIROS.map(o => {
+                      const ativo = r.objetivos.includes(o.id)
+                      return (
+                        <button
+                          key={o.id} type="button" aria-pressed={ativo}
+                          onClick={() => atualizar({ objetivos: alternarObjetivo(r.objetivos, o.id) })}
+                          className={`flex items-center justify-between gap-3 p-4 border-2 rounded-xl text-left transition-all ${ativo ? 'border-marca bg-marca/5' : 'border-gray-200 hover:border-gray-300'}`}
+                        >
+                          <span className="font-medium text-gray-900">{o.label}</span>
+                          {ativo && <Check size={18} className="text-marca shrink-0" />}
+                        </button>
+                      )
+                    })}
                   </div>
-                )}
-                <div className="space-y-3">
-                  {dados.receitas.map((receita) => (
-                    <div key={receita.id} className="flex gap-3 items-start p-3 bg-gray-50 rounded-lg">
-                      <div className="flex-1 space-y-2">
-                        <input
-                          type="text"
-                          value={receita.descricao}
-                          onChange={(e) => atualizarReceita(receita.id, 'descricao', e.target.value)}
-                          placeholder="Ex: Salário, Freelance..."
-                          className="input text-sm"
-                        />
-                        <InputMoeda
-                          valor={receita.valor}
-                          onChangeValor={(valor) => atualizarReceita(receita.id, 'valor', valor)}
-                          className="input text-sm"
-                          placeholder="R$ 0,00"
-                        />
-                      </div>
-                      <button
-                        onClick={() => removerReceita(receita.id)}
-                        className="p-2 text-red-500 hover:bg-red-50 rounded-lg"
-                      >
-                        <X size={18} />
-                      </button>
-                    </div>
-                  ))}
                 </div>
-                <button
-                  onClick={adicionarReceita}
-                  className="btn-secondary w-full mt-4 flex items-center justify-center gap-2"
-                >
-                  <Plus size={18} />
-                  Adicionar receita
-                </button>
               </div>
-              <div className="flex gap-3">
-                <button
-                  onClick={etapaAnterior}
-                  className="btn-secondary flex-1 flex items-center justify-center gap-2 !py-4"
-                >
-                  <ArrowLeft size={18} />
-                  Voltar
-                </button>
-                <button
-                  onClick={() => proximaEtapa()}
-                  className="btn-primary flex-1 flex items-center justify-center gap-2 !py-4"
-                >
-                  Continuar
-                  <ArrowRight size={18} />
-                </button>
-              </div>
-            </div>
+              <Navegacao aoAvancar={avancarDaEtapa1} />
+            </>
           )}
-          {/* ETAPA 3: Despesas */}
-          {etapaAtual === ETAPAS.DESPESAS && (
-            <div className="space-y-4">
-              <div className="card !p-6 sm:!p-10 !rounded-3xl shadow-lg">
-                <div className="text-center mb-6">
+
+          {/* ETAPA 2: saldo e rendas */}
+          {etapa === 2 && (
+            <>
+              <div className="card space-y-5 !p-6 sm:!p-10 !rounded-3xl shadow-lg">
+                <div className="text-center">
+                  <div className="w-20 h-20 bg-marca rounded-2xl flex items-center justify-center mx-auto mb-4">
+                    <Wallet size={32} className="text-white" />
+                  </div>
+                  <h2 className="text-2xl sm:text-3xl font-bold text-gray-900 mb-2">Seu dinheiro</h2>
+                  <p className="text-sm text-gray-500">Saldo atual e rendas. Pode deixar em branco.</p>
+                </div>
+                <div>
+                  <label className="label" htmlFor="ob-saldo">Saldo atual (R$)</label>
+                  <InputMoeda
+                    id="ob-saldo"
+                    valor={saldoExistente ?? r.saldo} permitirNegativo
+                    onChangeValor={(v) => { if (saldoExistente === null) atualizar({ saldo: v }) }}
+                    disabled={saldoExistente !== null}
+                    className="input !text-2xl font-bold text-center !py-4"
+                    aria-label="Saldo bancário atual em reais"
+                  />
+                  <p className="text-xs text-gray-500 mt-1">
+                    {saldoExistente !== null
+                      ? 'Seu saldo já está cadastrado e não será alterado aqui.'
+                      : 'Se não souber agora, deixe em branco e informe depois.'}
+                  </p>
+                </div>
+                <label className="flex items-center gap-3 p-3 rounded-xl border-2 border-gray-200 text-sm font-medium text-gray-800 cursor-pointer">
+                  <input type="checkbox" className="w-5 h-5" checked={r.naoTenhoRenda}
+                    onChange={(e) => atualizar({ naoTenhoRenda: e.target.checked })} />
+                  Não possuo renda fixa
+                </label>
+                <div className={r.naoTenhoRenda ? 'opacity-50' : ''} aria-disabled={r.naoTenhoRenda}>
+                  <div className="space-y-3">
+                    {r.rendas.map((item) => {
+                      const semValor = !ehCampoVazio(item.descricao) && lerValor(item.valor) === null
+                      return (
+                        <div key={item.uid} className="flex gap-3 items-start p-3 bg-gray-50 rounded-lg">
+                          <div className="flex-1 space-y-2 min-w-0">
+                            <input
+                              type="text" value={item.descricao ?? ''} disabled={r.naoTenhoRenda}
+                              onChange={(e) => alterarRenda(item.uid, { descricao: e.target.value })}
+                              placeholder="Ex: Salário" aria-label="Descrição da renda"
+                              className="input text-sm"
+                            />
+                            <div className="flex gap-2">
+                              <InputMoeda
+                                valor={item.valor} disabled={r.naoTenhoRenda}
+                                onChangeValor={(v) => alterarRenda(item.uid, { valor: v })}
+                                className="input text-sm" aria-label="Valor da renda em reais"
+                              />
+                              <input
+                                type="number" min="1" max="31" inputMode="numeric"
+                                value={item.dia ?? ''} disabled={r.naoTenhoRenda}
+                                onChange={(e) => alterarRenda(item.uid, { dia: e.target.value })}
+                                placeholder="Dia" aria-label="Dia de recebimento (1 a 31)"
+                                className="input text-sm !w-24 shrink-0"
+                              />
+                            </div>
+                            {semValor && !r.naoTenhoRenda && (
+                              <p role="alert" className="text-xs text-amber-600">{AVISO_RENDA_SEM_VALOR}</p>
+                            )}
+                          </div>
+                          <button
+                            type="button" disabled={r.naoTenhoRenda}
+                            onClick={() => setR(a => ({ ...a, rendas: removerItem(a.rendas, item.uid) }))}
+                            aria-label="Remover renda"
+                            className="p-2 text-red-500 hover:bg-red-50 rounded-lg"
+                          >
+                            <X size={18} />
+                          </button>
+                        </div>
+                      )
+                    })}
+                    <button
+                      type="button" disabled={r.naoTenhoRenda}
+                      onClick={() => setR(a => ({ ...a, rendas: definirItem(a.rendas, novoUid(), { descricao: '', valor: '', dia: '' }) }))}
+                      className="btn-secondary w-full flex items-center justify-center gap-2"
+                    >
+                      <Plus size={18} />
+                      Adicionar renda
+                    </button>
+                  </div>
+                </div>
+              </div>
+              <Navegacao aoAvancar={() => irPara(3)} />
+            </>
+          )}
+
+          {/* ETAPA 3 (STUB — tarefas 6 e 7.1): despesas; cartões/faturas virão depois */}
+          {etapa === 3 && (
+            <>
+              <div className="card space-y-5 !p-6 sm:!p-10 !rounded-3xl shadow-lg">
+                <div className="text-center">
                   <div className="w-20 h-20 bg-red-500 rounded-2xl flex items-center justify-center mx-auto mb-4">
                     <TrendingDown size={32} className="text-white" />
                   </div>
-                  <h2 className="text-2xl sm:text-3xl font-bold text-gray-900 mb-3">
-                    Quais são suas despesas recorrentes?
-                  </h2>
+                  <h2 className="text-2xl sm:text-3xl font-bold text-gray-900 mb-2">Seus compromissos</h2>
                   <p className="text-sm text-gray-500">
-                    Adicione aluguel, contas fixas e outras despesas mensais
+                    Tudo aqui é opcional. Você pode configurar depois em Despesas e Cartões.
                   </p>
                 </div>
-                {dados.despesas.length === 0 && (
-                  <div className="text-center py-8 text-gray-500 text-sm">
-                    Nenhuma despesa adicionada ainda
+
+                {/* Despesas recorrentes */}
+                <section className="space-y-3" aria-label="Despesas recorrentes">
+                  <div className="flex items-center justify-between gap-3">
+                    <h3 className="font-semibold text-gray-900">Despesas recorrentes</h3>
+                    <BotaoNaoUtilizo ativo={r.naoTenhoDespesa}
+                      aoAlternar={() => atualizar({ naoTenhoDespesa: !r.naoTenhoDespesa })} />
                   </div>
-                )}
-                <div className="space-y-3">
-                  {dados.despesas.map((despesa) => (
-                    <div key={despesa.id} className="flex gap-3 items-start p-3 bg-gray-50 rounded-lg">
-                      <div className="flex-1 space-y-2">
-                        <input
-                          type="text"
-                          value={despesa.descricao}
-                          onChange={(e) => atualizarDespesa(despesa.id, 'descricao', e.target.value)}
-                          placeholder="Ex: Aluguel, Luz, Internet..."
-                          className="input text-sm"
-                        />
-                        <InputMoeda
-                          valor={despesa.valor}
-                          onChangeValor={(valor) => atualizarDespesa(despesa.id, 'valor', valor)}
-                          className="input text-sm"
-                          placeholder="R$ 0,00"
-                        />
-                      </div>
+                  {r.naoTenhoDespesa ? (
+                    <p className="text-xs text-gray-500">Marcado como não utilizo. O que você digitou fica guardado.</p>
+                  ) : (
+                    <ListaItens itens={r.despesas} rotuloAdd="Adicionar despesa"
+                      placeholderDesc="Ex: Aluguel" {...listaOps('despesas')} />
+                  )}
+                </section>
+
+                {/* Cartões de crédito */}
+                <section className="space-y-3" aria-label="Cartões de crédito">
+                  <div className="flex items-center justify-between gap-3">
+                    <h3 className="font-semibold text-gray-900 flex items-center gap-2">
+                      <CreditCard size={18} /> Cartões de crédito
+                    </h3>
+                    <BotaoNaoUtilizo ativo={r.naoTenhoCartao}
+                      aoAlternar={() => atualizar({ naoTenhoCartao: !r.naoTenhoCartao })} />
+                  </div>
+                  {r.naoTenhoCartao ? (
+                    <p className="text-xs text-gray-500">Marcado como não utilizo. O que você digitou fica guardado.</p>
+                  ) : (
+                    <div className="space-y-3">
+                      {r.cartoes.map((c) => {
+                        const prep = prepararCartao(c)
+                        return (
+                          <div key={c.uid} className="flex gap-3 items-start p-3 bg-gray-50 rounded-lg">
+                            <div className="flex-1 space-y-2 min-w-0">
+                              <input
+                                type="text" value={c.nome ?? ''}
+                                onChange={(e) => alterarCartao(c.uid, { nome: e.target.value })}
+                                placeholder="Nome do cartão (ex: Nubank)" aria-label="Nome do cartão"
+                                className="input text-sm"
+                              />
+                              <div className="flex gap-2">
+                                <input
+                                  type="number" min="1" max="31" inputMode="numeric"
+                                  value={c.diaFechamento ?? ''}
+                                  onChange={(e) => alterarCartao(c.uid, { diaFechamento: e.target.value })}
+                                  placeholder="Fecha dia" aria-label="Dia de fechamento (1 a 31)"
+                                  className="input text-sm"
+                                />
+                                <input
+                                  type="number" min="1" max="31" inputMode="numeric"
+                                  value={c.diaVencimento ?? ''}
+                                  onChange={(e) => alterarCartao(c.uid, { diaVencimento: e.target.value })}
+                                  placeholder="Vence dia" aria-label="Dia de vencimento (1 a 31)"
+                                  className="input text-sm"
+                                />
+                              </div>
+                              <InputMoeda
+                                valor={c.limite}
+                                onChangeValor={(v) => alterarCartao(c.uid, { limite: v })}
+                                className="input text-sm" placeholder="R$ 0,00"
+                                aria-label="Limite do cartão em reais (opcional)"
+                              />
+                              <p className="text-xs text-gray-500">Limite é opcional.</p>
+                              {!prep.gravar && (
+                                <p role="alert" className="text-xs text-amber-600">{prep.aviso}</p>
+                              )}
+                            </div>
+                            <button
+                              type="button" onClick={() => removerCartao(c.uid)}
+                              aria-label="Remover cartão"
+                              className="p-2 text-red-500 hover:bg-red-50 rounded-lg"
+                            >
+                              <X size={18} />
+                            </button>
+                          </div>
+                        )
+                      })}
                       <button
-                        onClick={() => removerDespesa(despesa.id)}
-                        className="p-2 text-red-500 hover:bg-red-50 rounded-lg"
+                        type="button"
+                        onClick={() => setR(a => ({ ...a, cartoes: definirItem(a.cartoes, novoUid(), { nome: '', diaFechamento: '', diaVencimento: '', limite: '' }) }))}
+                        className="btn-secondary w-full flex items-center justify-center gap-2"
                       >
-                        <X size={18} />
+                        <Plus size={18} />
+                        Adicionar cartão
                       </button>
                     </div>
-                  ))}
-                </div>
-                <button
-                  onClick={adicionarDespesa}
-                  className="btn-secondary w-full mt-4 flex items-center justify-center gap-2"
-                >
-                  <Plus size={18} />
-                  Adicionar despesa
-                </button>
-              </div>
-              <div className="flex gap-3">
-                <button
-                  onClick={etapaAnterior}
-                  className="btn-secondary flex-1 flex items-center justify-center gap-2 !py-4"
-                >
-                  <ArrowLeft size={18} />
-                  Voltar
-                </button>
-                <button
-                  onClick={() => proximaEtapa()}
-                  className="btn-primary flex-1 flex items-center justify-center gap-2 !py-4"
-                >
-                  Continuar
-                  <ArrowRight size={18} />
-                </button>
-              </div>
-            </div>
-          )}
-          {/* ETAPA 4: Cartões */}
-          {etapaAtual === ETAPAS.CARTOES && (
-            <div className="space-y-4">
-              <div className="card !p-6 sm:!p-10 !rounded-3xl shadow-lg">
-                <div className="text-center mb-6">
-                  <div className="w-20 h-20 bg-indigo-500 rounded-2xl flex items-center justify-center mx-auto mb-4">
-                    <CreditCard size={32} className="text-white" />
-                  </div>
-                  <h2 className="text-2xl sm:text-3xl font-bold text-gray-900 mb-3">
-                    Você possui cartões de crédito?
-                  </h2>
-                  <p className="text-sm text-gray-500">
-                    Escolha como deseja configurar seus cartões
-                  </p>
-                </div>
-                {/* Lista de cartões já cadastrados */}
-                {dados.cartoes.length > 0 && (
-                  <div className="mb-4 space-y-2">
-                    {dados.cartoes.map((cartao, idx) => (
-                      <div key={idx} className="p-3 bg-gray-50 rounded-lg flex items-center justify-between">
-                        <div className="flex items-center gap-3">
-                          <div className="w-10 h-10 rounded-lg" style={{ backgroundColor: cartao.cor }} />
-                          <div>
-                            <p className="font-semibold text-sm">{cartao.nome}</p>
-                            <p className="text-xs text-gray-500">
-                              Limite: {formatCurrency(cartao.limite_total)}
-                            </p>
-                          </div>
-                        </div>
-                        <CheckCircle2 size={20} className="text-green-500" />
-                      </div>
-                    ))}
-                  </div>
-                )}
-                <div className="space-y-3">
-                  <button
-                    onClick={() => setModalCartao(true)}
-                    className="w-full p-4 border-2 border-gray-200 rounded-xl hover:border-marca hover:bg-gray-50 transition-all text-left"
-                  >
-                    <div className="flex items-center gap-3">
-                      <Plus className="w-10 h-10 text-marca" />
-                      <div>
-                        <p className="font-semibold text-gray-900">Cadastrar manualmente</p>
-                        <p className="text-sm text-gray-500">Informar limite, datas e detalhes</p>
-                      </div>
-                    </div>
-                  </button>
-                  <button
-                    onClick={() => {
-                      const novosDados = { ...dados, cartoes_nao_utilizo: true }
-                      setDados(novosDados)
-                      proximaEtapa(novosDados)
-                    }}
-                    disabled={dados.cartoes.length > 0}
-                    className="w-full p-4 border-2 border-gray-200 rounded-xl hover:border-gray-300 hover:bg-gray-50 transition-all text-left disabled:opacity-50"
-                  >
-                    <div className="flex items-center gap-3">
-                      <X className="w-10 h-10 text-gray-400" />
-                      <div>
-                        <p className="font-semibold text-gray-900">Não utilizo</p>
-                        <p className="text-sm text-gray-500">Pular esta etapa</p>
-                      </div>
-                    </div>
-                  </button>
-                </div>
-              </div>
-              <div className="flex gap-3">
-                <button
-                  onClick={etapaAnterior}
-                  className="btn-secondary flex-1 flex items-center justify-center gap-2 !py-4"
-                >
-                  <ArrowLeft size={18} />
-                  Voltar
-                </button>
-                {dados.cartoes.length > 0 && (
-                  <button
-                    onClick={() => proximaEtapa()}
-                    className="btn-primary flex-1 flex items-center justify-center gap-2 !py-4"
-                  >
-                    Continuar
-                    <ArrowRight size={18} />
-                  </button>
-                )}
-              </div>
-            </div>
-          )}
-          {/* ETAPA 5: Investimentos */}
-          {etapaAtual === ETAPAS.INVESTIMENTOS && (
-            <div className="space-y-4">
-              <div className="card !p-6 sm:!p-10 !rounded-3xl shadow-lg">
-                <div className="text-center mb-6">
-                  <div className="w-20 h-20 bg-emerald-500 rounded-2xl flex items-center justify-center mx-auto mb-4">
-                    <PiggyBank size={32} className="text-white" />
-                  </div>
-                  <h2 className="text-2xl sm:text-3xl font-bold text-gray-900 mb-3">
-                    Você possui investimentos?
-                  </h2>
-                  <p className="text-sm text-gray-500">
-                    Escolha como deseja configurar seus investimentos
-                  </p>
-                </div>
-                {dados.investimentos.length > 0 && (
-                  <div className="mb-4 space-y-2">
-                    {dados.investimentos.map((item, idx) => (
-                      <div key={item.id ?? idx} className="p-3 bg-gray-50 rounded-lg flex justify-between gap-2">
-                        <span>{item.nome}</span>
-                        <span>{formatCurrency(item.valor_atual)}</span>
-                      </div>
-                    ))}
-                  </div>
-                )}
-                <div className="space-y-3">
-                  <button
-                    onClick={() => setModalInvestimento(true)}
-                    className="w-full p-4 border-2 border-gray-200 rounded-xl hover:border-marca hover:bg-gray-50 transition-all text-left"
-                  >
-                    <div className="flex items-center gap-3">
-                      <Plus className="w-10 h-10 text-marca" />
-                      <div>
-                        <p className="font-semibold text-gray-900">Cadastrar manualmente</p>
-                        <p className="text-sm text-gray-500">Informar aplicações e valores</p>
-                      </div>
-                    </div>
-                  </button>
-                  <button type="button"
-                    onClick={() => {
-                      const novosDados = { ...dados, investimentos_nao_utilizo: true }
-                      setDados(novosDados)
-                      proximaEtapa(novosDados)
-                    }}
-                    disabled={dados.investimentos.length > 0}
-                    className="w-full p-4 border-2 border-gray-200 rounded-xl hover:border-gray-300 hover:bg-gray-50 transition-all text-left"
-                  >
-                    <div className="flex items-center gap-3">
-                      <X className="w-10 h-10 text-gray-400" />
-                      <div>
-                        <p className="font-semibold text-gray-900">Não utilizo</p>
-                        <p className="text-sm text-gray-500">Pular esta etapa</p>
-                      </div>
-                    </div>
-                  </button>
-                </div>
-              </div>
-              <div className="flex gap-3">
-                <button
-                  onClick={etapaAnterior}
-                  className="btn-secondary flex-1 flex items-center justify-center gap-2 !py-4"
-                >
-                  <ArrowLeft size={18} />
-                  Voltar
-                </button>
-                <button type="button" onClick={() => {
-                  const novosDados = { ...dados, investimentos_nao_utilizo: dados.investimentos.length === 0 }
-                  setDados(novosDados)
-                  proximaEtapa(novosDados)
-                }} className="btn-primary flex-1 flex items-center justify-center gap-2 !py-4">
-                  {dados.investimentos.length === 0 ? 'Continuar sem investimentos' : 'Continuar'} <ArrowRight size={18} />
-                </button>
-              </div>
-            </div>
-          )}
-          {/* ETAPA 6: Revisão */}
-          {etapaAtual === ETAPAS.REVISAO && (
-            <div className="space-y-4">
-              <div className="card !p-6 sm:!p-10 !rounded-3xl shadow-lg">
-                <div className="text-center mb-6">
-                  <div className="w-20 h-20 bg-marca rounded-2xl flex items-center justify-center mx-auto mb-4">
-                    <CheckCircle2 size={32} className="text-white" />
-                  </div>
-                  <h2 className="text-2xl sm:text-3xl font-bold text-gray-900 mb-3">
-                    Revisão da configuração
-                  </h2>
-                  <p className="text-sm text-gray-500">
-                    Confira os dados informados antes de concluir
-                  </p>
-                </div>
-                <div className="space-y-4">
-                  {/* Saldo */}
-                  <div className="p-4 bg-gray-50 rounded-xl">
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <p className="text-sm text-gray-500">Saldo bancário</p>
-                        <p className="text-lg font-bold text-gray-900">
-                          {dados.saldo ? formatCurrency(Number(dados.saldo)) : 'Não informado'}
-                        </p>
-                      </div>
-                      <Wallet className="text-marca" />
-                    </div>
-                  </div>
-                  {/* Receitas */}
-                  <div className="p-4 bg-gray-50 rounded-xl">
-                    <div className="flex items-center justify-between mb-2">
-                      <div>
-                        <p className="text-sm text-gray-500">Receitas cadastradas</p>
-                        <p className="text-lg font-bold text-gray-900">
-                          {dados.receitas.length} {dados.receitas.length === 1 ? 'receita' : 'receitas'}
-                        </p>
-                      </div>
-                      <TrendingUp className="text-green-500" />
-                    </div>
-                    {dados.receitas.length > 0 && (
-                      <div className="space-y-1 mt-3">
-                        {dados.receitas.map(r => (
-                          <div key={r.id} className="flex justify-between text-sm">
-                            <span className="text-gray-600">{r.descricao}</span>
-                            <span className="font-semibold text-green-600">
-                              {formatCurrency(Number(r.valor))}
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                  {/* Despesas */}
-                  <div className="p-4 bg-gray-50 rounded-xl">
-                    <div className="flex items-center justify-between mb-2">
-                      <div>
-                        <p className="text-sm text-gray-500">Despesas cadastradas</p>
-                        <p className="text-lg font-bold text-gray-900">
-                          {dados.despesas.length} {dados.despesas.length === 1 ? 'despesa' : 'despesas'}
-                        </p>
-                      </div>
-                      <TrendingDown className="text-red-500" />
-                    </div>
-                    {dados.despesas.length > 0 && (
-                      <div className="space-y-1 mt-3">
-                        {dados.despesas.map(d => (
-                          <div key={d.id} className="flex justify-between text-sm">
-                            <span className="text-gray-600">{d.descricao}</span>
-                            <span className="font-semibold text-red-600">
-                              {formatCurrency(Number(d.valor))}
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                  {/* Cartões */}
-                  <div className="p-4 bg-gray-50 rounded-xl">
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <p className="text-sm text-gray-500">Cartões de crédito</p>
-                        <p className="text-lg font-bold text-gray-900">
-                          {dados.cartoes_nao_utilizo ? 'Não utilizo' : `${dados.cartoes.length} cartões`}
-                        </p>
-                      </div>
-                      <CreditCard className="text-indigo-500" />
-                    </div>
-                  </div>
-                  {/* Investimentos */}
-                  <div className="p-4 bg-gray-50 rounded-xl">
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <p className="text-sm text-gray-500">Investimentos</p>
-                        <p className="text-lg font-bold text-gray-900">
-                          {dados.investimentos_nao_utilizo ? 'Não utilizo' : `${dados.investimentos.length} investimentos`}
-                        </p>
-                      </div>
-                      <PiggyBank className="text-emerald-500" />
-                    </div>
-                  </div>
-                </div>
-              </div>
-              <div className="flex gap-3">
-                <button
-                  onClick={etapaAnterior}
-                  disabled={salvando}
-                  className="btn-secondary flex-1 flex items-center justify-center gap-2 !py-4"
-                >
-                  <ArrowLeft size={18} />
-                  Voltar
-                </button>
-                <button
-                  onClick={concluirConfiguracao}
-                  disabled={salvando}
-                  className="btn-primary flex-1 flex items-center justify-center gap-2 !py-4"
-                >
-                  {salvando ? (
-                    <>
-                      <Loader2 size={18} className="animate-spin" />
-                      Salvando...
-                    </>
-                  ) : (
-                    <>
-                      <CheckCircle2 size={18} />
-                      Concluir configuração
-                    </>
                   )}
-                </button>
+                </section>
+
+                {/* Faturas atuais (por cartão) */}
+                <section className="space-y-3" aria-label="Faturas atuais">
+                  <div className="flex items-center justify-between gap-3">
+                    <h3 className="font-semibold text-gray-900">Faturas atuais</h3>
+                    <BotaoNaoUtilizo ativo={r.naoTenhoFatura}
+                      aoAlternar={() => atualizar({ naoTenhoFatura: !r.naoTenhoFatura })} />
+                  </div>
+                  {r.naoTenhoFatura ? (
+                    <p className="text-xs text-gray-500">Marcado como não utilizo. O que você digitou fica guardado.</p>
+                  ) : r.naoTenhoCartao || !r.cartoes.some(c => !ehCampoVazio(c.nome)) ? (
+                    <p className="text-xs text-gray-500">Adicione um cartão acima para informar o valor da fatura atual.</p>
+                  ) : (
+                    <div className="space-y-2">
+                      {r.cartoes.filter(c => !ehCampoVazio(c.nome)).map((c) => {
+                        const f = r.faturas.find(x => x.cartaoUid === c.uid)
+                        return (
+                          <div key={c.uid} className="flex items-center gap-3 p-3 bg-gray-50 rounded-lg">
+                            <span className="flex-1 min-w-0 truncate text-sm font-medium text-gray-800">{c.nome}</span>
+                            <div className="w-40 shrink-0">
+                              <InputMoeda
+                                valor={f?.valor ?? ''}
+                                onChangeValor={(v) => alterarFatura(c.uid, v)}
+                                className="input text-sm" placeholder="R$ 0,00"
+                                aria-label={`Valor da fatura atual de ${c.nome} (opcional)`}
+                              />
+                            </div>
+                          </div>
+                        )
+                      })}
+                      <p className="text-xs text-gray-500">Valor da fatura é opcional.</p>
+                    </div>
+                  )}
+                </section>
               </div>
-            </div>
+              <Navegacao aoAvancar={() => irPara(4)} />
+            </>
+          )}
+
+          {/* ETAPA 4: Tudo pronto */}
+          {etapa === 4 && (
+            <>
+              <div className="card space-y-5 !p-6 sm:!p-10 !rounded-3xl shadow-lg text-center">
+                <div className="w-20 h-20 bg-green-500 rounded-2xl flex items-center justify-center mx-auto">
+                  <CheckCircle2 size={32} className="text-white" />
+                </div>
+                <h2 className="text-2xl sm:text-3xl font-bold text-gray-900">Tudo pronto</h2>
+                {resumo.length === 0 ? (
+                  <p className="text-sm text-gray-500">Nada foi cadastrado por enquanto. Você pode cadastrar ou ajustar seus dados quando quiser.</p>
+                ) : (
+                  <ul className="text-left space-y-2 max-w-sm mx-auto" aria-label="Resumo do que será cadastrado">
+                    {resumo.map(it => (
+                      <li key={it.tipo} className="flex items-center gap-2 text-sm text-gray-800">
+                        <Check size={16} className="text-green-600 shrink-0" />
+                        {textoResumo(it)}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {limiteHoje !== null ? (
+                  <div className="rounded-2xl bg-marca/5 p-4">
+                    <p className="text-sm text-gray-600">Você pode gastar hoje</p>
+                    <p className="text-3xl font-bold text-gray-900 tabular-nums">
+                      {limiteHoje.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
+                    </p>
+                  </div>
+                ) : (
+                  <p className="text-sm text-gray-500">Informe seu saldo e uma renda para ver quanto pode gastar hoje. Você pode fazer isso depois.</p>
+                )}
+                {erro && <p role="alert" className="text-sm text-red-600">{erro}</p>}
+              </div>
+              <Navegacao aoAvancar={concluir} rotulo="Começar a usar" desabilitado={salvando} />
+            </>
           )}
         </div>
       </div>
-      {/* Modal de cadastro de cartão */}
-      {modalCartao && (
-        <Modal
-          aberto={modalCartao}
-          onFechar={() => setModalCartao(false)}
-          titulo="Cadastrar cartão de crédito"
-        >
-          <div className="space-y-4">
-            <div>
-              <label className="label">Nome do cartão</label>
-              <input
-                type="text"
-                value={formCartao.nome}
-                onChange={(e) => setFormCartao({ ...formCartao, nome: e.target.value })}
-                className="input"
-                placeholder="Ex: Bradesco Visa, Nubank"
-                autoFocus
-              />
-            </div>
-            <div>
-              <label className="label">Limite total (R$)</label>
-              <InputMoeda
-                valor={formCartao.limite_total}
-                onChangeValor={(valor) => setFormCartao({ ...formCartao, limite_total: valor })}
-                className="input"
-              />
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="label">Dia de fechamento</label>
-                <input
-                  type="number"
-                  min="1"
-                  max="31"
-                  value={formCartao.dia_fechamento}
-                  onChange={(e) => setFormCartao({ ...formCartao, dia_fechamento: e.target.value })}
-                  className="input"
-                  placeholder="Ex: 20"
-                />
-              </div>
-              <div>
-                <label className="label">Dia de vencimento</label>
-                <input
-                  type="number"
-                  min="1"
-                  max="31"
-                  value={formCartao.dia_vencimento}
-                  onChange={(e) => setFormCartao({ ...formCartao, dia_vencimento: e.target.value })}
-                  className="input"
-                  placeholder="Ex: 28"
-                />
-              </div>
-            </div>
-            <div>
-              <label className="label">Cor do cartão</label>
-              <div className="flex flex-wrap gap-2 mt-1">
-                {['#6366f1', '#8b5cf6', '#ec4899', '#f43f5e', '#f97316', '#22c55e'].map((cor) => (
-                  <button
-                    key={cor}
-                    type="button"
-                    onClick={() => setFormCartao({ ...formCartao, cor })}
-                    className={`w-10 h-10 rounded-lg transition-transform ${
-                      formCartao.cor === cor ? 'ring-2 ring-offset-2 ring-gray-900 scale-110' : ''
-                    }`}
-                    style={{ backgroundColor: cor }}
-                  />
-                ))}
-              </div>
-            </div>
-            <div className="flex gap-3 pt-2">
-              <button
-                onClick={() => setModalCartao(false)}
-                className="btn-secondary flex-1"
-              >
-                Cancelar
-              </button>
-              <button
-                onClick={adicionarCartaoManual}
-                className="btn-primary flex-1"
-              >
-                Adicionar
-              </button>
-            </div>
-          </div>
-        </Modal>
-      )}
-      {/* Modal de cadastro de investimento */}
-      {modalInvestimento && (
-        <Modal
-          aberto={modalInvestimento}
-          onFechar={() => setModalInvestimento(false)}
-          titulo="Cadastrar investimento"
-        >
-          <div className="space-y-4">
-            <div>
-              <label className="label">Nome do investimento</label>
-              <input
-                type="text"
-                value={formInvestimento.nome}
-                onChange={(e) => setFormInvestimento({ ...formInvestimento, nome: e.target.value })}
-                className="input"
-                placeholder="Ex: Tesouro Selic, CDB, Ações..."
-                autoFocus
-              />
-            </div>
-            <div>
-              <label className="label">Tipo</label>
-              <select
-                value={formInvestimento.tipo}
-                onChange={(e) => setFormInvestimento({ ...formInvestimento, tipo: e.target.value })}
-                className="input"
-              >
-                <option value="renda_fixa">Renda Fixa</option>
-                <option value="renda_variavel">Renda Variável</option>
-                <option value="fundo">Fundo de Investimento</option>
-                <option value="previdencia">Previdência</option>
-                <option value="cripto">Criptomoedas</option>
-              </select>
-            </div>
-            <div>
-              <label className="label">Valor atual (R$)</label>
-              <InputMoeda
-                valor={formInvestimento.valor_atual}
-                onChangeValor={(valor) => setFormInvestimento({ ...formInvestimento, valor_atual: valor })}
-                className="input"
-              />
-            </div>
-            <div>
-              <label className="label">Rentabilidade mensal (%) - Opcional</label>
-              <input
-                type="number"
-                step="0.01"
-                value={formInvestimento.rentabilidade_mes}
-                onChange={(e) => setFormInvestimento({ ...formInvestimento, rentabilidade_mes: e.target.value })}
-                className="input"
-                placeholder="Ex: 1.5"
-              />
-            </div>
-            <div className="flex gap-3 pt-2">
-              <button
-                onClick={() => setModalInvestimento(false)}
-                className="btn-secondary flex-1"
-              >
-                Cancelar
-              </button>
-              <button
-                onClick={adicionarInvestimentoManual}
-                className="btn-primary flex-1"
-              >
-                Adicionar
-              </button>
-            </div>
-          </div>
-        </Modal>
-      )}
     </div>
   )
 }
