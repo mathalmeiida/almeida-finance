@@ -1,4 +1,17 @@
 {
+  "redirects": [
+    {
+      "source": "/:path*",
+      "has": [
+        {
+          "type": "host",
+          "value": "almeida-finance-three.vercel.app"
+        }
+      ],
+      "destination": "https://almeida-finance.vercel.app/:path*",
+      "permanent": true
+    }
+  ],
   "rewrites": [
     {
       "source": "/((?!assets/|favicon\\.svg|.*\\.[a-zA-Z0-9]+$).*)",
