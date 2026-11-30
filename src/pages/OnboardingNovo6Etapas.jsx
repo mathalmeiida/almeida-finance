@@ -734,10 +734,11 @@ export default function OnboardingNovo6Etapas({ aoConcluir }) {
                 )}
                 {limiteHoje !== null ? (
                   <div className="rounded-2xl bg-marca/5 p-4">
-                    <p className="text-sm text-gray-600">Você pode gastar hoje</p>
+                    <p className="text-sm text-gray-600">Saldo disponível hoje</p>
                     <p className="text-3xl font-bold text-gray-900 tabular-nums">
                       {limiteHoje.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
                     </p>
+                    <p className="text-xs text-gray-500 mt-1">O limite para gastar hoje, já descontando seus compromissos, aparece na tela inicial.</p>
                   </div>
                 ) : (
                   <p className="text-sm text-gray-500">Informe seu saldo e uma renda para ver quanto pode gastar hoje. Você pode fazer isso depois.</p>

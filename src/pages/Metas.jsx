@@ -196,7 +196,7 @@ function DetalheMeta({ meta, investimentos, inv, onVincular, onEditarVinculo, on
         </div>
 
         {inv.indisponivel ? (
-          <p className="text-xs text-amber-700 bg-amber-50 border border-amber-100 rounded-lg p-2.5">A vinculação com investimentos requer a migração do banco (2026-10_metas_investimentos.sql). Aplique-a no Supabase para ativar este recurso.</p>
+          <p className="text-xs text-amber-700 bg-amber-50 border border-amber-100 rounded-lg p-2.5">A vinculação de investimentos a metas ainda não está disponível.</p>
         ) : vinculos.length === 0 ? (
           <p className="text-xs text-gray-500">Nenhum investimento vinculado. Use “Vincular” para destinar parte de um investimento a esta meta (não movimenta dinheiro).</p>
         ) : (

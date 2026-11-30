@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react'
+import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { definirOcultarValoresGlobal } from '../lib/utils'
 import { supabase } from '../lib/supabase'
 
@@ -10,11 +10,23 @@ const OcultarValoresContext = createContext(null)
 
 const CHAVE = 'almeida_valores_ocultos'
 
+// Sem a coluna perfis.preferencias no banco (migration ainda não aplicada), a
+// sincronização falha sempre: marca na sessão para não repetir as chamadas.
+const CHAVE_SEM_COLUNA = 'af_preferencias_indisponivel'
+const colunaIndisponivel = () => { try { return sessionStorage.getItem(CHAVE_SEM_COLUNA) === '1' } catch { return false } }
+const marcarSeColunaAusente = (err) => {
+  if (err && (err.code === '42703' || err.code === 'PGRST204' || /preferencias/.test(err.message || ''))) {
+    try { sessionStorage.setItem(CHAVE_SEM_COLUNA, '1') } catch { /* ignora */ }
+  }
+}
+
 export function OcultarValoresProvider({ children }) {
   const [ocultar, setOcultar] = useState(() => {
     try { return localStorage.getItem(CHAVE) === '1' } catch { return false }
   })
   const [sincronizando, setSincronizando] = useState(false)
+  // A 1ª execução do efeito de salvar só reflete o valor já guardado: não grava no banco.
+  const primeiraExecucao = useRef(true)
 
   // Sincroniza o estado global que o formatCurrency() consulta, para que TODA
   // exibição de moeda no app seja mascarada/revelada de uma vez. Feito de forma
@@ -27,7 +39,7 @@ export function OcultarValoresProvider({ children }) {
     const carregarPreferencia = async () => {
       try {
         const { data: { user } } = await supabase.auth.getUser()
-        if (!user) return
+        if (!user || colunaIndisponivel()) return
 
         const { data, error } = await supabase
           .from('perfis')
@@ -43,6 +55,7 @@ export function OcultarValoresProvider({ children }) {
           localStorage.setItem(CHAVE, valorBanco ? '1' : '0')
         }
       } catch (err) {
+        marcarSeColunaAusente(err)
         console.warn('[OcultarValores] Erro ao carregar preferência:', err)
       }
     }
@@ -59,6 +72,9 @@ export function OcultarValoresProvider({ children }) {
       localStorage.setItem(CHAVE, ocultar ? '1' : '0') 
     } catch { /* ignora */ }
 
+    if (primeiraExecucao.current) { primeiraExecucao.current = false; return }
+    if (colunaIndisponivel()) return
+
     // Salva no banco (debounced para evitar múltiplas escritas)
     const salvarNoBanco = async () => {
       setSincronizando(true)
@@ -67,11 +83,12 @@ export function OcultarValoresProvider({ children }) {
         if (!user) return
 
         // Busca preferências atuais
-        const { data: perfil } = await supabase
+        const { data: perfil, error: erroLeitura } = await supabase
           .from('perfis')
           .select('preferencias')
           .eq('id', user.id)
           .single()
+        if (erroLeitura) throw erroLeitura
 
         // Merge com nova preferência
         const prefsAtualizadas = {
@@ -86,6 +103,7 @@ export function OcultarValoresProvider({ children }) {
 
         if (error) throw error
       } catch (err) {
+        marcarSeColunaAusente(err)
         console.warn('[OcultarValores] Erro ao salvar preferência:', err)
       } finally {
         setSincronizando(false)
