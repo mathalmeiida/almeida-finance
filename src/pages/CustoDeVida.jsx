@@ -333,6 +333,36 @@ export default function CustoDeVida() {
             )}
           </div>
 
+          {/* Indicadores do mês (mesma competência de Home e projeção) */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            {[
+              { rotulo: 'Essenciais', valor: custoMesAtual.essenciais },
+              { rotulo: 'Não essenciais', valor: custoMesAtual.naoEssenciais },
+              { rotulo: 'Pago', valor: custoMesAtual.pago },
+              { rotulo: 'Pendente', valor: custoMesAtual.pendente },
+              { rotulo: 'Renda do mês', valor: custoMesAtual.renda },
+              {
+                rotulo: 'Saldo após custo',
+                valor: custoMesAtual.saldoAposCusto,
+                negativo: custoMesAtual.saldoAposCusto < 0
+              },
+              {
+                rotulo: 'Renda comprometida',
+                texto: custoMesAtual.percentualRenda == null
+                  ? '—'
+                  : `${custoMesAtual.percentualRenda.toLocaleString('pt-BR')}%`,
+                negativo: custoMesAtual.percentualRenda > 100
+              },
+            ].map(i => (
+              <div key={i.rotulo} className="card !p-3 min-w-0">
+                <p className="text-xs text-gray-500">{i.rotulo}</p>
+                <p className={`text-base font-bold mt-1 break-words ${i.negativo ? 'text-red-600' : 'text-gray-900'}`}>
+                  {i.texto ?? formatCurrency(i.valor)}
+                </p>
+              </div>
+            ))}
+          </div>
+
           {/* Seletor de período de comparação */}
           {mediaHistorica && (
             <div className="flex gap-2">
@@ -445,9 +475,10 @@ export default function CustoDeVida() {
           <div className="flex items-start gap-2 bg-blue-50 border border-blue-200 rounded-xl p-3">
             <Info size={16} className="text-blue-600 flex-shrink-0 mt-0.5" />
             <p className="text-xs text-blue-700">
-              O custo de vida é calculado <strong>apenas com dados reais</strong> já cadastrados 
-              (despesas e compras no cartão). Para análises mais precisas, mantenha seus 
-              lançamentos atualizados.
+              O custo de vida usa <strong>apenas dados reais</strong> já cadastrados: despesas
+              (inclusive recorrentes), faturas e parcelas de cartão, financiamentos e empréstimos.
+              Pagamentos de fatura, transferências e aportes não contam como despesa. Meses futuros
+              mostram compromissos já cadastrados.
             </p>
           </div>
         </>
