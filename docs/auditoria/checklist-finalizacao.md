@@ -120,7 +120,7 @@ Garanta que o app recusa iniciar contra PROD (`src/lib/supabase.js` já bloqueia
 
 ## G. Publicação (somente depois de A–D concluídos em DEV)
 
-1. [ ] Revisar o PR #5 inteiro (11 commits). Mesclar só com build e testes verdes.
+1. [ ] Revisar o PR #5 inteiro (12 commits). Mesclar só com build e testes verdes.
 2. [ ] Backup de PROD (`ievccupeijzuzhomphwn`) e janela de baixa movimentação.
 3. [ ] Rodar `auditoria_catalogo_dev.sql` em PROD (somente leitura) e comparar com DEV; **corrigir antes** qualquer diferença nas consultas 1, 2, 3, 5, 10 e 11.
 4. [ ] Aplicar as 5 migrations em PROD, na ordem, e rodar `auditoria_2026_12_verificacao.sql`.
