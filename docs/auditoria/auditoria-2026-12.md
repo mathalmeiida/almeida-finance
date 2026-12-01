@@ -9,6 +9,8 @@ Esta auditoria foi feita em um sandbox **sem acesso à internet** (nem npm, nem 
 
 Nada neste documento é declarado "aprovado" sem a evidência indicada.
 
+**Continuação:** `docs/auditoria/fase-2-offline.md` (correções adicionais, RLS, credenciais, divergências entre módulos) e `docs/auditoria/checklist-finalizacao.md` (o que falta testar no computador).
+
 ## 1. Problemas encontrados e corrigidos
 
 | # | Gravidade | Problema | Correção | Evidência |
