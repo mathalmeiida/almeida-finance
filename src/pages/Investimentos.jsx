@@ -385,7 +385,7 @@ function FormInvestimento({ inicial, onSalvar, onCancelar, salvando }) {
 
             <div>
 
-              <label className="label">Liquidez <span className="text-gray-400">(opcional)</span></label>
+              <label className="label">Quando posso resgatar <span className="text-gray-400">(opcional)</span></label>
 
               <input className="input" value={form.liquidez}
 

@@ -69,7 +69,6 @@ import ConfirmarEmail from './pages/auth/ConfirmarEmail'
 // para que a recuperação de falha de chunk (tarefa 5.3) seja plugada num só ponto.
 const carregar = carregarRota
 
-const OnboardingNovo = carregar(() => import('./pages/OnboardingNovo'))
 const RegistrarRapido = carregar(() => import('./pages/RegistrarRapido'))
 const Calendario = carregar(() => import('./pages/Calendario'))
 const PaginaCenarios = carregar(() => import('./pages/PaginaCenarios'))
@@ -458,7 +457,8 @@ function Rotas() {
 
       {/* Rotas públicas */}
       <Route path="/apresentacao-inicial" element={<RotaPublica><ApresentacaoNova /></RotaPublica>} />
-      <Route path="/onboarding-novo" element={<RotaPrivada><OnboardingNovo /></RotaPrivada>} />
+      {/* Rota legada: a tela antiga gravava saldo/renda na tabela inexistente "usuarios" (dados perdidos). O onboarding vigente é o OnboardingNovo6Etapas, exibido automaticamente quando necessário. */}
+      <Route path="/onboarding-novo" element={<Navigate to="/" replace />} />
       <Route path="/login" element={<RotaPublica destino="/ambientes"><Login /></RotaPublica>} />
 
       <Route path="/cadastro" element={<RotaPublica><Cadastro /></RotaPublica>} />

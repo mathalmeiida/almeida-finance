@@ -61,7 +61,7 @@ export default function SimuladorAmortizacao({ inicial = {}, mostrarFgts = false
       {/* Dados do contrato (pré-preenchidos quando disponíveis) */}
       <div className="grid grid-cols-2 gap-3">
         <div>
-          <label className="label">Saldo devedor atual (R$)</label>
+          <label className="label">Quanto ainda falta pagar (R$)</label>
           <InputMoeda valor={saldo} onChangeValor={(n) => { setSaldo(n); limpar() }} className="input" prefixo={null} />
         </div>
         <div>
