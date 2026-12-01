@@ -6,11 +6,22 @@ export function traduzirErro(error) {
   if (!error) return 'Algo deu errado'
 
   const mensagem = error.message || String(error)
+  const msgMin = mensagem.toLowerCase() // comparações sem diferenciar maiúsculas
   const codigo = error.code || error.status
   // Status HTTP numérico real. Códigos SQLSTATE (ex.: '23503') também são
   // numéricos, mas NÃO são status HTTP: comparar '23503' >= 500 classificava
   // violações de chave estrangeira/regra como "problema no servidor".
   const statusHttp = Number(error.status) || (/^\d{3}$/.test(String(error.code)) ? Number(error.code) : 0)
+
+  // Erro criado pelo próprio app (new Error('...')) em português: sem código de banco/HTTP, já é
+  // claro. Sem esta regra, "E-mail inválido" virava o genérico "Valor inválido".
+  if (
+    !error.code && !error.status &&
+    mensagem.length < 160 &&
+    /[áéíóúâêôãõçÁÉÍÓÚÂÊÔÃÕÇ]|\b(não|você|informe|digite|selecione|preencha|escolha|tente)\b/i.test(mensagem)
+  ) {
+    return mensagem
+  }
 
   // Mensagens escritas por nós nas funções/triggers do banco (RAISE EXCEPTION)
   // já são claras em português: mostra como estão. Mensagens nativas do
@@ -25,9 +36,9 @@ export function traduzirErro(error) {
 
   // Erros de conexão
   if (
-    mensagem.includes('fetch') ||
-    mensagem.includes('network') ||
-    mensagem.includes('Failed to fetch') ||
+    msgMin.includes('fetch') ||
+    msgMin.includes('network') ||
+    msgMin.includes('failed to fetch') ||
     codigo === 'NETWORK_ERROR'
   ) {
     return 'Você está sem conexão. Verifique sua internet'
@@ -37,9 +48,9 @@ export function traduzirErro(error) {
   if (
     codigo === 'PGRST301' ||
     codigo === '401' ||
-    mensagem.includes('JWT') ||
-    mensagem.includes('expired') ||
-    mensagem.includes('invalid_token')
+    msgMin.includes('jwt') ||
+    msgMin.includes('expired') ||
+    msgMin.includes('invalid_token')
   ) {
     return 'Sua sessão expirou. Entre novamente'
   }
@@ -49,8 +60,8 @@ export function traduzirErro(error) {
     codigo === 'PGRST301' ||
     codigo === '42501' ||
     codigo === '403' ||
-    mensagem.includes('permission') ||
-    mensagem.includes('policy')
+    msgMin.includes('permission') ||
+    msgMin.includes('policy')
   ) {
     return 'Você não tem permissão para fazer isso'
   }
@@ -59,48 +70,48 @@ export function traduzirErro(error) {
   if (
     codigo === 'PGRST116' ||
     codigo === '404' ||
-    mensagem.includes('not found') ||
-    mensagem.includes('No rows')
+    msgMin.includes('not found') ||
+    msgMin.includes('no rows')
   ) {
     return 'Não encontramos informações para este período'
   }
 
   // Validação de campos
   if (
-    mensagem.includes('required') ||
-    mensagem.includes('obrigatório') ||
-    mensagem.includes('null value')
+    msgMin.includes('required') ||
+    msgMin.includes('obrigatório') ||
+    msgMin.includes('null value')
   ) {
     return 'Preencha os campos obrigatórios'
   }
 
   // Duplicidade
   if (
-    mensagem.includes('duplicate') ||
-    mensagem.includes('unique') ||
-    mensagem.includes('already exists')
+    msgMin.includes('duplicate') ||
+    msgMin.includes('unique') ||
+    msgMin.includes('already exists')
   ) {
     return 'Este item já existe'
   }
 
   // Item ligado a outros registros (chave estrangeira)
-  if (codigo === '23503' || mensagem.includes('foreign key')) {
+  if (codigo === '23503' || msgMin.includes('foreign key')) {
     return 'Este item está ligado a outros registros ou não existe mais. Atualize a tela e tente de novo'
   }
 
   // Valor inválido
   if (
-    mensagem.includes('invalid') ||
-    mensagem.includes('inválido') ||
-    mensagem.includes('check constraint')
+    msgMin.includes('invalid') ||
+    msgMin.includes('inválido') ||
+    msgMin.includes('check constraint')
   ) {
     return 'Valor inválido. Verifique os dados'
   }
 
   // Timeout
   if (
-    mensagem.includes('timeout') ||
-    mensagem.includes('timed out')
+    msgMin.includes('timeout') ||
+    msgMin.includes('timed out')
   ) {
     return 'A operação demorou muito. Tente novamente'
   }
@@ -108,8 +119,8 @@ export function traduzirErro(error) {
   // Erro do servidor
   if (
     statusHttp >= 500 ||
-    mensagem.includes('Internal Server Error') ||
-    mensagem.includes('server')
+    msgMin.includes('internal server error') ||
+    msgMin.includes('server')
   ) {
     return 'Problema no servidor. Tente novamente'
   }
@@ -170,15 +181,15 @@ export function identificarTipoErro(error) {
   const mensagem = error?.message || String(error)
   const codigo = error?.code || error?.status
 
-  if (mensagem.includes('fetch') || mensagem.includes('network')) {
+  if (msgMin.includes('fetch') || msgMin.includes('network')) {
     return TiposErro.CONEXAO
   }
 
-  if (codigo === 'PGRST301' || codigo === '401' || mensagem.includes('JWT')) {
+  if (codigo === 'PGRST301' || codigo === '401' || msgMin.includes('jwt')) {
     return TiposErro.AUTENTICACAO
   }
 
-  if (codigo === '42501' || codigo === '403' || mensagem.includes('permission')) {
+  if (codigo === '42501' || codigo === '403' || msgMin.includes('permission')) {
     return TiposErro.PERMISSAO
   }
 
@@ -186,15 +197,15 @@ export function identificarTipoErro(error) {
     return TiposErro.NAO_ENCONTRADO
   }
 
-  if (mensagem.includes('required') || mensagem.includes('null value')) {
+  if (msgMin.includes('required') || msgMin.includes('null value')) {
     return TiposErro.VALIDACAO
   }
 
-  if (mensagem.includes('duplicate') || mensagem.includes('unique')) {
+  if (msgMin.includes('duplicate') || msgMin.includes('unique')) {
     return TiposErro.DUPLICIDADE
   }
 
-  if (mensagem.includes('timeout')) {
+  if (msgMin.includes('timeout')) {
     return TiposErro.TIMEOUT
   }
 

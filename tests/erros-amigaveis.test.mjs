@@ -31,6 +31,9 @@ igual('check constraint nativo continua genérico',
 igual('RLS nativo continua como permissão',
   traduzirErro({ code: '42501', message: 'new row violates row-level security policy for table "despesas"' }),
   'Você não tem permissão para fazer isso')
+igual('mensagem do próprio app em português é preservada', traduzirErro(new Error('E-mail inválido')), 'E-mail inválido')
+igual('mensagem do app sobre valor é preservada', traduzirErro(new Error('Informe um valor de pagamento maior que zero')), 'Informe um valor de pagamento maior que zero')
+igual('erro técnico em inglês sem código continua traduzido', traduzirErro(new Error('Invalid input')), 'Valor inválido. Verifique os dados')
 igual('erro vazio', traduzirErro(null), 'Algo deu errado')
 
 if (falhas) { console.log(`✗ ${falhas} falha(s)`); process.exit(1) }

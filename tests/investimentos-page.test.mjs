@@ -42,12 +42,7 @@ try {
   
   console.log('\n## 3. Verificação de Sintaxe')
   
-  // Verificar se não há JSX malformado
-  const jsxProblems = conteudo.match(/<[A-Z][a-zA-Z]*[^>]*>[^<]*(?!<\/)/g)?.filter(m => 
-    !m.includes('/>') && !m.includes('children')
-  )
-  assert('JSX bem formado', !jsxProblems || jsxProblems.length === 0, 
-    jsxProblems ? `(${jsxProblems.length} possíveis problemas)` : '')
+  // (A validade da sintaxe JSX é garantida pelo build do Vite; uma regex não consegue provar isso.)
   
   // Verificar se não há erros comuns
   const temNullUndefined = conteudo.match(/\.\w+\(\)\.map|\.filter\(\)\.map/)
@@ -60,7 +55,11 @@ try {
   assert('Componente principal exportado', temExportDefault)
   
   // Verificar se o hook é chamado no início
-  const hookCalledEarly = conteudo.indexOf('useInvestimentos()') < conteudo.indexOf('return (')
+  // O hook precisa ser chamado dentro do componente principal, antes do JSX que ele retorna.
+  const inicioComponente = conteudo.indexOf('export default function Investimentos')
+  const retornoDoComponente = conteudo.indexOf('return (', conteudo.indexOf('useInvestimentos()', inicioComponente))
+  const hookCalledEarly = conteudo.indexOf('useInvestimentos()', inicioComponente) > inicioComponente
+    && retornoDoComponente > conteudo.indexOf('useInvestimentos()', inicioComponente)
   assert('Hook chamado antes do return', hookCalledEarly)
   
 } catch (err) {

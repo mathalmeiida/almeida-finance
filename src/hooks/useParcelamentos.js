@@ -6,6 +6,7 @@ import { labelMes, hojeISO, isoLocal, dataNoMes } from '../lib/utils'
 import { classificarDespesa } from '../lib/classificarDespesa'
 import { amortizarSaldoDevedor } from '../lib/financiamento'
 import { calcularParcelas } from '../lib/calcularParcelas.js'
+import { traduzirErro } from '../lib/errosAmigaveis'
 export { calcularParcelas }
 
 /**
@@ -156,7 +157,7 @@ export function useParcelamentos() {
 
       setParcelamentos(enriquecidos)
     } catch (err) {
-      setErro(err.message)
+      setErro(traduzirErro(err))
     } finally {
       setCarregando(false)
     }

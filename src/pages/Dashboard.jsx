@@ -868,7 +868,7 @@ function CardQuantoPossoGastar({
                 style={{ background: p.bg, color: p.txtPri, border: `1px solid ${p.border}` }}
                 className="flex-1 rounded-lg px-3 py-1.5 text-sm focus:outline-none" />
               <button type="submit" style={{ background: p.accent, color: '#FFF' }}
-                className="text-xs font-semibold px-3 rounded-lg">OK</button>
+                className="text-xs font-semibold px-3 rounded-lg">Aplicar</button>
             </form>
           )}
           <p style={{ color: p.txtMuted }} className="text-xs">
@@ -1011,7 +1011,7 @@ function CardQuantoPossoGastar({
       {/* ── 7. Ações do modo manual ── */}
       {ehManual && (
         <div className="flex flex-wrap gap-2">
-          <button onClick={onEditarLimite} type="button"
+          <button aria-label="Editar" onClick={onEditarLimite} type="button"
             style={{ background: p.accent, color: '#FFF' }}
             className="flex items-center justify-center gap-2 text-sm font-semibold px-4 py-2.5 rounded-xl transition-colors">
             <Pencil size={14} /> {limiteManualNum > 0 ? 'Ajustar limite' : 'Definir limite'}
@@ -1703,7 +1703,7 @@ function CardGastoHoje({
             </button>
           ) : <span />}
           {mostrarCheckin && (
-            <button
+            <button aria-label="Confirmar"
               onClick={onNaoGasteiHoje}
               disabled={jaFezCheckin}
               className={`inline-flex items-center justify-center gap-1.5 font-medium text-xs lg:text-sm px-3 py-1.5 lg:px-4 lg:py-2 rounded-lg border transition-colors flex-shrink-0 ${
@@ -2872,7 +2872,7 @@ const carregandoLimite = carregando
                 <p className="text-xl font-bold text-white leading-tight">
                   {exibirMoeda(Math.max(0, limiteHoje), ocultar)}
                 </p>
-                <button type="button" onClick={alternar} className="text-white/80 hover:text-white">
+                <button type="button" aria-label="Mostrar ou ocultar valores" onClick={alternar} className="text-white/80 hover:text-white">
                   {ocultar ? <EyeOff size={16}/> : <Eye size={16}/>}
                 </button>
               </div>
@@ -3044,7 +3044,7 @@ const carregandoLimite = carregando
         <div className="af-summary-grid af-section-spacing">
           <div className="af-hcard af-home-balance">
             <div className="flex items-center justify-between mb-2"><span className="af-ht2 flex items-center gap-2"><Wallet size={18}/> Saldo disponível</span>
-              <div className="flex items-center gap-2"><button type="button" onClick={alternar} className="text-[#D4A8B6]">{ocultar?<EyeOff size={14}/>:<Eye size={14}/>}</button>{!somenteLeitura&&<button type="button" onClick={()=>setModalSaldo(true)} className="text-[#C4507A]"><Pencil size={13}/></button>}</div>
+              <div className="flex items-center gap-2"><button type="button" aria-label="Mostrar ou ocultar valores" onClick={alternar} className="text-[#D4A8B6]">{ocultar?<EyeOff size={14}/>:<Eye size={14}/>}</button>{!somenteLeitura&&<button type="button" onClick={()=>setModalSaldo(true)} className="text-[#C4507A]"><Pencil size={13}/></button>}</div>
             </div>
             <p className="text-xl font-bold text-white">{carregando?'...':saldoConfigurado?exibirMoeda(saldoDisponivelAgora,ocultar):'Não configurado'}</p>
           </div>

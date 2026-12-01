@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../contexts/AuthContext'
 
+import { traduzirErro } from '../lib/errosAmigaveis'
 export function detectarPlataforma() {
   if (/iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) return 'ios'
   return /android/i.test(navigator.userAgent) ? 'android' : 'desktop'
@@ -78,14 +79,14 @@ export function usePushNotificacoes() {
       if(error?.code === '42501' || error?.code === '23505') { await sub.unsubscribe(); sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:bytes(chave)}); ({error}=await salvar()) }
       if(error) throw error
       setAtivado(true); window.dispatchEvent(new Event('af-push-alterado'))
-    } catch(e) { setAtivado(false); setErro(e.message); throw e }
+    } catch(e) { setAtivado(false); setErro(traduzirErro(e)); throw e }
     finally {setCarregando(false)}
   },[uid,modoConsultoria,suportado,carregando,chave,plataforma])
   const desativar = useCallback(async () => {
     if(!uid || modoConsultoria) return
     setCarregando(true); setErro(null)
     try { await cancelarPushNesteDispositivo(uid); setAtivado(false); window.dispatchEvent(new Event('af-push-alterado')) }
-    catch(e){setErro(e.message)} finally{setCarregando(false)}
+    catch(e){setErro(traduzirErro(e))} finally{setCarregando(false)}
   },[uid,modoConsultoria])
   return {suportado,ativado,permissao,carregando,verificando,erro,ehiOS,instalado,plataforma,ativar,desativar}
 }

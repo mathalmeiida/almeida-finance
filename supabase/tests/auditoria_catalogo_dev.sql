@@ -82,3 +82,23 @@ order by f.ano_mes desc;
 select p.id as pagamento_id, p.despesa_id
 from public.pagamentos_fatura p
 where not p.estornado and p.despesa_id is null;
+
+-- 12) Tabelas usadas pelo app mas SEM migration versionada ("schema drift").
+--     Para cada uma: existe? tem RLS? quais policies? (informativa; exportar o DDL e versionar)
+--     O código usa: beneficios_cestas_13, beneficios_limites_diarios, metas_economia_mensal, subcategorias.
+select t.nome as tabela,
+       c.oid is not null as existe,
+       coalesce(c.relrowsecurity, false) as rls_ligada,
+       (select count(*) from pg_policies p where p.schemaname = 'public' and p.tablename = t.nome) as qtd_policies
+from (values ('beneficios_cestas_13'), ('beneficios_limites_diarios'), ('metas_economia_mensal'), ('subcategorias'), ('contas'), ('usuarios')) as t(nome)
+left join pg_class c on c.relname = t.nome and c.relnamespace = 'public'::regnamespace
+order by 1;
+-- Esperado: as quatro primeiras existem com rls_ligada = true e qtd_policies > 0.
+-- "contas" e "usuarios" NÃO devem existir/ser usadas: o código foi corrigido para não consultá-las.
+
+-- 13) Policies dessas tabelas (informativa)
+select tablename, policyname, cmd, roles, qual, with_check
+from pg_policies
+where schemaname = 'public'
+  and tablename in ('beneficios_cestas_13', 'beneficios_limites_diarios', 'metas_economia_mensal', 'subcategorias')
+order by 1, 2;

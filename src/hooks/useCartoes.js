@@ -5,6 +5,7 @@ import { bloquearSeConsultoria } from '../lib/consultoriaGuard'
 import { obterOuBuscar } from '../lib/queryCache'
 import { AMBIENTE_CACHE, invalidarDados } from '../lib/cacheDados'
 
+import { traduzirErro } from '../lib/errosAmigaveis'
 export function useCartoes() {
   // LEITURAS usam idEfetivo (cliente no modo consultoria); ESCRITAS usam usuario.id.
   const { usuario, idEfetivo, modoConsultoria } = useAuth()
@@ -38,7 +39,7 @@ export function useCartoes() {
       )
       setCartoes([...data])
     } catch (err) {
-      setErro(err.message)
+      setErro(traduzirErro(err))
     } finally {
       setCarregando(false)
     }

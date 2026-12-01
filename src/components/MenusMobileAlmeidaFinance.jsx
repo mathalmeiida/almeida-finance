@@ -185,7 +185,7 @@ function ItemMenu({ item, ehMais, onClick }) {
   const chevron  = ehMais ? 'rgba(212,168,182,0.5)' : '#94a3b8'
 
   return (
-    <button
+    <button aria-label="Próximo"
       type="button"
       onClick={onClick}
       className="flex w-full items-center gap-3 rounded-2xl px-4 py-3.5 text-left transition-all active:opacity-80"

@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../contexts/AuthContext'
 
+import { traduzirErro } from '../lib/errosAmigaveis'
 // ─── Interesses de consultoria ────────────────────────────────────────────────
 // A RLS decide o alcance: usuário comum enxerga só os próprios registros; o
 // admin enxerga todos (policy "Interesses: ver" com public.e_admin()).
@@ -36,7 +37,7 @@ export function useConsultoriaInteresses() {
       setInteresses(data || [])
     } catch (err) {
       if (meuReq !== reqIdRef.current) return
-      setErro(err.message)
+      setErro(traduzirErro(err))
     } finally {
       if (meuReq === reqIdRef.current) setCarregando(false)
     }
@@ -95,7 +96,7 @@ export function useAgendamentos() {
       if (error) throw error
       setAgendamentos(data || [])
     } catch (err) {
-      setErro(err.message)
+      setErro(traduzirErro(err))
     } finally {
       setCarregando(false)
     }

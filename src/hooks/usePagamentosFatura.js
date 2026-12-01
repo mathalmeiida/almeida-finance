@@ -48,7 +48,7 @@ export function usePagamentosFatura(faturaId = null) {
       setPagamentos(data || [])
     } catch (err) {
       console.error('Erro ao buscar pagamentos:', err)
-      setErro(err.message)
+      setErro(traduzirErro(err))
     } finally {
       setCarregando(false)
     }

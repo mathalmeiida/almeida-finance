@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../contexts/AuthContext'
 
+import { traduzirErro } from '../lib/errosAmigaveis'
 // ─── Central de Feedbacks ─────────────────────────────────────────────────────
 // O usuário envia sugestão/dúvida/problema; o admin visualiza e muda o status.
 // A RLS decide o alcance: usuário comum enxerga só os PRÓPRIOS feedbacks; o
@@ -35,7 +36,7 @@ export function useFeedbacks() {
       setFeedbacks(data || [])
     } catch (err) {
       if (meuReq !== reqIdRef.current) return
-      setErro(err.message)
+      setErro(traduzirErro(err))
     } finally {
       if (meuReq === reqIdRef.current) setCarregando(false)
     }

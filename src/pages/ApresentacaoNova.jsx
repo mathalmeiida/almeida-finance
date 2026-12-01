@@ -94,7 +94,7 @@ export default function ApresentacaoNova() {
             </button>
           </div>
 
-          <button
+          <button aria-label="Próximo"
             onClick={proximo}
             className="p-2"
           >

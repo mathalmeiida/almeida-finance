@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabase'
 import { useAuth } from '../contexts/AuthContext'
 import { bloquearSeConsultoria } from '../lib/consultoriaGuard'
 
+import { traduzirErro } from '../lib/errosAmigaveis'
 // ─── Faturas informadas por TOTAL (tabela faturas_cartao) ─────────────────────
 // Guarda o total da fatura por (cartao_id, ano_mes). Quando existe um total
 // informado para um cartão/mês, ele SUBSTITUI a soma das compras daquele
@@ -28,7 +29,7 @@ export function useFaturasCartao(cartaoId = null) {
       if (error) throw error
       setFaturas(data || [])
     } catch (err) {
-      setErro(err.message)
+      setErro(traduzirErro(err))
     } finally {
       setCarregando(false)
     }

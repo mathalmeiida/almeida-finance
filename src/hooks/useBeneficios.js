@@ -7,6 +7,7 @@ import { obterOuBuscar } from '../lib/queryCache'
 import { AMBIENTE_CACHE, invalidarDados } from '../lib/cacheDados'
 import { efeitoNoSaldo, calcularSaldo, totalGastoNoMesCompetencia } from '../lib/beneficiosCalculos'
 
+import { traduzirErro } from '../lib/errosAmigaveis'
 export { efeitoNoSaldo }
 
 /** Hook de benefícios (VR/VA), separado das contas bancárias. */
@@ -45,7 +46,7 @@ export function useBeneficios() {
       setBeneficios([...b])
       setMovimentacoes([...m])
     } catch (err) {
-      setErro(err.message)
+      setErro(traduzirErro(err))
     } finally {
       setCarregando(false)
     }

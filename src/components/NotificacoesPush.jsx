@@ -240,7 +240,7 @@ export default function NotificacoesPush({ contexto = 'configuracoes', onPular, 
       )}
 
       {/* CTA */}
-      <button
+      <button aria-label="Notificações"
         type="button"
         onClick={handleAtivar}
         disabled={carregando}

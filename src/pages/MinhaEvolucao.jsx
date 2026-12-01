@@ -159,7 +159,7 @@ export default function MinhaEvolucao() {
             </Link>
             <Link to="/investimentos" className="flex items-center gap-3 rounded-2xl border border-marca/15 bg-white p-5 shadow-sm transition-colors hover:border-marca">
               <PiggyBank size={22} className="shrink-0 text-marca" />
-              <div><h3 className="font-semibold text-slate-900">Patrimônio e reserva</h3><p className="mt-1 text-xs text-slate-500">Consulte seus investimentos e valores reservados.</p></div>
+              <div><h3 className="font-semibold text-slate-900">Dinheiro investido e reserva</h3><p className="mt-1 text-xs text-slate-500">Consulte seus investimentos e valores reservados.</p></div>
               <span className="ml-auto text-marca">›</span>
             </Link>
           </section>

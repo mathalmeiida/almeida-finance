@@ -418,7 +418,7 @@ export default function OnboardingNovo() {
       <div className="fixed bottom-0 left-0 right-0 bg-white border-t p-4 safe-bottom">
         <div className="max-w-2xl mx-auto flex gap-3">
           {etapa > 1 && (
-            <button
+            <button aria-label="Voltar"
               onClick={voltar}
               className="btn-secondary px-4"
               disabled={salvando}
