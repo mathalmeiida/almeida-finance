@@ -24,7 +24,7 @@ import { useAuth } from '../contexts/AuthContext'
 
 import { useOcultarValores } from '../contexts/OcultarValoresContext'
 
-import { formatCurrency, exibirMoeda } from '../lib/utils'
+import { formatCurrency, exibirMoeda, diasPlanejamento, hojeDateBrasil } from '../lib/utils'
 
 import InputMoeda from '../components/InputMoeda'
 
@@ -73,11 +73,6 @@ function classificar(antes, depois) {
 
 
 
-function diasRestantesNoMes(ref = new Date()) {
-
-  return new Date(ref.getFullYear(), ref.getMonth() + 1, 0).getDate() - ref.getDate() + 1
-
-}
 
 
 
@@ -223,7 +218,8 @@ function SimuladorCompra() {
 
     const ehParcelado = form.tipo === 'parcelado'
 
-    const dias = diasRestantesNoMes()
+    // Mesma contagem de dias da Home (até a próxima receita, ou fim do mês).
+    const dias = diasPlanejamento(hojeDateBrasil(), resumoMes?.dataProximaReceita)
 
     const temSaldoInformado = Boolean(resumoMes?.saldoConfigurado)
 

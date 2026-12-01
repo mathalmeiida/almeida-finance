@@ -22,7 +22,7 @@ import { useAuth } from '../contexts/AuthContext'
 import { useOcultarValores } from '../contexts/OcultarValoresContext'
 import InputMoeda from '../components/InputMoeda'
 import SeletorCategoriaModerno from '../components/SeletorCategoriaModerno'
-import { formatCurrency, exibirMoeda, FORMAS_PAGAMENTO, hojeISO as hojeISOBrasil, hojeDateBrasil, isoLocal, dataNoMes } from '../lib/utils'
+import { formatCurrency, exibirMoeda, FORMAS_PAGAMENTO, hojeISO as hojeISOBrasil, hojeDateBrasil, isoLocal, dataNoMes, diasPlanejamento } from '../lib/utils'
 import { classificarDespesa } from '../lib/classificarDespesa'
 import { parcelaCompraNoMes, totalFaturaPendente } from '../lib/faturaCartao'
 import Modal from '../components/Modal'
@@ -519,29 +519,12 @@ function ResumoProjecao({ projecao }) {
 // (A tabela de 12 meses foi substituída pelo "Horizonte financeiro" — fluxo de
 //  caixa diário — em src/components/HorizonteFinanceiro.jsx.)
 
-// Dias restantes no mês, incluindo hoje
-function diasRestantesNoMes(ref = new Date()) {
-  const ultimoDia = new Date(ref.getFullYear(), ref.getMonth() + 1, 0).getDate()
-  return ultimoDia - ref.getDate() + 1
-}
-
 // Cálculo do limite diário ("Você pode gastar por dia"). FONTE ÚNICA — usada
 // pelo card "Quanto posso gastar?" e pela confirmação do gasto rápido, para
 // nunca divergirem. Mesma fórmula de sempre: auto = (receita − reserva −
 // compromissos)/dias; manual = valor fixo definido pelo usuário.
 // Dias de consumo: inclui hoje, exclui o dia da próxima receita.
 // Sem receita futura, inclui o último dia do mês.
-function diasPlanejamento(hoje, dataProximaReceita) {
-  const inicio = Date.UTC(hoje.getFullYear(), hoje.getMonth(), hoje.getDate())
-  const fallback = Date.UTC(hoje.getFullYear(), hoje.getMonth() + 1, 1)
-  let fim = fallback
-  if (typeof dataProximaReceita === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(dataProximaReceita)) {
-    const candidato = Date.parse(dataProximaReceita + 'T00:00:00Z')
-    if (Number.isFinite(candidato) && candidato > inicio) fim = candidato
-  }
-  return Math.max(1, Math.round((fim - inicio) / 86400000))
-}
-
 function calcularLimiteDiario({ reservaPct, baseLivre, ...dados }) {
   return derivarResumoGastar({ ...dados, pct: reservaPct, saldoSeguroHoje: baseLivre }).limiteExibido
 }

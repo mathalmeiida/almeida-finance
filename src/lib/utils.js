@@ -201,6 +201,21 @@ export const formaPagamentoLabel = (value) => {
 // Estado de carregamento vazio (lista)
 export const estadoVazio = (mensagem = 'Nenhum registro encontrado.') => mensagem
 
+// Dias de planejamento para o "quanto posso gastar por dia": inclui hoje e
+// exclui o dia da próxima receita; sem receita futura, vai até o último dia do
+// mês (inclusive). FONTE ÚNICA: Home e "Posso comprar?" usam esta mesma conta,
+// para o limite por dia nunca divergir entre as telas.
+export const diasPlanejamento = (hoje, dataProximaReceita) => {
+  const inicio = Date.UTC(hoje.getFullYear(), hoje.getMonth(), hoje.getDate())
+  const fallback = Date.UTC(hoje.getFullYear(), hoje.getMonth() + 1, 1)
+  let fim = fallback
+  if (typeof dataProximaReceita === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(dataProximaReceita)) {
+    const candidato = Date.parse(dataProximaReceita + 'T00:00:00Z')
+    if (Number.isFinite(candidato) && candidato > inicio) fim = candidato
+  }
+  return Math.max(1, Math.round((fim - inicio) / 86400000))
+}
+
 // Quantidade de dias restantes no mês, incluindo o dia atual
 export const diasRestantesNoMes = (dataRef = new Date()) => {
   const ano = dataRef.getFullYear()
