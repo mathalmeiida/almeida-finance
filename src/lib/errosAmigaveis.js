@@ -7,6 +7,21 @@ export function traduzirErro(error) {
 
   const mensagem = error.message || String(error)
   const codigo = error.code || error.status
+  // Status HTTP numérico real. Códigos SQLSTATE (ex.: '23503') também são
+  // numéricos, mas NÃO são status HTTP: comparar '23503' >= 500 classificava
+  // violações de chave estrangeira/regra como "problema no servidor".
+  const statusHttp = Number(error.status) || (/^\d{3}$/.test(String(error.code)) ? Number(error.code) : 0)
+
+  // Mensagens escritas por nós nas funções/triggers do banco (RAISE EXCEPTION)
+  // já são claras em português: mostra como estão. Mensagens nativas do
+  // Postgres ("violates ... constraint") continuam sendo traduzidas abaixo.
+  if (
+    ['P0001', 'P0002', '23514', '42501'].includes(String(error.code)) &&
+    mensagem.length < 160 &&
+    !/violates|relation|constraint|row-level|policy|permission denied/i.test(mensagem)
+  ) {
+    return mensagem
+  }
 
   // Erros de conexão
   if (
@@ -68,6 +83,11 @@ export function traduzirErro(error) {
     return 'Este item já existe'
   }
 
+  // Item ligado a outros registros (chave estrangeira)
+  if (codigo === '23503' || mensagem.includes('foreign key')) {
+    return 'Este item está ligado a outros registros ou não existe mais. Atualize a tela e tente de novo'
+  }
+
   // Valor inválido
   if (
     mensagem.includes('invalid') ||
@@ -87,7 +107,7 @@ export function traduzirErro(error) {
 
   // Erro do servidor
   if (
-    codigo >= 500 ||
+    statusHttp >= 500 ||
     mensagem.includes('Internal Server Error') ||
     mensagem.includes('server')
   ) {
