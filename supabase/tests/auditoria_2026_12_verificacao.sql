@@ -43,4 +43,25 @@ select 'authenticated NAO escreve em subscription_plans',
 
 union all
 select 'validar_insert_perfil forca plano free para usuario logado',
-       pg_get_functiondef('public.validar_insert_perfil()'::regprocedure) like '%auth.uid() IS NOT NULL%';
+       pg_get_functiondef('public.validar_insert_perfil()'::regprocedure) like '%auth.uid() IS NOT NULL%'
+
+union all
+select 'trigger bloqueia DELETE de pagamento ativo',
+       exists (select 1 from pg_trigger
+               where tgname = 'af_trg_bloquear_exclusao_pagamento_fatura' and not tgisinternal)
+
+union all
+select 'anon NAO executa RPCs de movimentacao de investimento',
+       not has_function_privilege('anon', 'public.registrar_movimentacao_investimento(uuid,text,numeric,date,text)', 'execute')
+   and not has_function_privilege('anon', 'public.excluir_movimentacao_investimento(uuid)', 'execute')
+
+union all
+select 'cliente NAO escreve em whatsapp_usage',
+       not has_table_privilege('authenticated', 'public.whatsapp_usage', 'INSERT')
+   and not has_table_privilege('authenticated', 'public.whatsapp_usage', 'UPDATE')
+   and not has_table_privilege('authenticated', 'public.whatsapp_usage', 'DELETE')
+
+union all
+select 'policy de escrita de whatsapp_usage removida',
+       not exists (select 1 from pg_policies
+                   where schemaname = 'public' and tablename = 'whatsapp_usage' and policyname = 'Sistema atualiza uso');

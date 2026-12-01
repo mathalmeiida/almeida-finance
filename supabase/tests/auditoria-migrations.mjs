@@ -13,7 +13,7 @@ import { readFileSync, readdirSync, existsSync } from 'fs'
 const dir = new URL('../', import.meta.url)
 // pgcrypto não existe no PGlite; gen_random_uuid() é nativo desde o PG 13.
 const ler = p => readFileSync(new URL(p, dir), 'utf8').replace(/CREATE EXTENSION IF NOT EXISTS "?pgcrypto"?[^;]*;/gi, '-- (pgcrypto omitido na simulação)')
-const NOVAS = ['202612010002_seguranca_pagamentos_fatura.sql', '202612010003_rls_subscription_plans.sql', '202612010004_perfis_insert_plano_free.sql', '202612010005_protege_exclusao_pagamentos.sql']
+const NOVAS = ['202612010002_seguranca_pagamentos_fatura.sql', '202612010003_rls_subscription_plans.sql', '202612010004_perfis_insert_plano_free.sql', '202612010005_protege_exclusao_pagamentos.sql', '202612010006_whatsapp_usage_somente_leitura.sql']
 const A = '00000000-0000-4000-8000-00000000000a'
 const B = '00000000-0000-4000-8000-00000000000b'
 
@@ -150,6 +150,13 @@ r = await como(B, `UPDATE public.subscription_plans SET consultoria_acesso = tru
 ok('usuário logado não altera planos', !!r.erro || r.afetadas === 0)
 r = await como(B, `INSERT INTO public.subscription_plans (id, nome) VALUES ('hack', 'Hack')`)
 ok('usuário logado não cria plano', !!r.erro)
+
+console.log('\n# whatsapp_usage somente leitura')
+await db.exec(`SET session_replication_role = replica; INSERT INTO public.whatsapp_usage (user_id, mes_referencia, total_mensagens) VALUES ('${B}', '2026-12-01', 50) ON CONFLICT DO NOTHING; SET session_replication_role = origin`)
+r = await como(B, `UPDATE public.whatsapp_usage SET total_mensagens = 0 WHERE user_id = $1`, [B])
+ok('usuário não zera o próprio contador de mensagens', !!r.erro || r.afetadas === 0, r.erro || '')
+r = await como(B, `SELECT total_mensagens FROM public.whatsapp_usage WHERE user_id = $1`, [B])
+ok('usuário ainda lê o próprio uso', !r.erro && r.linhas?.[0]?.total_mensagens === 50, r.erro || '')
 
 console.log('\n# perfis: plano no INSERT')
 await db.exec(`SET session_replication_role = replica; DELETE FROM public.perfis WHERE id = '${B}'; SET session_replication_role = origin`)

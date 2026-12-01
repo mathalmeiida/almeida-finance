@@ -82,6 +82,11 @@ for (const arq of arquivos) {
       eventos.push({ pos: m.index + 1, t: 'priv', verbo: 'revoke', alvo: [...(m[1] || m[2]).matchAll(/'([^']+)'/g)].map(x => x[1]).join(','), papeis: papeis.toLowerCase(), todo: '' })
     }
   }
+  // Loops dinâmicos que apagam TODAS as policies de certas tabelas.
+  for (const m of txt.matchAll(/pg_(?:catalog\.)?policies[\s\S]{0,200}?tablename\s+in\s*\(([^)]*)\)/gi)) {
+    if (/drop\s+policy\s+%I/i.test(txt.slice(m.index, m.index + 600)))
+      for (const x of m[1].matchAll(/'([^']+)'/g)) eventos.push({ pos: m.index, t: 'dropAll', n: x[1].toLowerCase() })
+  }
   // ALTER FUNCTION %s ... dentro de DO + FOR r IN SELECT ... proname IN ('a','b')
   for (const m of txt.matchAll(/proname\s*(?:in\s*\(([^)]*)\)|=\s*('[^']*'))/gi)) {
     const alvo = txt.slice(m.index, m.index + 1500)
@@ -94,6 +99,7 @@ for (const arq of arquivos) {
     if (e.t === 'tab') { const t = tab(e.n); if (t.arquivo === '?') t.arquivo = arq }
     else if (e.t === 'rls') { const t = tab(e.n); if (e.acao === 'enable') t.rls = true; else if (e.acao === 'disable') t.rls = false; else t.force = true }
     else if (e.t === 'pol') tab(e.n).policies.set(e.nome, { cmd: e.cmd, para: e.para, using: e.using, check: e.check, arquivo: arq })
+    else if (e.t === 'dropAll') tab(e.n).policies.clear()
     else if (e.t === 'dpol') tab(e.n).policies.delete(e.nome)
     else if (e.t === 'fn') {
       const chave = `${e.n}(${e.args.replace(/\b(default|=)\b.*$/i, '').trim()})`
@@ -168,7 +174,7 @@ for (const [chave, f] of [...funcoes].sort()) {
 const ordem = { ALTA: 0, MÉDIA: 1, INFO: 2 }
 achados.sort((a, b) => ordem[a.sev] - ordem[b.sev] || a.onde.localeCompare(b.onde))
 
-if (process.argv.includes('--json')) {
+if (process.argv.includes("--policies")) { for (const [n, t] of [...tabelas].sort()) for (const [pn, p] of t.policies) console.log(`${n} | ${pn} | ${p.cmd} | ${p.para} | USING ${p.using} | CHECK ${p.check}`) } else if (process.argv.includes("--json")) {
   console.log(JSON.stringify({ tabelas: tabelas.size, funcoesDefiner: [...funcoes.values()].filter(f => f.definer).length, achados }, null, 2))
 } else {
   const comRls = [...tabelas.values()].filter(t => t.arquivo !== '?' && t.rls).length
