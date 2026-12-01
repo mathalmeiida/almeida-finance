@@ -797,7 +797,7 @@ const saldoSeguroHoje = Math.max(
       dataProximaReceita,
 
       compromissosFuturosMes,           // compromissos ainda a pagar neste mês
-                   // entradas previstas até o fim do mês
+      receitasFuturasMes,               // entradas previstas até o fim do mês
     },
 
     // dados brutos para o simulador

@@ -599,7 +599,7 @@ function SimuladorCompra() {
                 onClick={() => setMostrarCalculo(v => !v)}
                 className="w-full flex items-center justify-between text-left mb-2"
               >
-                <h3 className="font-semibold text-gray-900">Análise abrangente (30 dias)</h3>
+                <h3 className="font-semibold text-gray-900">Análise até o fim do mês</h3>
                 {mostrarCalculo ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
               </button>
               
@@ -610,11 +610,11 @@ function SimuladorCompra() {
                     <strong className="text-blue-900">{formatCurrency(analiseDetalhada.saldoAtual)}</strong>
                   </div>
                   <div className="flex justify-between gap-2">
-                    <span className="text-blue-700">+ Receitas futuras (30 dias)</span>
+                    <span className="text-blue-700">+ Dinheiro que ainda vai entrar neste mês</span>
                     <strong className="text-green-600">+{formatCurrency(analiseDetalhada.receitasFuturas)}</strong>
                   </div>
                   <div className="flex justify-between gap-2">
-                    <span className="text-blue-700">− Despesas previstas (30 dias)</span>
+                    <span className="text-blue-700">− Contas, faturas e parcelas que ainda vão vencer neste mês</span>
                     <strong className="text-red-600">−{formatCurrency(analiseDetalhada.despesasPrevistas)}</strong>
                   </div>
                   {analiseDetalhada.faturasPendentes > 0 && (
@@ -630,7 +630,7 @@ function SimuladorCompra() {
                     </div>
                   )}
                   <div className="border-t border-blue-300 pt-2 flex justify-between gap-2">
-                    <span className="font-semibold text-blue-900">Disponível projetado</span>
+                    <span className="font-semibold text-blue-900">Sobra prevista até o fim do mês</span>
                     <strong className="text-blue-900">{formatCurrency(analiseDetalhada.disponivel)}</strong>
                   </div>
                   <div className="flex justify-between gap-2">
@@ -644,7 +644,7 @@ function SimuladorCompra() {
                     </strong>
                   </div>
                   <div className="rounded-lg bg-white/60 p-2 text-xs text-blue-800">
-                    <strong>Impacto:</strong> {analiseDetalhada.pctImpacto}% do seu orçamento disponível nos próximos 30 dias.
+                    <strong>Impacto:</strong> {analiseDetalhada.pctImpacto}% do que deve sobrar até o fim do mês.
                   </div>
                 </div>
               )}

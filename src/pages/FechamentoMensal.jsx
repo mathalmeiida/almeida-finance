@@ -1,124 +1,40 @@
 import React, { useState, useMemo } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowLeft, Calendar, TrendingUp, TrendingDown, PieChart, Info, ChevronDown, ChevronUp } from 'lucide-react'
-import { useReceitas } from '../hooks/useReceitas'
-import { useDespesas } from '../hooks/useDespesas'
+import { ArrowLeft, TrendingUp, TrendingDown, PieChart, Info, ChevronDown, ChevronUp } from 'lucide-react'
+import { useCustoDeVida } from '../hooks/useCustoDeVida'
 import { useInvestimentos } from '../hooks/useInvestimentos'
-import { formatCurrency } from '../lib/utils'
+import { formatCurrency, partesHojeBrasil } from '../lib/utils'
+import { listarMeses, mesAnteriorDe, montarResumoFechamento } from '../lib/fechamentoMensal'
 
 export default function FechamentoMensal() {
-  const { receitas } = useReceitas()
-  const { despesas } = useDespesas()
-  const { investimentos } = useInvestimentos()
+  const hoje = partesHojeBrasil()
+  const [mesSelecionado, setMesSelecionado] = useState(hoje.mes)
+  const [anoSelecionado, setAnoSelecionado] = useState(hoje.ano)
 
-  const hoje = new Date()
-  const [mesSelecionado, setMesSelecionado] = useState(hoje.getMonth() + 1)
-  const [anoSelecionado, setAnoSelecionado] = useState(hoje.getFullYear())
+  // Mesmo motor da tela "Custo de vida": receitas e despesas nunca divergem entre as duas telas.
+  const { calcularCustoMes, carregando } = useCustoDeVida(anoSelecionado, mesSelecionado)
+  const { aportesNoMes } = useInvestimentos()
 
-  // Gerar lista de meses disponíveis (últimos 12 meses)
-  const mesesDisponiveis = useMemo(() => {
-    const meses = []
-    for (let i = 0; i < 12; i++) {
-      const data = new Date(hoje)
-      data.setMonth(data.getMonth() - i)
-      meses.push({
-        mes: data.getMonth() + 1,
-        ano: data.getFullYear(),
-        label: data.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' })
-      })
-    }
-    return meses
-  }, [])
+  // Últimos 12 meses, do mais recente ao mais antigo.
+  const mesesDisponiveis = useMemo(
+    () => listarMeses(hoje.ano, hoje.mes, 12).map(m => ({
+      ...m,
+      label: new Date(m.ano, m.mes - 1, 1).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' }),
+    })),
+    [hoje.ano, hoje.mes]
+  )
 
-  // Calcular dados do mês selecionado
   const dadosMes = useMemo(() => {
-    const receitasMes = receitas.filter(r => {
-      if (!r.data_recebimento) return false
-      const data = new Date(r.data_recebimento + 'T12:00:00')
-      return data.getMonth() + 1 === mesSelecionado && data.getFullYear() === anoSelecionado
-    })
+    const anterior = mesAnteriorDe(anoSelecionado, mesSelecionado)
+    return montarResumoFechamento(
+      calcularCustoMes(anoSelecionado, mesSelecionado),
+      calcularCustoMes(anterior.ano, anterior.mes),
+      aportesNoMes(anoSelecionado, mesSelecionado)
+    )
+  }, [calcularCustoMes, aportesNoMes, anoSelecionado, mesSelecionado])
 
-    const despesasMes = despesas.filter(d => {
-      if (!d.data_vencimento) return false
-      const data = new Date(d.data_vencimento + 'T12:00:00')
-      return data.getMonth() + 1 === mesSelecionado && data.getFullYear() === anoSelecionado
-    })
-
-    const investimentosMes = investimentos.filter(inv => {
-      if (!inv.data_aporte) return false
-      const data = new Date(inv.data_aporte + 'T12:00:00')
-      return data.getMonth() + 1 === mesSelecionado && data.getFullYear() === anoSelecionado
-    })
-
-    const totalReceitas = receitasMes.reduce((acc, r) => acc + (Number(r.valor) || 0), 0)
-    const totalDespesas = despesasMes.reduce((acc, d) => acc + (Number(d.valor) || 0), 0)
-    const totalInvestido = investimentosMes.reduce((acc, inv) => acc + (Number(inv.valor_investido) || 0), 0)
-    
-    const saldo = totalReceitas - totalDespesas
-    const economia = totalInvestido
-    const taxaEconomia = totalReceitas > 0 ? (economia / totalReceitas) * 100 : 0
-
-    // Agrupar despesas por categoria
-    const despesasPorCategoria = {}
-    despesasMes.forEach(d => {
-      const cat = d.categoria || 'Sem categoria'
-      if (!despesasPorCategoria[cat]) {
-        despesasPorCategoria[cat] = { total: 0, quantidade: 0 }
-      }
-      despesasPorCategoria[cat].total += Number(d.valor) || 0
-      despesasPorCategoria[cat].quantidade++
-    })
-
-    const categorias = Object.entries(despesasPorCategoria)
-      .map(([nome, dados]) => ({
-        nome,
-        total: dados.total,
-        quantidade: dados.quantidade,
-        percentual: totalDespesas > 0 ? (dados.total / totalDespesas) * 100 : 0
-      }))
-      .sort((a, b) => b.total - a.total)
-
-    return {
-      totalReceitas,
-      totalDespesas,
-      totalInvestido,
-      saldo,
-      economia,
-      taxaEconomia,
-      categorias,
-      receitasMes,
-      despesasMes
-    }
-  }, [receitas, despesas, investimentos, mesSelecionado, anoSelecionado])
-
-  // Calcular comparação com mês anterior
-  const mesAnterior = useMemo(() => {
-    const dataAnterior = new Date(anoSelecionado, mesSelecionado - 2) // -2 porque getMonth() é 0-indexed
-    const mesAnt = dataAnterior.getMonth() + 1
-    const anoAnt = dataAnterior.getFullYear()
-
-    const receitasAnt = receitas.filter(r => {
-      if (!r.data_recebimento) return false
-      const data = new Date(r.data_recebimento + 'T12:00:00')
-      return data.getMonth() + 1 === mesAnt && data.getFullYear() === anoAnt
-    }).reduce((acc, r) => acc + (Number(r.valor) || 0), 0)
-
-    const despesasAnt = despesas.filter(d => {
-      if (!d.data_vencimento) return false
-      const data = new Date(d.data_vencimento + 'T12:00:00')
-      return data.getMonth() + 1 === mesAnt && data.getFullYear() === anoAnt
-    }).reduce((acc, d) => acc + (Number(d.valor) || 0), 0)
-
-    return { receitas: receitasAnt, despesas: despesasAnt }
-  }, [receitas, despesas, mesSelecionado, anoSelecionado])
-
-  const variacaoReceitas = mesAnterior.receitas > 0
-    ? ((dadosMes.totalReceitas - mesAnterior.receitas) / mesAnterior.receitas) * 100
-    : 0
-
-  const variacaoDespesas = mesAnterior.despesas > 0
-    ? ((dadosMes.totalDespesas - mesAnterior.despesas) / mesAnterior.despesas) * 100
-    : 0
+  const variacaoReceitas = dadosMes.variacaoReceitas ?? 0
+  const variacaoDespesas = dadosMes.variacaoDespesas ?? 0
 
   const [expandirCategorias, setExpandirCategorias] = useState(false)
 
@@ -154,6 +70,15 @@ export default function FechamentoMensal() {
           ))}
         </select>
       </div>
+
+      {carregando && (
+        <div className="card text-center text-sm text-gray-500">Carregando o resumo do mês...</div>
+      )}
+      {!carregando && !dadosMes.temDados && (
+        <div className="card text-center text-sm text-gray-600">
+          Ainda não há receitas nem despesas neste mês. Quando você registrar, o resumo aparece aqui.
+        </div>
+      )}
 
       {/* Card resumo principal */}
       <div className="card bg-gradient-to-br from-marca/10 to-marca/5 border-marca/20">
@@ -247,12 +172,12 @@ export default function FechamentoMensal() {
       {/* Métricas adicionais */}
       <div className="grid grid-cols-2 gap-3">
         <div className="card text-center">
-          <p className="text-xs text-gray-500 mb-1">Total de receitas</p>
-          <p className="text-xl font-bold text-gray-900">{dadosMes.receitasMes.length}</p>
+          <p className="text-xs text-gray-500 mb-1">Gastos registrados</p>
+          <p className="text-xl font-bold text-gray-900">{dadosMes.quantidadeDespesas}</p>
         </div>
         <div className="card text-center">
-          <p className="text-xs text-gray-500 mb-1">Total de despesas</p>
-          <p className="text-xl font-bold text-gray-900">{dadosMes.despesasMes.length}</p>
+          <p className="text-xs text-gray-500 mb-1">Onde mais gastou</p>
+          <p className="text-xl font-bold text-gray-900 truncate">{dadosMes.categorias[0]?.nome || '—'}</p>
         </div>
       </div>
 
@@ -261,8 +186,9 @@ export default function FechamentoMensal() {
         <div className="flex items-start gap-2">
           <Info size={16} className="text-gray-500 flex-shrink-0 mt-0.5" />
           <p className="text-xs text-gray-600 leading-relaxed">
-            O fechamento considera receitas recebidas e despesas vencidas no período selecionado.
-            Economia = investimentos realizados no mês. Comparações são feitas com o mês anterior.
+            O fechamento usa os mesmos valores da tela Custo de vida (receitas e despesas do mês, incluindo
+            faturas de cartão e parcelas). Economia = dinheiro que você colocou em investimentos neste mês.
+            As comparações são feitas com o mês anterior.
           </p>
         </div>
       </div>
