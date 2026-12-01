@@ -22,7 +22,7 @@ import { useAuth } from '../contexts/AuthContext'
 import { useOcultarValores } from '../contexts/OcultarValoresContext'
 import InputMoeda from '../components/InputMoeda'
 import SeletorCategoriaModerno from '../components/SeletorCategoriaModerno'
-import { formatCurrency, exibirMoeda, FORMAS_PAGAMENTO, hojeISO as hojeISOBrasil, hojeDateBrasil } from '../lib/utils'
+import { formatCurrency, exibirMoeda, FORMAS_PAGAMENTO, hojeISO as hojeISOBrasil, hojeDateBrasil, isoLocal, dataNoMes } from '../lib/utils'
 import { classificarDespesa } from '../lib/classificarDespesa'
 import { parcelaCompraNoMes, totalFaturaPendente } from '../lib/faturaCartao'
 import Modal from '../components/Modal'
@@ -2328,8 +2328,8 @@ const carregandoLimite = carregando
         const diaVenc = Number(c.dia_vencimento)
         if (!(diaVenc >= 1 && diaVenc <= 31)) return null
         // Próxima ocorrência do dia de vencimento a partir de amanhã.
-        let venc = new Date(base.getFullYear(), base.getMonth(), diaVenc)
-        if (venc <= base) venc = new Date(base.getFullYear(), base.getMonth() + 1, diaVenc)
+        let venc = dataNoMes(base.getFullYear(), base.getMonth(), diaVenc)
+        if (venc <= base) venc = dataNoMes(base.getFullYear(), base.getMonth() + 1, diaVenc)
         const diffDias = Math.round((venc - base) / 86400000)
         if (diffDias < 1 || diffDias > limiteDias) return null
         const comprasDoCartao = (comprasCartao || []).filter(cp => cp.cartao_id === c.id)
@@ -2908,12 +2908,12 @@ const carregandoLimite = carregando
           const addDot = (iso,cor) => { if(!dotsMapa[iso]) dotsMapa[iso]=new Set(); dotsMapa[iso].add(cor) }
           ;(receitasCalendario||[]).forEach(r=>r.data&&addDot(r.data,'#22c55e'))
           ;(despesasCalendario||[]).forEach(d=>d.data&&addDot(d.data,'#ef4444'))
-          ;(cartoes||[]).forEach(c=>{ if(!c.dia_vencimento) return; addDot(`${String(ano).padStart(4,'0')}-${String(mes+1).padStart(2,'0')}-${String(c.dia_vencimento).padStart(2,'0')}`,'#eab308') })
-          ;(proximos7Dias||[]).forEach(p=>{ if(p.diffDias>=1){const d=new Date(hoje2);d.setDate(d.getDate()+p.diffDias);addDot(d.toISOString().slice(0,10),'#a855f7')} })
-          const hojeISO2=hoje2.toISOString().slice(0,10), prev=new Date(ano,mes,0).getDate()
-          const cels=[]; for(let i=offset-1;i>=0;i--) cels.push({dia:prev-i,outro:true,iso:new Date(ano,mes-1,prev-i).toISOString().slice(0,10)})
+          ;(cartoes||[]).forEach(c=>{ if(!c.dia_vencimento) return; addDot(isoLocal(dataNoMes(ano,mes,c.dia_vencimento)),'#eab308') })
+          ;(proximos7Dias||[]).forEach(p=>{ if(p.diffDias>=1){const d=new Date(hoje2);d.setDate(d.getDate()+p.diffDias);addDot(isoLocal(d),'#a855f7')} })
+          const hojeISO2=isoLocal(hoje2), prev=new Date(ano,mes,0).getDate()
+          const cels=[]; for(let i=offset-1;i>=0;i--) cels.push({dia:prev-i,outro:true,iso:isoLocal(new Date(ano,mes-1,prev-i))})
           for(let i=1;i<=totalDias;i++) cels.push({dia:i,outro:false,iso:`${String(ano).padStart(4,'0')}-${String(mes+1).padStart(2,'0')}-${String(i).padStart(2,'0')}`})
-          const resto=(7-(cels.length%7))%7; for(let i=1;i<=resto;i++) cels.push({dia:i,outro:true,iso:new Date(ano,mes+1,i).toISOString().slice(0,10)})
+          const resto=(7-(cels.length%7))%7; for(let i=1;i<=resto;i++) cels.push({dia:i,outro:true,iso:isoLocal(new Date(ano,mes+1,i))})
           return (
             <div className="af-home-calendar-mobile bg-white rounded-2xl p-3 shadow-sm">
               <div className="flex items-center justify-between mb-2">
@@ -3108,12 +3108,12 @@ const carregandoLimite = carregando
             const dotsMapa={}; const addDot=(iso,cor)=>{if(!dotsMapa[iso])dotsMapa[iso]=new Set();dotsMapa[iso].add(cor)}
             ;(receitasCalendario||[]).forEach(r=>r.data&&addDot(r.data,'#22c55e'))
             ;(despesasCalendario||[]).forEach(d=>d.data&&addDot(d.data,'#ef4444'))
-            ;(cartoes||[]).forEach(c=>{if(!c.dia_vencimento)return;addDot(`${String(ano).padStart(4,'0')}-${String(mes+1).padStart(2,'0')}-${String(c.dia_vencimento).padStart(2,'0')}`,'#eab308')})
-            ;(proximos7Dias||[]).forEach(p=>{if(p.diffDias>=1){const d=new Date(hoje2);d.setDate(d.getDate()+p.diffDias);addDot(d.toISOString().slice(0,10),'#a855f7')}})
-            const hojeISO2=hoje2.toISOString().slice(0,10),prev=new Date(ano,mes,0).getDate()
-            const cels=[];for(let i=offset-1;i>=0;i--)cels.push({dia:prev-i,outro:true,iso:new Date(ano,mes-1,prev-i).toISOString().slice(0,10)})
+            ;(cartoes||[]).forEach(c=>{if(!c.dia_vencimento)return;addDot(isoLocal(dataNoMes(ano,mes,c.dia_vencimento)),'#eab308')})
+            ;(proximos7Dias||[]).forEach(p=>{if(p.diffDias>=1){const d=new Date(hoje2);d.setDate(d.getDate()+p.diffDias);addDot(isoLocal(d),'#a855f7')}})
+            const hojeISO2=isoLocal(hoje2),prev=new Date(ano,mes,0).getDate()
+            const cels=[];for(let i=offset-1;i>=0;i--)cels.push({dia:prev-i,outro:true,iso:isoLocal(new Date(ano,mes-1,prev-i))})
             for(let i=1;i<=totalDias;i++)cels.push({dia:i,outro:false,iso:`${String(ano).padStart(4,'0')}-${String(mes+1).padStart(2,'0')}-${String(i).padStart(2,'0')}`})
-            const resto=(7-(cels.length%7))%7;for(let i=1;i<=resto;i++)cels.push({dia:i,outro:true,iso:new Date(ano,mes+1,i).toISOString().slice(0,10)})
+            const resto=(7-(cels.length%7))%7;for(let i=1;i<=resto;i++)cels.push({dia:i,outro:true,iso:isoLocal(new Date(ano,mes+1,i))})
             return (
               <div className="af-cal-home af-calendar-wrapper flex flex-col" style={{minHeight:'clamp(340px, 46vh, 460px)',...(calEscuro ? {'--af-home-light':'#21121F','--af-home-panel':'#2B171F','--af-home-border':'#502838'} : {'--af-home-light':'#FFFFFF','--af-home-panel':'#FFF5F7','--af-home-border':'#E5BAC4'})}}>
                 <div className="flex flex-wrap items-center justify-between gap-2 mb-3">

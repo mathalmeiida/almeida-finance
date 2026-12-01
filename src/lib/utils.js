@@ -87,8 +87,27 @@ export const labelMes = (date) => {
 // Retorna o primeiro e último dia de um mês
 export const rangeDoMes = (ano, mes) => {
   const inicio = `${ano}-${String(mes).padStart(2, '0')}-01`
-  const fim = new Date(ano, mes, 0).toISOString().split('T')[0]
+  const fim = isoLocal(new Date(ano, mes, 0))
   return { inicio, fim }
+}
+
+// 'YYYY-MM-DD' de um Date usando o calendário LOCAL do próprio Date.
+// Nunca use toISOString().slice(0, 10) para datas de calendário: toISOString
+// converte para UTC e desloca o dia (à noite no Brasil, ou sempre em fusos a
+// leste de UTC), gerando vencimentos e filtros com um dia a mais ou a menos.
+export const isoLocal = (d) =>
+  `${String(d.getFullYear()).padStart(4, '0')}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+
+// Último dia (28..31) do mês `mes` (1-12) de `ano`.
+export const ultimoDiaDoMes = (ano, mes) => new Date(ano, mes, 0).getDate()
+
+// Data com o dia `dia` no mês `mes0` (0-11; valores fora do intervalo avançam o
+// ano). Se o mês não tem esse dia (ex.: dia 31 em novembro), usa o último dia do
+// mês em vez de "estourar" para o mês seguinte.
+export const dataNoMes = (ano, mes0, dia) => {
+  const alvo = new Date(ano, mes0, 1)
+  const ultimo = ultimoDiaDoMes(alvo.getFullYear(), alvo.getMonth() + 1)
+  return new Date(alvo.getFullYear(), alvo.getMonth(), Math.min(Math.max(1, Math.floor(Number(dia)) || 1), ultimo))
 }
 
 // Cor de badge de categoria baseada no nome
