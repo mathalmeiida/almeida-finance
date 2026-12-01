@@ -1901,7 +1901,7 @@ export default function Dashboard() {
   const [paginaAtalhos, setPaginaAtalhos] = useState(0)
   const atalhosMobileRef = useRef(null)
   const [diaSelecionadoHome, setDiaSelecionadoHome] = useState(null)
-  const { perfil, atualizarPreferenciasLimite, somenteLeitura, usuario, idUsuarioLogado, corTema } = useAuth()
+  const { perfil, atualizarPreferenciasLimite, somenteLeitura, usuario, idUsuarioLogado, corTema, recarregarPerfil } = useAuth()
   const { ocultar, alternar } = useOcultarValores()
 
   // ── Preferência independente do calendário (Configurações → Aparência dos calendários) ──

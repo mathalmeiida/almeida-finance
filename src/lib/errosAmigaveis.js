@@ -179,6 +179,7 @@ export const TiposErro = {
  */
 export function identificarTipoErro(error) {
   const mensagem = error?.message || String(error)
+  const msgMin = mensagem.toLowerCase()
   const codigo = error?.code || error?.status
 
   if (msgMin.includes('fetch') || msgMin.includes('network')) {

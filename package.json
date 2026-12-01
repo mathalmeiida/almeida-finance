@@ -17,6 +17,7 @@
     "test:migrations": "node supabase/tests/simular-migrations.mjs && node supabase/tests/compras-cartao-producao.mjs",
     "test:migrations:auditoria": "node supabase/tests/auditoria-migrations.mjs",
     "test:rls:estatico": "node supabase/tests/analisar-rls-estatico.mjs",
+    "verificar:codigo": "node tests/ferramentas/verificar-codigo.mjs",
     "test:e2e": "playwright test",
     "test:e2e:headed": "playwright test --headed",
     "test:e2e:debug": "playwright test --debug"

@@ -1,5 +1,5 @@
 // Regressão (auditoria 2026-12): tradução de erros técnicos para o usuário.
-import { traduzirErro } from '../src/lib/errosAmigaveis.js'
+import { traduzirErro, identificarTipoErro, TiposErro } from '../src/lib/errosAmigaveis.js'
 
 let falhas = 0
 const igual = (nome, obtido, esperado) => {
@@ -34,6 +34,9 @@ igual('RLS nativo continua como permissão',
 igual('mensagem do próprio app em português é preservada', traduzirErro(new Error('E-mail inválido')), 'E-mail inválido')
 igual('mensagem do app sobre valor é preservada', traduzirErro(new Error('Informe um valor de pagamento maior que zero')), 'Informe um valor de pagamento maior que zero')
 igual('erro técnico em inglês sem código continua traduzido', traduzirErro(new Error('Invalid input')), 'Valor inválido. Verifique os dados')
+igual('identificarTipoErro: conexão', identificarTipoErro(new Error('Failed to fetch')), TiposErro.CONEXAO)
+igual('identificarTipoErro: sessão', identificarTipoErro({ message: 'JWT expired' }), TiposErro.AUTENTICACAO)
+igual('identificarTipoErro: duplicidade', identificarTipoErro({ message: 'duplicate key value' }), TiposErro.DUPLICIDADE)
 igual('erro vazio', traduzirErro(null), 'Algo deu errado')
 
 if (falhas) { console.log(`✗ ${falhas} falha(s)`); process.exit(1) }
