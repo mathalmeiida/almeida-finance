@@ -4,6 +4,7 @@ import { useAuth } from '../contexts/AuthContext'
 import { bloquearSeConsultoria } from '../lib/consultoriaGuard'
 import { invalidarUsuario } from '../lib/queryCache'
 import { AMBIENTE_CACHE } from '../lib/cacheDados'
+import { traduzirErro } from '../lib/errosAmigaveis'
 
 export function useZerarDados() {
   const { usuario, modoConsultoria } = useAuth()
@@ -30,7 +31,7 @@ export function useZerarDados() {
     if (erroRPC) {
       // Erro na RPC: rollback automático, nenhum dado foi excluído
       throw new Error(
-        `Erro ao executar exclusão transacional: ${erroRPC.message}`
+        `Não foi possível apagar seus dados. Nada foi alterado. ${traduzirErro(erroRPC)}`
       )
     }
 
