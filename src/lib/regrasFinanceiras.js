@@ -18,6 +18,32 @@ export function limiteExcedido(limiteTotal, comprometido) {
   return Math.max(0, centavos(comprometido) - centavos(limiteTotal)) / 100
 }
 
+// Reserva de emergência: quantos meses de custo de vida o valor guardado cobre,
+// metas de 3 e 6 meses e tempo estimado guardando a sobra do mês.
+export function situacaoReserva({ reservaAtual, custoMensal, sobraMensal }) {
+  const reserva = Math.max(0, centavos(reservaAtual))
+  const custo = Math.max(0, centavos(custoMensal))
+  const sobra = centavos(sobraMensal)
+  const metaMinima = custo * 3
+  const metaIdeal = custo * 6
+  const faltaMinimo = Math.max(0, metaMinima - reserva)
+  const faltaIdeal = Math.max(0, metaIdeal - reserva)
+  return {
+    reservaAtual: reserva / 100,
+    custoMensal: custo / 100,
+    sobraMensal: sobra / 100,
+    // Sem custo cadastrado não há como medir a cobertura.
+    mesesCobertos: custo > 0 ? reserva / custo : 0,
+    metaMinima: metaMinima / 100,
+    metaIdeal: metaIdeal / 100,
+    percentualIdeal: metaIdeal > 0 ? Math.min(100, reserva * 100 / metaIdeal) : 0,
+    faltaMinimo: faltaMinimo / 100,
+    faltaIdeal: faltaIdeal / 100,
+    mesesParaMinimo: sobra > 0 ? Math.ceil(faltaMinimo / sobra) : null,
+    mesesParaIdeal: sobra > 0 ? Math.ceil(faltaIdeal / sobra) : null,
+  }
+}
+
 // Progresso de uma meta: percentual (0 a 100) e quanto falta.
 export function progressoMeta(acumulado, objetivo) {
   const alvo = centavos(objetivo)

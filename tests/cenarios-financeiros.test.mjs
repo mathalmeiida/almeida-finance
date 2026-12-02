@@ -8,7 +8,7 @@ import {
 } from '../src/lib/faturaCartao.js'
 import { prepararCustoDeVida } from '../src/lib/custoDeVida.js'
 import { gerarHorizonte } from '../src/lib/horizonteFinanceiro.js'
-import { limiteDisponivel, limiteExcedido, progressoMeta } from '../src/lib/regrasFinanceiras.js'
+import { limiteDisponivel, limiteExcedido, progressoMeta, situacaoReserva } from '../src/lib/regrasFinanceiras.js'
 import { valorDespesaRecorrenteNoMes } from '../src/lib/recorrenciaDespesa.js'
 
 let falhas = 0
@@ -98,6 +98,24 @@ console.log('\n# 6. Projeção')
     saldoBase: 5000, marco: '2027-03-01', hoje: '2027-03-10',
     receitas: dados.receitas, despesas: dados.despesas,
   }), 5000)
+}
+
+console.log('\n# Reserva de emergência')
+{
+  // Custo 2.600/mês, guardado 5.200, sobra 1.300/mês.
+  // Cobre 2 meses; mínimo 3 meses = 7.800 (falta 2.600 → 2 meses);
+  // ideal 6 meses = 15.600 (falta 10.400 → 8 meses); 5.200/15.600 = 33,33%.
+  const r = situacaoReserva({ reservaAtual: 5200, custoMensal: 2600, sobraMensal: 1300 })
+  igual('cobre 2 meses', r.mesesCobertos, 2)
+  igual('meta mínima 7.800', r.metaMinima, 7800)
+  igual('meta ideal 15.600', r.metaIdeal, 15600)
+  igual('falta para o mínimo 2.600', r.faltaMinimo, 2600)
+  igual('meses até o mínimo = 2', r.mesesParaMinimo, 2)
+  igual('meses até o ideal = 8', r.mesesParaIdeal, 8)
+  igual('progresso da meta ideal 33,33%', Math.round(r.percentualIdeal * 100) / 100, 33.33)
+  const sem = situacaoReserva({ reservaAtual: 1000, custoMensal: 0, sobraMensal: 0 })
+  ok('sem custo cadastrado: cobertura 0 e sem prazo', sem.mesesCobertos === 0 && sem.mesesParaMinimo === null)
+  ok('sobra negativa: sem prazo estimado', situacaoReserva({ reservaAtual: 0, custoMensal: 1000, sobraMensal: -200 }).mesesParaIdeal === null)
 }
 
 console.log('\n# 7. Metas')

@@ -5,7 +5,9 @@
 
 const num = (v) => { const n = Number(v); return Number.isFinite(n) ? n : 0 }
 
-export function calcularAnaliseCompra({ valorCompra, opcaoPagamento = 'avista', numeroParcelas = 1, resumoMes = {} } = {}) {
+// reservaAtual: valor guardado como reserva (perfis.reserva_atual), o mesmo da
+// Home. resumoMes não tem esse campo; antes a análise sempre mostrava 0.
+export function calcularAnaliseCompra({ valorCompra, opcaoPagamento = 'avista', numeroParcelas = 1, resumoMes = {}, reservaAtual = 0 } = {}) {
   const valor = num(valorCompra)
   if (!(valor > 0)) return null
 
@@ -29,7 +31,7 @@ export function calcularAnaliseCompra({ valorCompra, opcaoPagamento = 'avista', 
     disponivel,
     saldoApos,
     pctImpacto,
-    reservaAtual: num(resumoMes.reservaAtual),
+    reservaAtual: num(reservaAtual),
     valorCompra: valor,
     valorParcela,
   }

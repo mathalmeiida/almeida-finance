@@ -2,18 +2,19 @@ import React from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowLeft, Shield, TrendingUp, Target, AlertCircle, CheckCircle2, Info, Loader2 } from 'lucide-react'
 import { useProjecao } from '../hooks/useProjecao'
-import { useDespesas } from '../hooks/useDespesas'
-import { useInvestimentos } from '../hooks/useInvestimentos'
+import { useCustoDeVida } from '../hooks/useCustoDeVida'
 import { useMetas } from '../hooks/useMetas'
+import { useAuth } from '../contexts/AuthContext'
 import { formatCurrency } from '../lib/utils'
+import { situacaoReserva } from '../lib/regrasFinanceiras'
 
 export default function ReservaEmergenciaPage() {
+  const { perfil } = useAuth()
   const { resumoMes, carregando: carregandoProjecao } = useProjecao()
-  const { despesas } = useDespesas()
-  const { investimentos } = useInvestimentos()
+  const { custoMesAtual, carregando: carregandoCusto } = useCustoDeVida()
   const { metas } = useMetas()
 
-  if (carregandoProjecao) {
+  if (carregandoProjecao || carregandoCusto) {
     return (
       <div className="flex items-center justify-center min-h-[60vh]">
         <Loader2 size={32} className="animate-spin text-marca" />
@@ -21,68 +22,45 @@ export default function ReservaEmergenciaPage() {
     )
   }
 
-  const hoje = new Date()
-  const mesAtual = hoje.getMonth() + 1
-  const anoAtual = hoje.getFullYear()
+  // Mesmas fontes das outras telas (antes cada valor lia um campo inexistente
+  // e a página sempre dizia "Sem reserva de emergência"):
+  //  - custo de vida do mês: tela Custo de Vida (e Saúde Financeira);
+  //  - reserva guardada: o valor informado na Home (perfis.reserva_atual);
+  //  - sobra do mês: receita do mês − compromissos (mesma da Home).
+  const situacao = situacaoReserva({
+    reservaAtual: perfil?.reserva_atual,
+    custoMensal: custoMesAtual?.total,
+    sobraMensal: resumoMes.sobraPrevista,
+  })
+  const {
+    reservaAtual, custoMensal: custoVidaMensal, sobraMensal, mesesCobertos,
+    metaMinima: metaReservaMinima, metaIdeal: metaReservaIdeal, percentualIdeal: pctProgresso,
+    faltaMinimo: faltaParaMinimo, faltaIdeal: faltaParaIdeal, mesesParaMinimo, mesesParaIdeal,
+  } = situacao
 
-  // ═══════════════════════════════════════════════════════
-  // 1. CUSTO DE VIDA MENSAL (despesas essenciais do mês)
-  // ═══════════════════════════════════════════════════════
-  const custoVidaMensal = despesas
-    .filter(d => {
-      if (!d.data_vencimento) return false
-      const data = new Date(d.data_vencimento + 'T12:00:00')
-      return data.getMonth() + 1 === mesAtual && data.getFullYear() === anoAtual
-    })
-    .reduce((acc, d) => acc + (Number(d.valor) || 0), 0)
-
-  // ═══════════════════════════════════════════════════════
-  // 2. RESERVA ATUAL (saldo disponível + investimentos líquidos)
-  // ═══════════════════════════════════════════════════════
-  const reservaAtual = resumoMes.reservaAtual || 0
-
-  // ═══════════════════════════════════════════════════════
-  // 3. META DE RESERVA (ideal: 6 meses de custo de vida)
-  // ═══════════════════════════════════════════════════════
-  const metaReservaIdeal = custoVidaMensal * 6
-  const metaReservaMinima = custoVidaMensal * 3
-
-  // ═══════════════════════════════════════════════════════
-  // 4. PROGRESSO ATUAL
-  // ═══════════════════════════════════════════════════════
-  const mesesCobertos = custoVidaMensal > 0 ? reservaAtual / custoVidaMensal : 0
-  const pctProgresso = metaReservaIdeal > 0 ? (reservaAtual / metaReservaIdeal) * 100 : 0
-  const faltaParaMinimo = Math.max(0, metaReservaMinima - reservaAtual)
-  const faltaParaIdeal = Math.max(0, metaReservaIdeal - reservaAtual)
-
-  // ═══════════════════════════════════════════════════════
-  // 5. CAPACIDADE DE ECONOMIA (sobra mensal)
-  // ═══════════════════════════════════════════════════════
-  const receitaMensal = resumoMes.receitaMes || 0
-  const comprometimentoMensal = resumoMes.compromissosMes || 0
-  const sobraMensal = receitaMensal - comprometimentoMensal
-
-  // ═══════════════════════════════════════════════════════
-  // 6. ESTIMATIVA DE TEMPO (meses até atingir meta)
-  // ═══════════════════════════════════════════════════════
-  const mesesParaMinimo = sobraMensal > 0 ? Math.ceil(faltaParaMinimo / sobraMensal) : null
-  const mesesParaIdeal = sobraMensal > 0 ? Math.ceil(faltaParaIdeal / sobraMensal) : null
-
-  // ═══════════════════════════════════════════════════════
-  // 7. VERIFICAR SE JÁ EXISTE META DE RESERVA
-  // ═══════════════════════════════════════════════════════
-  const metaReservaExistente = metas.find(m => 
-    !m.atingida && 
-    (m.nome || '').toLowerCase().includes('reserva') ||
-    (m.nome || '').toLowerCase().includes('emergência')
-  )
+  // Meta de reserva já criada e ainda não atingida (colunas reais da tabela metas).
+  const metaReservaExistente = metas.find(m => {
+    const nome = (m.nome || '').toLowerCase()
+    const ehReserva = nome.includes('reserva') || nome.includes('emergência') || nome.includes('emergencia')
+    return ehReserva && (Number(m.valor_atual) || 0) < (Number(m.valor_desejado) || 0)
+  })
 
   // ═══════════════════════════════════════════════════════
   // 8. STATUS E RECOMENDAÇÕES
   // ═══════════════════════════════════════════════════════
   let status, cor, icone, mensagem, recomendacoes
 
-  if (mesesCobertos >= 6) {
+  if (!(custoVidaMensal > 0)) {
+    // Sem custo de vida não há como medir quantos meses a reserva cobre.
+    status = 'sem_dados'
+    cor = '#6b7280'
+    icone = 'ℹ️'
+    mensagem = 'Cadastre suas despesas'
+    recomendacoes = [
+      'Para saber quantos meses sua reserva cobre, cadastre suas despesas do mês',
+      reservaAtual > 0 ? `Você já tem ${formatCurrency(reservaAtual)} guardados` : 'Depois, informe na Home quanto já tem guardado',
+    ]
+  } else if (mesesCobertos >= 6) {
     status = 'excelente'
     cor = '#10b981'
     icone = '✅'
@@ -122,8 +100,8 @@ export default function ReservaEmergenciaPage() {
     icone = '🚨'
     mensagem = 'Reserva crítica'
     recomendacoes = [
-      'Sua reserva não cobre nem 1 mês de despesas',
-      'Priorize URGENTEMENTE construir uma reserva',
+      'Sua reserva ainda não cobre 1 mês de despesas',
+      'Guardar um pouco todo mês já faz diferença',
       sobraMensal > 0
         ? `Comece guardando ${formatCurrency(sobraMensal)}/mês`
         : 'Corte gastos não essenciais para liberar recursos'
@@ -134,8 +112,8 @@ export default function ReservaEmergenciaPage() {
     icone = '❌'
     mensagem = 'Sem reserva de emergência'
     recomendacoes = [
-      'Você está totalmente desprotegido contra imprevistos',
-      'Comece HOJE a construir uma reserva de emergência',
+      'Você ainda não tem dinheiro guardado para imprevistos',
+      'Informe na Home quanto já tem guardado, ou comece a guardar um pouco por mês',
       'Meta inicial: 1 mês de despesas (' + formatCurrency(custoVidaMensal) + ')'
     ]
   }
@@ -246,7 +224,7 @@ export default function ReservaEmergenciaPage() {
               </h3>
               <p className="text-sm text-green-700 mb-3">
                 Progresso: {formatCurrency(Number(metaReservaExistente.valor_atual) || 0)} de{' '}
-                {formatCurrency(Number(metaReservaExistente.valor_alvo) || 0)}
+                {formatCurrency(Number(metaReservaExistente.valor_desejado) || 0)}
               </p>
               <Link to="/metas" className="text-xs font-medium text-green-600 hover:underline">
                 Ver meta →

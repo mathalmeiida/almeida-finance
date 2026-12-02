@@ -28,6 +28,7 @@ import Modal from '../components/Modal'
 import ModalAnteciparPagamento from '../components/ModalAnteciparPagamento'
 import HorizonteFinanceiro from '../components/HorizonteFinanceiro'
 import { gerarHorizonte } from '../lib/horizonteFinanceiro'
+import { progressoMeta } from '../lib/regrasFinanceiras'
 import CalendarioFinanceiroHome from '../components/CalendarioFinanceiroHome'
 import AtalhosHome from '../components/AtalhosHome'
 
@@ -3156,7 +3157,9 @@ const carregandoLimite = carregando
               {metasUsuario && metasUsuario.length > 0 ? (
                 <div className="space-y-3">
                   {metasUsuario.slice(0, 2).map(m => {
-                    const progresso = m.valor_alvo > 0 ? Math.min(100, Math.round((m.valor_atual / m.valor_alvo) * 100)) : 0
+                    // Coluna real da tabela metas é valor_desejado (valor_alvo é das
+                    // metas da família); antes o card mostrava sempre 0%.
+                    const progresso = Math.round(progressoMeta(m.valor_atual, m.valor_desejado).percentual)
                     return (
                       <div key={m.id}>
                         <div className="flex items-center justify-between mb-1">
@@ -3164,7 +3167,7 @@ const carregandoLimite = carregando
                           <strong className="text-sm text-white">{exibirMoeda(m.valor_atual, ocultar)}</strong>
                         </div>
                         <div className="af-progress-bar"><div className="af-progress-fill" style={{width:`${progresso}%`}}/></div>
-                        <p className="text-xs text-[#D4A8B6] mt-1">{progresso}% de {exibirMoeda(m.valor_alvo, ocultar)}</p>
+                        <p className="text-xs text-[#D4A8B6] mt-1">{progresso}% de {exibirMoeda(m.valor_desejado, ocultar)}</p>
                       </div>
                     )
                   })}
