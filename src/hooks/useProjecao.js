@@ -6,7 +6,7 @@ import { calcularSaldoDisponivel, precisaBuscarAnteriores, inicioDoMes } from '.
 
 import { useReceitas, valorReceitaRecorrenteNoMes } from './useReceitas'
 
-import { useDespesas, valorDespesaRecorrenteNoMes } from './useDespesas'
+import { useDespesas, valorDespesaRecorrenteNoMes, frequenciaDaDespesa } from './useDespesas'
 
 import { useParcelamentos, valorParcelaNoMes } from './useParcelamentos'
 
@@ -22,7 +22,7 @@ import { useAuth } from '../contexts/AuthContext'
 
 import { labelMes, hojeISO, partesHojeBrasil } from '../lib/utils'
 
-import { ocorrenciasDasListas, inicioFimDoMes } from '../lib/ocorrencias'
+import { ocorrenciasDasListas, inicioFimDoMes, somaPontuaisNoMes } from '../lib/ocorrencias'
 
 import { vencimentoEfetivo } from '../lib/calendarioBancario'
 
@@ -58,6 +58,12 @@ export function useProjecao() {
   const { receitas, recorrentes: receitasRecorrentesLista, carregando: carregandoR } = useReceitas(mesAtual, anoAtual)
 
   const { despesas, recorrentes, carregando: carregandoD, criar: criarDespesa, recarregar: recarregarDespesas, anteciparPagamento } = useDespesas(mesAtual, anoAtual)
+
+  // Listas completas (todos os meses): os lançamentos PONTUAIS de meses futuros
+  // só existem aqui. Mesma chave de cache da Home e da Projeção.
+  const { receitas: todasReceitas, carregando: carregandoTodasR } = useReceitas()
+
+  const { despesas: todasDespesas, carregando: carregandoTodasD } = useDespesas()
 
   const { parcelamentos, carregando: carregandoP } = useParcelamentos()
 
@@ -124,7 +130,10 @@ export function useProjecao() {
 
 
 
-  const carregando = carregandoR || carregandoD || carregandoP || carregandoCartoes || carregandoCompras || carregandoFaturas
+  const carregando = carregandoR || carregandoD || carregandoP || carregandoCartoes || carregandoCompras || carregandoFaturas || carregandoTodasR || carregandoTodasD
+
+  // Soma dos lançamentos pontuais de um mês (fonte: src/lib/ocorrencias.js).
+  const pontuaisNoMes = somaPontuaisNoMes
 
   // ─── Ocorrências do mês atual ───────────────────────────────────────────────
   // Uma recorrente é UMA linha com a data da 1ª ocorrência; as listas do mês
@@ -677,6 +686,8 @@ const saldoSeguroHoje = Math.max(
       //    (semanal/quinzenal/mensal/a cada X meses) e o término (ocorrências /
       //    data_fim), somando o valor que cai NAQUELE mês. Isso faz as receitas
       //    aparecerem nos meses e datas corretos, sem contagem duplicada.
+      //  • Meses futuros: recorrentes projetadas + receitas pontuais já
+      //    cadastradas para aquele mês (antes ficavam de fora).
       const receitasMes = ehMesAtual
 
         ? totalReceitas
@@ -684,6 +695,8 @@ const saldoSeguroHoje = Math.max(
         : receitasRecorrentesLista.reduce(
 
             (acc, r) => acc + valorReceitaRecorrenteNoMes(r, ano, mes), 0)
+
+          + pontuaisNoMes(todasReceitas, 'receita', ano, mes)
 
 
 
@@ -697,11 +710,13 @@ const saldoSeguroHoje = Math.max(
 
       // No mês atual, soma também as despesas pontuais (não-recorrentes) do mês.
       // As recorrentes do mês atual já entram em recorrentesMes.
+      // Meses futuros: despesas pontuais já cadastradas para aquele mês
+      // (antes eram ignoradas e a projeção ficava otimista).
       const pontuaisMesAtual = ehMesAtual
 
-        ? despesas.filter(d => !d.recorrente).reduce((acc, d) => acc + Number(d.valor), 0)
+        ? despesas.filter(d => frequenciaDaDespesa(d) === 'nao_repete').reduce((acc, d) => acc + Number(d.valor), 0)
 
-        : 0
+        : pontuaisNoMes(todasDespesas, 'despesa', ano, mes)
 
 
 
@@ -771,7 +786,7 @@ const saldoSeguroHoje = Math.max(
 
       receitasRecorrentesLista, despesas, recorrentes, parcelamentos, cartoes, comprasCartao,
 
-      faturasInformadas, reservaPct])
+      faturasInformadas, reservaPct, todasReceitas, todasDespesas])
 
 
 

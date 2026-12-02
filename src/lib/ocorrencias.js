@@ -113,6 +113,26 @@ export function ocorrenciasDasListas(listas, tipo, inicio, fim, opcoes = {}) {
   return saida
 }
 
+// Soma dos lançamentos PONTUAIS (não recorrentes) com data em ano/mês.
+// Recorrentes ficam de fora: na projeção entram pelo valor da frequência.
+// Repetições do mesmo id contam uma vez.
+export function somaPontuaisNoMes(lista, tipo, ano, mes) {
+  const prefixo = `${ano}-${String(mes).padStart(2, '0')}-`
+  const vistos = new Set()
+  let centavos = 0
+  for (const x of lista || []) {
+    if (!x || !valido(x.data) || !iso10(x.data).startsWith(prefixo)) continue
+    if (tipo === 'receita' ? ehRecorrenteReceita(x) : ehRecorrenteDespesa(x)) continue
+    if (x.id != null) {
+      if (vistos.has(String(x.id))) continue
+      vistos.add(String(x.id))
+    }
+    const v = Number(x.valor)
+    if (Number.isFinite(v)) centavos += Math.round(v * 100)
+  }
+  return centavos / 100
+}
+
 export function inicioFimDoMes(ano, mes) {
   return { inicio: isoDe(ano, mes, 1), fim: isoDe(ano, mes, ultimoDia(ano, mes)) }
 }

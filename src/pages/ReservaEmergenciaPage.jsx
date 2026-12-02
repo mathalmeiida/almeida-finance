@@ -1,6 +1,6 @@
 import React from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowLeft, Shield, TrendingUp, Target, AlertCircle, CheckCircle2, Info, Loader2 } from 'lucide-react'
+import { ArrowLeft, Shield, Target, Info, Loader2 } from 'lucide-react'
 import { useProjecao } from '../hooks/useProjecao'
 import { useCustoDeVida } from '../hooks/useCustoDeVida'
 import { useMetas } from '../hooks/useMetas'

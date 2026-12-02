@@ -20,6 +20,8 @@
     "test:migrations:auditoria": "node supabase/tests/auditoria-migrations.mjs",
     "test:rls:estatico": "node supabase/tests/analisar-rls-estatico.mjs",
     "verificar:codigo": "node tests/ferramentas/verificar-codigo.mjs",
+    "test:todos": "node tests/ferramentas/rodar-todos.mjs",
+    "auditoria:e2e": "playwright test -c playwright.auditoria.config.js",
     "test:e2e": "playwright test",
     "test:e2e:headed": "playwright test --headed",
     "test:e2e:debug": "playwright test --debug"

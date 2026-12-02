@@ -3,7 +3,7 @@
 // meses anteriores sumia do saldo disponível, dos totais do mês e da previsão
 // até o fim do mês, porque o banco guarda UMA linha com a data da 1ª ocorrência.
 // Valores esperados calculados à mão.
-import { ocorrenciasNoPeriodo, ocorrenciasDasListas, inicioFimDoMes } from '../src/lib/ocorrencias.js'
+import { ocorrenciasNoPeriodo, ocorrenciasDasListas, inicioFimDoMes, somaPontuaisNoMes } from '../src/lib/ocorrencias.js'
 import { calcularSaldoDisponivel } from '../src/lib/saldoDisponivel.js'
 import { valorReceitaRecorrenteNoMes, diasDeReceitaNoMes } from '../src/lib/recorrenciaReceita.js'
 import { valorDespesaRecorrenteNoMes } from '../src/lib/recorrenciaDespesa.js'
@@ -145,6 +145,25 @@ console.log('\n# Previsão diária coerente com o saldo')
   })
   igual('luz paga em março não sai de novo em março (7.700)', meses[0].saldoFinal, 7700)
   igual('abril cobra a luz normalmente: 7.700 + 8.000 − 1.500 − 200', meses[1].saldoFinal, 14000)
+}
+
+console.log('\n# Lançamentos pontuais de meses futuros na projeção de 12 meses')
+{
+  // Antes, a projeção dos meses futuros só somava recorrentes: um IPVA de
+  // 1.800 cadastrado para abril, ou um bônus de 3.000 em maio, não apareciam.
+  const despesas = [
+    mercado,                                                             // março
+    { id: 'ipva', valor: 1800, data: '2027-04-15', frequencia: 'nao_repete' },
+    { id: 'ipva', valor: 1800, data: '2027-04-15', frequencia: 'nao_repete' }, // repetida
+    aluguel,                                                             // recorrente: fica de fora
+  ]
+  const receitas = [salario, { id: 'bonus', valor: 3000, data: '2027-05-10' }]
+  igual('abril: despesa pontual 1.800 (repetição conta uma vez; recorrente fora)', somaPontuaisNoMes(despesas, 'despesa', 2027, 4), 1800)
+  igual('maio: receita pontual 3.000 (salário recorrente fora)', somaPontuaisNoMes(receitas, 'receita', 2027, 5), 3000)
+  igual('junho: nada pontual', somaPontuaisNoMes(despesas, 'despesa', 2027, 6), 0)
+  igual('centavos sem erro de arredondamento', somaPontuaisNoMes([
+    { id: 1, valor: 0.1, data: '2027-04-01' }, { id: 2, valor: 0.2, data: '2027-04-02' },
+  ], 'despesa', 2027, 4), 0.3)
 }
 
 if (falhas) {

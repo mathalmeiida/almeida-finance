@@ -7,15 +7,13 @@ import { useReceitas } from '../hooks/useReceitas'
 import { useFamilyGroups } from '../hooks/useFamilyGroups'
 import { useFamilyExpenseSplits } from '../hooks/useFamilyExpenseSplits'
 import { useAuth } from '../contexts/AuthContext'
-import { useOcultarValores } from '../contexts/OcultarValoresContext'
-import { exibirMoeda, partesHojeBrasil } from '../lib/utils'
+import { partesHojeBrasil } from '../lib/utils'
 import { gerarHorizonte } from '../lib/horizonteFinanceiro'
 import CalendarioFinanceiroHome from '../components/CalendarioFinanceiroHome'
 
 export default function Calendario() {
   const navigate = useNavigate()
-  const { ocultar } = useOcultarValores()
-  const { idEfetivo, somenteLeitura, perfil, usuario } = useAuth()
+  const { idEfetivo, somenteLeitura, usuario } = useAuth()
   
   const hoje = partesHojeBrasil()
   const [mesVisivel, setMesVisivel] = useState(new Date(hoje.ano, hoje.mes - 1, 1, 12))
