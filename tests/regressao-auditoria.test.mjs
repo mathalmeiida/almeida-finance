@@ -61,7 +61,8 @@ assert('estorno só atinge pagamento não estornado', pag.includes(".eq('estorna
 assert('valor <= 0 bloqueado antes do RPC', pag.includes('Number(valor_pago) > 0'))
 
 console.log('\n# Custo de Vida')
-const cdv = src('src/hooks/useCustoDeVida.js')
+// O cálculo foi para src/lib/custoDeVida.js (testes completos em custo-de-vida.test.mjs).
+const cdv = src('src/lib/custoDeVida.js')
 assert('recorrentes projetadas por mês', cdv.includes('valorDespesaRecorrenteNoMes(despesa, anoCalculo, mesCalculo)'))
 
 console.log('\n# Extrato bancário em PDF')

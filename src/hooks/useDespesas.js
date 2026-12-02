@@ -6,90 +6,22 @@ import { bloquearSeConsultoria } from '../lib/consultoriaGuard'
 import { hojeISO } from '../lib/utils'
 import { obterOuBuscar } from '../lib/queryCache'
 import { AMBIENTE_CACHE, invalidarDados } from '../lib/cacheDados'
+import { avisarDadosAlterados } from '../lib/eventosDados.js'
+import {
+  frequenciaDaDespesa,
+  valorDespesaRecorrenteNoMes,
+  despesaRecorrenteAtivaNoMes,
+} from '../lib/recorrenciaDespesa.js'
 
 import { traduzirErro } from '../lib/errosAmigaveis'
+
+export {
+  frequenciaDaDespesa,
+  valorDespesaRecorrenteNoMes,
+  despesaRecorrenteAtivaNoMes,
+}
+
 const CAMPOS = '*, categorias (id, nome, icone, cor)'
-
-export function frequenciaDaDespesa(d) {
-  if (d.frequencia) return d.frequencia
-  if (d.recorrente) {
-    return d.recorrencia_meses != null
-      ? 'por_meses'
-      : 'mensal'
-  }
-  return 'nao_repete'
-}
-
-function ocorrenciasSemanaisNoMes(
-  ano, mes, diaSemana, diaInicialNoMes
-) {
-  const ultimoDia = new Date(ano, mes, 0).getDate()
-  let count = 0
-
-  for (let dia = diaInicialNoMes; dia <= ultimoDia; dia++) {
-    if (
-      new Date(ano, mes - 1, dia).getDay() === diaSemana
-    ) {
-      count++
-    }
-  }
-
-  return count
-}
-
-export function valorDespesaRecorrenteNoMes(d, ano, mes) {
-  const freq = frequenciaDaDespesa(d)
-
-  if (freq === 'nao_repete' || !d.data) return 0
-
-  const inicio = new Date(`${d.data}T12:00:00`)
-  if (Number.isNaN(inicio.getTime())) return 0
-
-  const valor = Number(d.valor)
-  if (!Number.isFinite(valor)) return 0
-
-  const indiceMes =
-    (ano - inicio.getFullYear()) * 12 +
-    (mes - 1 - inicio.getMonth())
-
-  if (indiceMes < 0) return 0
-
-  if (freq === 'mensal') return valor
-
-  if (freq === 'por_meses') {
-    const limite =
-      d.recorrencia_meses != null
-        ? Number(d.recorrencia_meses)
-        : Infinity
-
-    return indiceMes < limite ? valor : 0
-  }
-
-  const diaInicial =
-    indiceMes === 0 ? inicio.getDate() : 1
-
-  if (freq === 'diaria') {
-    const ultimoDia = new Date(ano, mes, 0).getDate()
-    return valor * (ultimoDia - diaInicial + 1)
-  }
-
-  if (freq === 'semanal') {
-    const ocorrencias = ocorrenciasSemanaisNoMes(
-      ano,
-      mes,
-      inicio.getDay(),
-      diaInicial
-    )
-
-    return valor * ocorrencias
-  }
-
-  return 0
-}
-
-export function despesaRecorrenteAtivaNoMes(d, ano, mes) {
-  return valorDespesaRecorrenteNoMes(d, ano, mes) > 0
-}
 
 export function useDespesas(mes, ano) {
   const { usuario, idEfetivo, modoConsultoria } = useAuth()
@@ -226,6 +158,7 @@ export function useDespesas(mes, ano) {
   async function sincronizar() {
     // Chamada sempre após uma escrita bem-sucedida: descarta o cache de despesas.
     invalidarDados(usuario?.id || idEfetivo, 'despesas')
+    avisarDadosAlterados('despesas')
 
     const resultados = await Promise.allSettled([
       buscar(),

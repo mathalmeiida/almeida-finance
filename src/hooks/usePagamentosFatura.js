@@ -4,6 +4,7 @@ import { useAuth } from '../contexts/AuthContext'
 import { bloquearSeConsultoria } from '../lib/consultoriaGuard'
 import { invalidarDados } from '../lib/cacheDados'
 import { traduzirErro } from '../lib/errosAmigaveis'
+import { avisarDadosAlterados } from '../lib/eventosDados.js'
 /**
  * Hook para gerenciar pagamentos de faturas de cartão de crédito.
  *
@@ -133,6 +134,7 @@ export function usePagamentosFatura(faturaId = null) {
     }
     // O trigger do banco cria uma despesa para o pagamento: descarta o cache de despesas.
     invalidarDados(usuario.id, 'despesas')
+    avisarDadosAlterados('pagamentos_fatura')
     // Atualiza lista local
     setPagamentos(prev => [data, ...prev])
     return data
@@ -197,6 +199,7 @@ export function usePagamentosFatura(faturaId = null) {
     }
     // O trigger do banco remove a despesa do pagamento: descarta o cache de despesas.
     invalidarDados(usuario.id, 'despesas')
+    avisarDadosAlterados('pagamentos_fatura')
     // Atualiza lista local
     setPagamentos(prev =>
       prev.map(p => p.id === pagamentoId ? data : p)

@@ -1,11 +1,11 @@
 // Almeida Finance — fluxo de caixa diario para visualizacao.
 // Nao modifica saldo, reserva, banco ou regras do orcamento.
-import { valorDespesaRecorrenteNoMes, frequenciaDaDespesa } from '../hooks/useDespesas'
-import { valorParcelaNoMes } from '../hooks/useParcelamentos'
-import { totalFaturaPendente, faturaInformadaNoMes } from './faturaCartao'
-import { frequenciaDaReceita, valorReceitaRecorrenteNoMes } from './recorrenciaReceita'
-import { labelMes, partesHojeBrasil } from './utils'
-import { vencimentoEfetivo } from './calendarioBancario'
+import { valorDespesaRecorrenteNoMes, frequenciaDaDespesa } from './recorrenciaDespesa.js'
+import { valorParcelaNoMes } from './parcelamentoMes.js'
+import { totalFaturaPendente, faturaInformadaNoMes } from './faturaCartao.js'
+import { frequenciaDaReceita, valorReceitaRecorrenteNoMes } from './recorrenciaReceita.js'
+import { labelMes, partesHojeBrasil } from './utils.js'
+import { vencimentoEfetivo } from './calendarioBancario.js'
 
 const ultimoDia = (ano, mes) => new Date(ano, mes, 0).getDate()
 const diaDe = iso => Number(String(iso || '').slice(8, 10)) || 1

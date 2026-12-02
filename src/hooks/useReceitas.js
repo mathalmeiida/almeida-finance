@@ -7,6 +7,7 @@ import { humanizarErro } from '../lib/errosAPI'
 import { obterOuBuscar } from '../lib/queryCache'
 import { AMBIENTE_CACHE, invalidarDados } from '../lib/cacheDados'
 import { traduzirErro } from '../lib/errosAmigaveis'
+import { avisarDadosAlterados } from '../lib/eventosDados.js'
 import {
   valorReceitaRecorrenteNoMes,
   frequenciaDaReceita,
@@ -217,6 +218,7 @@ export function useReceitas(mes, ano) {
     }
 
     invalidarDados(usuario.id, 'receitas')
+    avisarDadosAlterados('receitas')
     await buscarRecorrentes()
     return data
   }
@@ -246,6 +248,7 @@ export function useReceitas(mes, ano) {
     })
 
     invalidarDados(usuario.id, 'receitas')
+    avisarDadosAlterados('receitas')
     await buscarRecorrentes()
     return data
   }
@@ -266,6 +269,7 @@ export function useReceitas(mes, ano) {
 
     setReceitas(prev => prev.filter(r => r.id !== id))
     invalidarDados(usuario.id, 'receitas')
+    avisarDadosAlterados('receitas')
     await buscarRecorrentes()
   }
 

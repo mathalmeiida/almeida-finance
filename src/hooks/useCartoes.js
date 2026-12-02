@@ -6,6 +6,8 @@ import { obterOuBuscar } from '../lib/queryCache'
 import { AMBIENTE_CACHE, invalidarDados } from '../lib/cacheDados'
 
 import { traduzirErro } from '../lib/errosAmigaveis'
+import { avisarDadosAlterados } from '../lib/eventosDados.js'
+
 export function useCartoes() {
   // LEITURAS usam idEfetivo (cliente no modo consultoria); ESCRITAS usam usuario.id.
   const { usuario, idEfetivo, modoConsultoria } = useAuth()
@@ -54,6 +56,7 @@ export function useCartoes() {
       .single()
     if (error) throw error
     invalidarDados(usuario.id, 'cartoes')
+    avisarDadosAlterados('cartoes')
     setCartoes(prev => [...prev, data])
     return data
   }
@@ -69,6 +72,7 @@ export function useCartoes() {
       .single()
     if (error) throw error
     invalidarDados(usuario.id, 'cartoes')
+    avisarDadosAlterados('cartoes')
     setCartoes(prev => prev.map(c => c.id === id ? data : c))
     return data
   }
@@ -134,6 +138,7 @@ export function useCartoes() {
     
     if (error) throw error
     invalidarDados(usuario.id, 'cartoes')
+    avisarDadosAlterados('cartoes')
     setCartoes(prev => prev.filter(c => c.id !== id))
   }
 

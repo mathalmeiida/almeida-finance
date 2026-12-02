@@ -170,6 +170,7 @@ export default function CustoDeVida() {
     porCategoria,
     historicoMeses,
     carregando,
+    erro,
     calcularMediaPeriodo,
     temDados
   } = useCustoDeVida(anoSelecionado, mesSelecionado)
@@ -267,6 +268,14 @@ export default function CustoDeVida() {
           <ChevronRight size={20} />
         </button>
       </div>
+
+      {/* Falha ao carregar alguma fonte: avisa em vez de mostrar valores incompletos sem explicação */}
+      {erro && !carregando && (
+        <div role="alert" className="flex items-start gap-2 rounded-xl bg-red-500/10 text-red-600 p-3 text-sm">
+          <AlertCircle size={16} className="flex-shrink-0 mt-0.5" />
+          <span>Não foi possível carregar todos os seus dados. Os valores abaixo podem estar incompletos. {erro}</span>
+        </div>
+      )}
 
       {/* Loading */}
       {carregando && (
