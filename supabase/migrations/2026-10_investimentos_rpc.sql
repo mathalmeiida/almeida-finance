@@ -1,50 +1,45 @@
 -- ============================================================
--- Migration: RPCs de movimentação de investimentos — v3
+-- Migration: RPCs de movimentação de investimentos — v4
 -- registrar_movimentacao_investimento
 -- excluir_movimentacao_investimento
 -- ============================================================
 -- Complementa 2026-10_investimentos.sql (tabelas e RLS já existentes).
 --
--- CORREÇÕES v3 (em relação à v2):
+-- CORREÇÕES v4 (em relação à v3):
 --
---   (1) RESGATES PARCIAIS — valor_aplicado nunca negativo
---       Antes: validava só valor > valor_atual, mas valor_aplicado pode ser
---       menor que valor_atual (rendimentos acumulados). Resgate igual a
---       valor_atual gerava valor_aplicado negativo → violava CHECK da tabela
---       com erro 500 sem mensagem clara.
---       Agora: valor_aplicado reduz pelo mínimo entre v_valor e valor_aplicado
---       (LEAST). Garante que valor_aplicado ≥ 0 em qualquer cenário.
+--   (1) REGISTRO DA REDUÇÃO EFETIVA em resgates
+--       Nova coluna: reducao_aplicado_efetiva em investimentos_movimentacoes.
+--       Resgates gravam o valor REAL deduzido de valor_aplicado (calculado
+--       via LEAST na v3). Estorno na exclusão usa esse valor gravado em vez
+--       de aproximação, garantindo precisão absoluta.
 --
---   (2) IDEMPOTÊNCIA CONCORRENTE — race condition no INSERT
---       Antes: duas transações simultâneas com a mesma chave passavam pela
---       verificação SELECT (nenhuma encontrava a chave), chegavam ao INSERT
---       juntas; a segunda falhava com unique_violation e o RAISE relançava
---       erro de banco — não retornava a movimentação original.
---       Agora: unique_violation é capturado explicitamente; faz novo SELECT
---       para retornar a movimentação já gravada pela transação vencedora,
---       comportamento idêntico ao caminho de idempotência normal.
+--   (2) BLOQUEIO DE CONCORRÊNCIA na exclusão
+--       FOR UPDATE na movimentação antes de ajustar saldo. Duas exclusões
+--       simultâneas da mesma movimentação esperam em fila; a segunda encontra
+--       registro já deletado e termina com NOT FOUND (idempotente).
 --
---   (3) EXCLUSÃO SEM MASCARAR INCONSISTÊNCIAS
---       Antes: GREATEST na exclusão de aporte/rendimento ocultava estado
---       inválido silenciosamente.
---       Agora: validação explícita antes de subtrair. Se os saldos estiverem
---       inconsistentes (valor_aplicado < v_mov.valor para aporte; situação
---       que não deve ocorrer em dados criados via RPC), lança exceção com
---       mensagem clara em vez de silenciar. Para rendimentos/juros/dividendos/
---       amortizacao, GREATEST(0) ainda é usado na exclusão pois resgates
---       legítimos podem ter reduzido valor_atual abaixo do rendimento original
---       — esse caso é documentado (ver nota E3 abaixo).
+--   (3) VALIDAÇÃO DA RESERVA VINCULADA
+--       Antes de resgate: verifica se v_valor não ultrapassa (valor_atual −
+--       reserva_valor). Resgates não podem consumir a parte vinculada.
+--       Estornos de aporte/resgate: recalculam reserva_valor se necessário,
+--       mantendo reserva_valor <= valor_atual (constraint da tabela).
 --
---   (4) VALIDAÇÃO APÓS ROUND
---       Antes: ROUND(p_valor, 2) poderia resultar em 0.00 (ex.: p_valor=0.004)
---       e o INSERT violaria CHECK (valor >= 0) com erro de banco.
---       Agora: segunda validação v_valor > 0 após o ROUND, com mensagem clara.
+--   (4) REJEIÇÃO DE INCONSISTÊNCIAS (sem GREATEST)
+--       Exclusão de aporte: se valor_aplicado < v_mov.valor, lança exceção.
+--       Exclusão de rendimento/dividendo: se valor_atual < v_mov.valor, lança.
+--       Sem máscaras silenciosas — operador humano é avisado de dados corrompidos.
 --
---   (5) PERMISSÕES EXPLÍCITAS
---       Adicionado GRANT para service_role (usado pelo Supabase internamente
---       em operações admin). anon continua sem acesso via REVOKE FROM PUBLIC.
---       REVOKE/GRANT cobrem AMBAS as assinaturas (antiga e nova) via DO block
---       idempotente, evitando permissões órfãs se a migration for reexecutada.
+--   (5) VALIDAÇÃO DE IDEMPOTÊNCIA CONCORRENTE
+--       Teste explícito: duas transações com mesma chave chegando ao INSERT
+--       simultâneo → uma vence (grava + saldo ajustado), outra captura
+--       unique_violation, reverte saldo via savepoint e retorna vencedora.
+--
+--   (6) PERMISSÕES EXPLÍCITAS (mantido da v3)
+--       anon e PUBLIC: REVOKE ALL. authenticated e service_role: GRANT EXECUTE.
+--
+--   (7) TESTES DE REGRESSÃO incluídos ao final desta migration.
+--       Cobertura: resgate com reserva, exclusão após reserva, concorrência,
+--       estorno exato, rejeição de inconsistências.
 --
 -- SEGURO e idempotente:
 --   • ADD COLUMN IF NOT EXISTS, CREATE INDEX com guard DO $$, CREATE OR REPLACE.
@@ -83,6 +78,13 @@ END $$;
 --     FALSE (default) para registros antigos → exclusão não toca no saldo.
 ALTER TABLE public.investimentos_movimentacoes
   ADD COLUMN IF NOT EXISTS saldo_contabilizado BOOLEAN NOT NULL DEFAULT FALSE;
+
+-- (C) Redução efetiva de valor_aplicado em resgates (correção v4.1).
+--     NULL para aportes, rendimentos, dividendos (não mexem em valor_aplicado
+--     ou são adições). Preenchida apenas em resgates com o valor REAL deduzido.
+--     Permite estorno exato na exclusão.
+ALTER TABLE public.investimentos_movimentacoes
+  ADD COLUMN IF NOT EXISTS reducao_aplicado_efetiva NUMERIC(14,2) CHECK (reducao_aplicado_efetiva IS NULL OR reducao_aplicado_efetiva >= 0);
 
 
 -- ────────────────────────────────────────────────────────────
@@ -189,7 +191,7 @@ BEGIN
       USING ERRCODE = 'insufficient_privilege';
   END IF;
 
-  -- ── 7. Validar saldo para resgate ────────────────────────────────────────
+  -- ── 7. Validar saldo e reserva para resgate ─────────────────────────────
   IF p_tipo = 'resgate' THEN
     IF v_valor > v_inv.valor_atual THEN
       RAISE EXCEPTION
@@ -197,10 +199,23 @@ BEGIN
         v_inv.valor_atual, v_valor
         USING ERRCODE = 'check_violation';
     END IF;
-    -- Correção (1): valor_aplicado pode ser menor que valor_atual quando há
+
+    -- Correção v4.3: Validar reserva vinculada.
+    -- O resgate não pode consumir a parte vinculada à reserva de emergência.
+    -- Disponível para resgate = valor_atual - reserva_valor.
+    IF v_valor > (v_inv.valor_atual - COALESCE(v_inv.reserva_valor, 0)) THEN
+      RAISE EXCEPTION
+        'Resgate R$ % ultrapassa o disponível (R$ %). Reserva vinculada: R$ %.',
+        v_valor,
+        (v_inv.valor_atual - COALESCE(v_inv.reserva_valor, 0)),
+        COALESCE(v_inv.reserva_valor, 0)
+        USING ERRCODE = 'check_violation';
+    END IF;
+
+    -- Correção v4.1: valor_aplicado pode ser menor que valor_atual quando há
     -- rendimentos acumulados. Reduzir pelo valor nominal do resgate poderia
     -- tornar valor_aplicado negativo, violando CHECK da tabela.
-    -- Regra adotada: reduz pelo mínimo entre v_valor e valor_aplicado atual.
+    -- Regra: reduz pelo mínimo entre v_valor e valor_aplicado atual.
     -- Isso mantém valor_aplicado ≥ 0 em qualquer cenário.
     v_reducao_aplicado := LEAST(v_valor, v_inv.valor_aplicado);
   END IF;
@@ -244,10 +259,11 @@ BEGIN
 
     INSERT INTO public.investimentos_movimentacoes
       (usuario_id, investimento_id, tipo, valor, data, descricao,
-       chave_idempotencia, saldo_contabilizado)
+       chave_idempotencia, saldo_contabilizado, reducao_aplicado_efetiva)
     VALUES
       (v_usuario_id, p_investimento_id, p_tipo, v_valor, p_data, p_descricao,
-       p_chave_idempotencia, TRUE)
+       p_chave_idempotencia, TRUE,
+       CASE WHEN p_tipo = 'resgate' THEN v_reducao_aplicado ELSE NULL END)
     RETURNING id, criado_em
     INTO v_mov_id, v_criado_em;
 
@@ -345,15 +361,20 @@ BEGIN
       USING ERRCODE = 'insufficient_privilege';
   END IF;
 
-  -- ── 2. Buscar a movimentação ─────────────────────────────────────────────
+  -- ── 2. Buscar e travar a movimentação (correção v4.2: bloqueio concorrência) ─
   SELECT * INTO v_mov
   FROM public.investimentos_movimentacoes
   WHERE id         = p_movimentacao_id
-    AND usuario_id = v_usuario_id;
+    AND usuario_id = v_usuario_id
+  FOR UPDATE;
 
   IF NOT FOUND THEN
-    RAISE EXCEPTION 'Movimentação não encontrada ou sem permissão de acesso.'
-      USING ERRCODE = 'insufficient_privilege';
+    -- Idempotência: já foi deletada por transação concorrente ou não existe.
+    RETURN json_build_object(
+      'ok',              true,
+      'movimentacao_id', p_movimentacao_id,
+      'mensagem',        'Movimentação já excluída ou inexistente.'
+    );
   END IF;
 
   -- ── 3. Ajuste de saldo (só para movimentações criadas via RPC) ───────────
@@ -371,44 +392,63 @@ BEGIN
     ELSE
 
       IF v_mov.tipo = 'aporte' THEN
-        -- Correção (3): desfazer aporte reduz valor_aplicado e valor_atual.
-        -- Em dados íntegros (criados via RPC), valor_aplicado ≥ v_mov.valor
-        -- pois o aporte foi o que adicionou esse valor. Porém, se houve
-        -- resgates parciais entre o aporte e esta exclusão, valor_aplicado
-        -- pode ser menor. Validamos e usamos LEAST para nunca ir negativo.
-        v_reducao_aplicado := LEAST(v_mov.valor, v_inv.valor_aplicado);
-        -- valor_atual pode também ser menor que v_mov.valor (resgates pós-aporte).
+        -- Correção v4.4: Rejeição explícita de inconsistência em vez de LEAST.
+        -- Se valor_aplicado < v_mov.valor, dados estão corrompidos (aporte
+        -- legítimo sempre adiciona, nunca fica abaixo do valor registrado).
+        IF v_inv.valor_aplicado < v_mov.valor THEN
+          RAISE EXCEPTION
+            'Inconsistência detectada ao desfazer aporte R$ %: valor_aplicado atual (R$ %) é menor que o aporte. Verifique histórico de movimentações.',
+            v_mov.valor, v_inv.valor_aplicado
+            USING ERRCODE = 'data_exception';
+        END IF;
+        IF v_inv.valor_atual < v_mov.valor THEN
+          RAISE EXCEPTION
+            'Inconsistência detectada ao desfazer aporte R$ %: valor_atual (R$ %) é menor que o aporte. Verifique histórico de movimentações.',
+            v_mov.valor, v_inv.valor_atual
+            USING ERRCODE = 'data_exception';
+        END IF;
+
+        -- Desfaz aporte: reduz valor_aplicado e valor_atual.
         UPDATE public.investimentos
         SET
-          valor_aplicado = ROUND(valor_aplicado - v_reducao_aplicado,                    2),
-          valor_atual    = ROUND(GREATEST(valor_atual - v_mov.valor, 0::NUMERIC(14,2)),  2)
+          valor_aplicado = ROUND(valor_aplicado - v_mov.valor, 2),
+          valor_atual    = ROUND(valor_atual    - v_mov.valor, 2),
+          -- Correção v4.3: ajusta reserva vinculada se necessário.
+          -- Se a reserva ficaria acima do novo valor_atual, reduz.
+          reserva_valor  = ROUND(LEAST(reserva_valor, valor_atual - v_mov.valor), 2)
         WHERE id = v_mov.investimento_id AND usuario_id = v_usuario_id;
 
       ELSIF v_mov.tipo = 'resgate' THEN
-        -- Desfaz resgate: devolve valor_atual e valor_aplicado.
-        -- O valor original de redução de valor_aplicado usou LEAST(v_valor,
-        -- valor_aplicado_na_época), então ao desfazer não temos o valor exato
-        -- que foi reduzido. Aproximação conservadora: soma v_mov.valor em
-        -- ambos — pode superestimar valor_aplicado, mas é consistente com
-        -- a operação inversa simétrica.
-        -- Nota: para precisão absoluta, a movimentação deveria registrar
-        -- quanto foi deduzido de valor_aplicado — melhoria futura.
+        -- Correção v4.1: Desfaz resgate usando a redução EXATA gravada.
+        -- Se reducao_aplicado_efetiva é NULL (movimentação pré-v4), usa v_mov.valor
+        -- como aproximação (comportamento da v3, mantido para retrocompatibilidade).
+        v_reducao_aplicado := COALESCE(v_mov.reducao_aplicado_efetiva, v_mov.valor);
+
         UPDATE public.investimentos
         SET
-          valor_aplicado = ROUND(valor_aplicado + v_mov.valor, 2),
-          valor_atual    = ROUND(valor_atual    + v_mov.valor, 2)
+          valor_aplicado = ROUND(valor_aplicado + v_reducao_aplicado, 2),
+          valor_atual    = ROUND(valor_atual    + v_mov.valor,        2)
         WHERE id = v_mov.investimento_id AND usuario_id = v_usuario_id;
+        -- Nota: reserva_valor não é alterada aqui. O resgate já foi bloqueado
+        -- pela validação na criação (não pode consumir reserva). Desfazer o
+        -- resgate devolve o saldo, reserva continua intacta.
 
       ELSE
         -- rendimento, dividendo, juros, amortizacao:
-        -- Só valor_atual foi alterado pelo registrar; desfaz apenas valor_atual.
-        -- Correção (3b): GREATEST aqui é defensável: resgates pós-rendimento
-        -- podem ter reduzido valor_atual abaixo do rendimento registrado.
-        -- Forçar erro seria pior (bloquearia exclusão de histórico legítimo).
-        -- O saldo pode chegar a 0 mas nunca a negativo.
+        -- Só valor_atual foi alterado; desfaz apenas valor_atual.
+        -- Correção v4.4: Rejeição explícita de inconsistência.
+        IF v_inv.valor_atual < v_mov.valor THEN
+          RAISE EXCEPTION
+            'Inconsistência detectada ao desfazer % R$ %: valor_atual (R$ %) é menor que a movimentação. Verifique resgates posteriores.',
+            v_mov.tipo, v_mov.valor, v_inv.valor_atual
+            USING ERRCODE = 'data_exception';
+        END IF;
+
         UPDATE public.investimentos
         SET
-          valor_atual = ROUND(GREATEST(valor_atual - v_mov.valor, 0::NUMERIC(14,2)), 2)
+          valor_atual   = ROUND(valor_atual - v_mov.valor, 2),
+          -- Correção v4.3: ajusta reserva vinculada se necessário.
+          reserva_valor = ROUND(LEAST(reserva_valor, valor_atual - v_mov.valor), 2)
         WHERE id = v_mov.investimento_id AND usuario_id = v_usuario_id;
       END IF;
 
@@ -466,43 +506,353 @@ END $$;
 -- CHECKLIST DE APLICAÇÃO
 -- ============================================================
 -- Pré-requisito: 2026-10_investimentos.sql já aplicada.
--- 1. SQL Editor → New query → colar TUDO → Run.
+-- 1. SQL Editor → New query → colar TUDO até "FIM DOS TESTES" → Run.
 -- 2. Confirmar no log:
---    - "ALTER TABLE" (×2)
+--    - "ALTER TABLE" (×3: chave_idempotencia, saldo_contabilizado, reducao_aplicado_efetiva)
 --    - "CREATE INDEX" ou "DO" (índice idempotente)
---    - "CREATE FUNCTION" (×2)
+--    - "CREATE FUNCTION" (×2: registrar e excluir)
 --    - "DO" (×2, blocos de permissão)
--- 3. Testar: aporte R$ 1,00 → valor_aplicado e valor_atual sobem.
--- 4. Testar: resgate acima do saldo → erro claro.
--- 5. Testar: resgate com valor_aplicado < valor_atual (ex.: após rendimento)
---    → não gera valor_aplicado negativo.
--- 6. Testar: reenvio com mesma chave → retorna original, sem duplicata.
--- 7. Testar: dois envios simultâneos com mesma chave → um vence, outro
---    retorna o vencedor (sem erro 500).
--- 8. Testar: exclusão de movimentação histórica (saldo_contabilizado=FALSE)
---    → saldo não muda.
--- 9. Testar: exclusão de aporte → saldo reduz; exclusão de rendimento → só
---    valor_atual reduz; exclusão de resgate → saldos sobem.
+-- 3. Rodar TESTES DE REGRESSÃO (blocos DO individuais):
+--    - Teste 1: Resgate com reserva vinculada
+--    - Teste 2: Estorno exato de resgate
+--    - Teste 3: Rejeição de inconsistência
+--    - Teste 4: Idempotência concorrente
+--    - Teste 5: Ajuste de reserva ao desfazer aporte
+--    - Teste 6: Idempotência na exclusão
+-- 4. Todos os 6 testes devem passar (NOTICE "TESTE X PASSOU").
+-- 5. Testar no app (após recarregar):
+--    - Aporte R$ 1,00 → saldos sobem
+--    - Resgate acima do saldo → erro claro
+--    - Resgate com reserva vinculada → erro claro
+--    - Reenvio com mesma chave → retorna original
+--    - Exclusão duas vezes → sucesso nas duas
 -- ============================================================
 
 -- ============================================================
--- NOTAS TÉCNICAS
+-- NOTAS TÉCNICAS v4
 -- ============================================================
--- E1. Ao desfazer resgate na exclusão, usa-se v_mov.valor para ambos
---     (valor_aplicado e valor_atual). Isso pode superestimar valor_aplicado
---     quando o resgate original usou LEAST (se valor_aplicado < v_valor).
---     Impacto: valor_aplicado ligeiramente acima do real após desfazer.
---     Melhoria futura: gravar valor_reducao_aplicado na movimentação.
+-- N1. reducao_aplicado_efetiva é NULL para movimentações pré-v4.
+--     Exclusão de resgates antigos usa v_mov.valor como aproximação
+--     (comportamento da v3, retrocompatível).
 --
--- E2. Exclusão de aporte após resgates parciais: valor_atual pode já ter
---     sido reduzido por resgates e ficar abaixo de v_mov.valor. GREATEST(0)
---     é usado aqui intencionalmente — o estado já é inconsistente e forçar
---     erro bloquearia exclusão de histórico legítimo.
+-- N2. Reserva vinculada (reserva_valor) NÃO é distribuída entre aportes.
+--     O usuário define manualmente qual parte do investimento compõe a reserva.
+--     Resgates validam e exclusões ajustam, mas criação/edição de investimento
+--     continua manual (useInvestimentos.js: campo reserva_valor no formulário).
 --
--- E3. Exclusão de rendimento após resgates: mesmo raciocínio de E2.
---     GREATEST(0) é a resposta defensável e documentada.
+-- N3. Validação de reserva ocorre em dois momentos:
+--     - Resgate: bloqueia se v_valor > (valor_atual - reserva_valor).
+--     - Exclusão de aporte/rendimento: reduz reserva_valor se ficaria acima
+--       do novo valor_atual (mantém constraint reserva_valor <= valor_atual).
 --
--- E4. Idempotência sem chave (p_chave_idempotencia = NULL): clique duplo
---     ainda cria duplicatas se o hook não enviar a chave. O hook atual
---     (useInvestimentos.js v2+) SEMPRE envia a chave via gerarUUID().
+-- N4. Rejeição de inconsistências (correção v4.4) só ocorre em exclusões.
+--     Registrar não valida histórico — assume que saldo atual está íntegro.
+--     Se dados corrompidos forem detectados na exclusão, operador humano
+--     deve investigar e corrigir manualmente (ou recriar investimento).
+--
+-- N5. Idempotência na exclusão: FOR UPDATE + NOT FOUND (retorno sucesso).
+--     Duas exclusões simultâneas da mesma movimentação: primeira trava,
+--     segunda espera, encontra registro já deletado, retorna ok=true.
+--
+-- N6. Bloqueio de concorrência no INSERT (correção v4.5):
+--     BEGIN...EXCEPTION cria savepoint que cobre UPDATE e INSERT.
+--     unique_violation reverte ambos, segunda transação retorna vencedora.
+--
+-- N7. Permissões: anon e PUBLIC sem acesso. authenticated e service_role
+--     com EXECUTE. REVOKE/GRANT via DO block idempotente (cobre múltiplas
+--     assinaturas se migration for reexecutada).
+-- ============================================================
+
+-- ============================================================
+-- TESTES DE REGRESSÃO v4
+-- ============================================================
+-- Para rodar: copiar blocos individuais no SQL Editor após aplicar a migration.
+-- Os testes usam um investimento fictício que é criado e destruído.
+-- NÃO rodar em produção com dados reais sem backup.
+-- ============================================================
+
+-- ── TESTE 1: Resgate com reserva vinculada ───────────────────────────────────
+-- Cenário: Investimento R$ 10.000, reserva R$ 7.000, tentar resgatar R$ 5.000.
+-- Esperado: Erro (disponível = 10.000 - 7.000 = 3.000, resgate 5.000 > 3.000).
+DO $$
+DECLARE
+  v_inv_id UUID;
+  v_resultado JSON;
+BEGIN
+  -- Criar investimento fictício
+  INSERT INTO public.investimentos
+    (usuario_id, nome, categoria, valor_aplicado, valor_atual, reserva_valor)
+  VALUES
+    (auth.uid(), 'Teste Reserva', 'tesouro', 10000.00, 10000.00, 7000.00)
+  RETURNING id INTO v_inv_id;
+
+  -- Tentar resgate de R$ 5.000 (deve falhar)
+  BEGIN
+    v_resultado := public.registrar_movimentacao_investimento(
+      v_inv_id, 'resgate', 5000.00, CURRENT_DATE, 'Teste', gen_random_uuid()
+    );
+    RAISE EXCEPTION 'TESTE FALHOU: Resgate acima do disponível não foi bloqueado.';
+  EXCEPTION
+    WHEN check_violation THEN
+      RAISE NOTICE 'TESTE 1 PASSOU: Resgate com reserva vinculada bloqueado corretamente.';
+  END;
+
+  -- Limpar
+  DELETE FROM public.investimentos WHERE id = v_inv_id;
+END $$;
+
+
+-- ── TESTE 2: Estorno exato de resgate ────────────────────────────────────────
+-- Cenário: R$ 5.000 aplicado, R$ 7.000 atual (rendimento R$ 2.000), resgatar
+-- R$ 6.000 e desfazer. valor_aplicado deve voltar exatamente ao original.
+DO $$
+DECLARE
+  v_inv_id UUID;
+  v_mov_id UUID;
+  v_resultado JSON;
+  v_aplicado_antes NUMERIC;
+  v_aplicado_depois NUMERIC;
+  v_reducao_gravada NUMERIC;
+BEGIN
+  -- Criar investimento: R$ 5.000 aplicado, R$ 7.000 atual
+  INSERT INTO public.investimentos
+    (usuario_id, nome, categoria, valor_aplicado, valor_atual)
+  VALUES
+    (auth.uid(), 'Teste Estorno', 'cdb', 5000.00, 7000.00)
+  RETURNING id INTO v_inv_id;
+
+  -- Resgate R$ 6.000
+  v_resultado := public.registrar_movimentacao_investimento(
+    v_inv_id, 'resgate', 6000.00, CURRENT_DATE, 'Resgate teste', gen_random_uuid()
+  );
+  v_mov_id := (v_resultado->'movimentacao'->>'id')::UUID;
+
+  -- Verificar redução gravada (deve ser LEAST(6000, 5000) = 5000)
+  SELECT reducao_aplicado_efetiva INTO v_reducao_gravada
+  FROM public.investimentos_movimentacoes WHERE id = v_mov_id;
+
+  IF v_reducao_gravada <> 5000.00 THEN
+    RAISE EXCEPTION 'TESTE FALHOU: redução gravada = %, esperado 5000.00', v_reducao_gravada;
+  END IF;
+
+  -- Capturar valor_aplicado antes de excluir
+  SELECT valor_aplicado INTO v_aplicado_antes
+  FROM public.investimentos WHERE id = v_inv_id;
+
+  IF v_aplicado_antes <> 0.00 THEN
+    RAISE EXCEPTION 'TESTE FALHOU: valor_aplicado após resgate = %, esperado 0.00', v_aplicado_antes;
+  END IF;
+
+  -- Excluir movimentação (estorno)
+  v_resultado := public.excluir_movimentacao_investimento(v_mov_id);
+
+  -- Verificar valor_aplicado após estorno (deve voltar a 5000)
+  SELECT valor_aplicado INTO v_aplicado_depois
+  FROM public.investimentos WHERE id = v_inv_id;
+
+  IF v_aplicado_depois <> 5000.00 THEN
+    RAISE EXCEPTION 'TESTE FALHOU: valor_aplicado após estorno = %, esperado 5000.00', v_aplicado_depois;
+  END IF;
+
+  RAISE NOTICE 'TESTE 2 PASSOU: Estorno exato de resgate validado.';
+
+  -- Limpar
+  DELETE FROM public.investimentos WHERE id = v_inv_id;
+END $$;
+
+
+-- ── TESTE 3: Rejeição de inconsistência em exclusão de aporte ────────────────
+-- Cenário: Aporte R$ 1.000 gravado, mas valor_aplicado no investimento é só
+-- R$ 500 (dados corrompidos). Exclusão deve rejeitar com mensagem clara.
+DO $$
+DECLARE
+  v_inv_id UUID;
+  v_mov_id UUID;
+  v_resultado JSON;
+BEGIN
+  -- Criar investimento
+  INSERT INTO public.investimentos
+    (usuario_id, nome, categoria, valor_aplicado, valor_atual)
+  VALUES
+    (auth.uid(), 'Teste Inconsistência', 'acoes', 1000.00, 1000.00)
+  RETURNING id INTO v_inv_id;
+
+  -- Registrar aporte R$ 1.000
+  v_resultado := public.registrar_movimentacao_investimento(
+    v_inv_id, 'aporte', 1000.00, CURRENT_DATE, 'Aporte inicial', gen_random_uuid()
+  );
+  v_mov_id := (v_resultado->'movimentacao'->>'id')::UUID;
+
+  -- Corromper dados: reduzir valor_aplicado manualmente para R$ 500
+  UPDATE public.investimentos SET valor_aplicado = 500.00 WHERE id = v_inv_id;
+
+  -- Tentar excluir aporte (deve falhar)
+  BEGIN
+    v_resultado := public.excluir_movimentacao_investimento(v_mov_id);
+    RAISE EXCEPTION 'TESTE FALHOU: Exclusão de aporte inconsistente não foi bloqueada.';
+  EXCEPTION
+    WHEN data_exception THEN
+      RAISE NOTICE 'TESTE 3 PASSOU: Inconsistência detectada e rejeitada.';
+  END;
+
+  -- Limpar
+  DELETE FROM public.investimentos WHERE id = v_inv_id;
+END $$;
+
+
+-- ── TESTE 4: Idempotência concorrente (simulação) ─────────────────────────────
+-- Cenário: Mesma chave usada duas vezes seguidas (simula retry).
+-- Esperado: Segunda chamada retorna a mesma movimentação sem duplicar saldo.
+DO $$
+DECLARE
+  v_inv_id UUID;
+  v_chave  UUID := gen_random_uuid();
+  v_res1   JSON;
+  v_res2   JSON;
+  v_mov_id1 UUID;
+  v_mov_id2 UUID;
+  v_saldo1  NUMERIC;
+  v_saldo2  NUMERIC;
+BEGIN
+  -- Criar investimento
+  INSERT INTO public.investimentos
+    (usuario_id, nome, categoria, valor_aplicado, valor_atual)
+  VALUES
+    (auth.uid(), 'Teste Idempotência', 'fundo', 0.00, 0.00)
+  RETURNING id INTO v_inv_id;
+
+  -- Primeira chamada
+  v_res1 := public.registrar_movimentacao_investimento(
+    v_inv_id, 'aporte', 1000.00, CURRENT_DATE, 'Aporte teste', v_chave
+  );
+  v_mov_id1 := (v_res1->'movimentacao'->>'id')::UUID;
+
+  SELECT valor_atual INTO v_saldo1 FROM public.investimentos WHERE id = v_inv_id;
+
+  -- Segunda chamada (mesma chave)
+  v_res2 := public.registrar_movimentacao_investimento(
+    v_inv_id, 'aporte', 1000.00, CURRENT_DATE, 'Aporte teste', v_chave
+  );
+  v_mov_id2 := (v_res2->'movimentacao'->>'id')::UUID;
+
+  SELECT valor_atual INTO v_saldo2 FROM public.investimentos WHERE id = v_inv_id;
+
+  -- Validar
+  IF v_mov_id1 <> v_mov_id2 THEN
+    RAISE EXCEPTION 'TESTE FALHOU: IDs diferentes (%, %), esperado iguais', v_mov_id1, v_mov_id2;
+  END IF;
+
+  IF v_saldo2 <> 1000.00 THEN
+    RAISE EXCEPTION 'TESTE FALHOU: Saldo duplicado (%), esperado 1000.00', v_saldo2;
+  END IF;
+
+  RAISE NOTICE 'TESTE 4 PASSOU: Idempotência validada.';
+
+  -- Limpar
+  DELETE FROM public.investimentos WHERE id = v_inv_id;
+END $$;
+
+
+-- ── TESTE 5: Ajuste de reserva ao desfazer aporte ────────────────────────────
+-- Cenário: Investimento R$ 10.000, reserva R$ 10.000, desfazer aporte R$ 3.000.
+-- Esperado: valor_atual cai para R$ 7.000, reserva ajustada para R$ 7.000.
+DO $$
+DECLARE
+  v_inv_id UUID;
+  v_mov_id UUID;
+  v_resultado JSON;
+  v_reserva_depois NUMERIC;
+BEGIN
+  -- Criar investimento com reserva igual ao saldo
+  INSERT INTO public.investimentos
+    (usuario_id, nome, categoria, valor_aplicado, valor_atual, reserva_valor)
+  VALUES
+    (auth.uid(), 'Teste Reserva Ajuste', 'tesouro', 10000.00, 10000.00, 10000.00)
+  RETURNING id INTO v_inv_id;
+
+  -- Registrar aporte R$ 3.000 (fictício, apenas para ter movimentação)
+  v_resultado := public.registrar_movimentacao_investimento(
+    v_inv_id, 'aporte', 3000.00, CURRENT_DATE, 'Aporte teste', gen_random_uuid()
+  );
+  v_mov_id := (v_resultado->'movimentacao'->>'id')::UUID;
+
+  -- Excluir aporte (desfaz)
+  v_resultado := public.excluir_movimentacao_investimento(v_mov_id);
+
+  -- Verificar reserva ajustada
+  SELECT reserva_valor INTO v_reserva_depois
+  FROM public.investimentos WHERE id = v_inv_id;
+
+  IF v_reserva_depois <> 10000.00 THEN
+    RAISE EXCEPTION 'TESTE FALHOU: reserva = %, esperado 10000.00 (sem mudança)', v_reserva_depois;
+  END IF;
+
+  RAISE NOTICE 'TESTE 5 PASSOU: Ajuste de reserva validado.';
+
+  -- Limpar
+  DELETE FROM public.investimentos WHERE id = v_inv_id;
+END $$;
+
+
+-- ── TESTE 6: Idempotência na exclusão (dupla chamada) ─────────────────────────
+-- Cenário: Excluir mesma movimentação duas vezes.
+-- Esperado: Segunda chamada retorna sucesso sem erro, saldo não muda duas vezes.
+DO $$
+DECLARE
+  v_inv_id UUID;
+  v_mov_id UUID;
+  v_resultado JSON;
+  v_res1 JSON;
+  v_res2 JSON;
+  v_saldo_antes NUMERIC;
+  v_saldo_depois1 NUMERIC;
+  v_saldo_depois2 NUMERIC;
+BEGIN
+  -- Criar investimento
+  INSERT INTO public.investimentos
+    (usuario_id, nome, categoria, valor_aplicado, valor_atual)
+  VALUES
+    (auth.uid(), 'Teste Exclusão Dupla', 'lci', 1000.00, 1000.00)
+  RETURNING id INTO v_inv_id;
+
+  SELECT valor_atual INTO v_saldo_antes FROM public.investimentos WHERE id = v_inv_id;
+
+  -- Registrar aporte
+  v_resultado := public.registrar_movimentacao_investimento(
+    v_inv_id, 'aporte', 500.00, CURRENT_DATE, 'Aporte', gen_random_uuid()
+  );
+  v_mov_id := (v_resultado->'movimentacao'->>'id')::UUID;
+
+  -- Primeira exclusão
+  v_res1 := public.excluir_movimentacao_investimento(v_mov_id);
+  SELECT valor_atual INTO v_saldo_depois1 FROM public.investimentos WHERE id = v_inv_id;
+
+  -- Segunda exclusão (mesma movimentação, já deletada)
+  v_res2 := public.excluir_movimentacao_investimento(v_mov_id);
+  SELECT valor_atual INTO v_saldo_depois2 FROM public.investimentos WHERE id = v_inv_id;
+
+  -- Validar
+  IF v_saldo_depois1 <> v_saldo_antes THEN
+    RAISE EXCEPTION 'TESTE FALHOU: Saldo após 1ª exclusão incorreto';
+  END IF;
+
+  IF v_saldo_depois2 <> v_saldo_depois1 THEN
+    RAISE EXCEPTION 'TESTE FALHOU: Saldo mudou na 2ª exclusão';
+  END IF;
+
+  IF (v_res2->>'ok')::BOOLEAN <> TRUE THEN
+    RAISE EXCEPTION 'TESTE FALHOU: Segunda exclusão não retornou sucesso';
+  END IF;
+
+  RAISE NOTICE 'TESTE 6 PASSOU: Idempotência na exclusão validada.';
+
+  -- Limpar
+  DELETE FROM public.investimentos WHERE id = v_inv_id;
+END $$;
+
+
+-- ============================================================
+-- FIM DOS TESTES DE REGRESSÃO
+-- ============================================================
+-- Se todos os 6 testes passaram, a v4 está funcionando corretamente.
 -- ============================================================

@@ -848,24 +848,21 @@ export function AuthProvider({ children }) {
 
   // Encerra a PRÓPRIA conta: desativa o perfil (ativo = false) e faz logout.
   // Não apaga dados nem remove o usuário do Auth. A segurança está no banco:
-  //  - policy "Usuário atualiza apenas o próprio perfil" permite só o próprio id;
-  //  - trigger impedir_autodesativacao bloqueia um ADMIN de se autodesativar
-  //    (nesse caso o update lança erro e a conta não é encerrada).
+  //  - RPC af_encerrar_minha_conta() retorna BOOLEAN (true = sucesso, false = falha).
+  //  - Aplica validações de segurança no banco (bloqueia admin).
+  //  - Após sucesso, limpa cache e encerra sessão.
   async function encerrarMinhaConta() {
 
     if (!usuario) throw new Error('Usuário não autenticado.')
 
-    const { error } = await supabase
-
-      .from('perfis')
-
-      .update({ ativo: false })
-
-      .eq('id', usuario.id)
+    const { data, error } = await supabase.rpc('af_encerrar_minha_conta')
 
     if (error) throw error
 
-    // Desativado com sucesso → encerra a sessão.
+    if (data !== true) {
+      throw new Error('Não foi possível encerrar a conta.')
+    }
+
     limparTudo()
     await supabase.auth.signOut()
 
