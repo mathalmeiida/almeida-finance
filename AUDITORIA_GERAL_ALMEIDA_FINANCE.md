@@ -200,6 +200,65 @@ Não tenho acesso à aba Problems. Fiz duas coisas:
 
 Se os 4 avisos continuarem, preciso do texto exato de cada um para corrigir a causa.
 
+## 10. Fase 2 executada (Playwright real, servidor local + Supabase DEV)
+
+### Ambiente
+
+- Chromium do Playwright já estava instalado (`chromium-1255`). Nada foi instalado.
+- `.env.development.local` aponta para o DEV (`gxfcfpdwyjqcrfssxgbi`). A proteção da auditoria barrou a 1ª execução porque procurava o identificador da produção no arquivo inteiro e achou um **comentário**. Passou a olhar só `VITE_SUPABASE_URL`.
+- `src/lib/supabase.js` já impede o `npm run dev` de usar a produção.
+
+### Conta de teste no DEV: BLOQUEADO
+
+- O cadastro público do DEV responde **HTTP 500 "Error sending confirmation email"**: o envio de e-mail do projeto DEV não funciona. Sem e-mail confirmado, não é possível criar conta pelos mecanismos públicos.
+- As contas de `.env.test.local` (`demo@…`, `demo2@…`) **não existem no DEV** ("Invalid login credentials"). Elas são da produção.
+- Sem chave `service_role` nem token da CLI do Supabase neste computador (há só uma credencial genérica da CLI no Windows, que não foi usada), não há como confirmar a conta nem aplicar migrations no DEV pelo agente.
+- **Consequência:** os testes de páginas autenticadas e os funcionais foram **PULADOS** (registrados como `skipped`, não aprovados). Para destravar, escolha uma das opções: (a) no painel do DEV, Authentication → Providers → Email, desligar "Confirm email"; ou (b) criar um usuário em Authentication → Users com "Auto Confirm". Depois rode `node tests/ferramentas/criar-conta-teste-dev.mjs`, que grava a conta em `.env.auditoria.local` (fora do Git), e `npm run auditoria:e2e`.
+
+### Resultado das páginas públicas
+
+| Execução | Telas | Quebra / rolagem horizontal / erro de console |
+|----------|-------|-----------------------------------------------|
+| antes (8 larguras × 4 páginas) | 32 | 0 |
+
+Os screenshots da 1ª tentativa mostravam só o **splash** (logo e barra de carregamento): o app exibe o splash por cerca de 2 s a cada carregamento completo. O script agora espera o splash sair e não usa mais `networkidle`, que nunca termina com o servidor do Vite aberto.
+
+### Correções feitas a partir dos screenshots e da leitura das telas
+
+| Tela/componente | Problema | Correção |
+|-----------------|----------|----------|
+| Apresentação (`/apresentacao-inicial`) | Duas setas e dois botões para a mesma ação; seta direita cortada em 390 px; textos com nomes internos ("E SE?", "Simular compra"); bolinhas de 8 px impossíveis de tocar | Um botão principal ("Continuar" / "Criar minha conta"), voltar só a partir da 2ª tela, textos sobre o que a pessoa ganha, bolinhas com área de toque de 44 px |
+| Cadastro | Rótulos não ligados aos campos; botão de mostrar senha sem nome e com 16 px; erro de envio de e-mail caía em "Erro ao criar conta" | `htmlFor`/`id`, botão de 44 px com nome acessível, mensagem específica |
+| Recuperar senha | Rótulo solto; import sem uso; mesmo erro de e-mail genérico | Corrigidos |
+| Menu inferior (celular) | Com "Registrar" ativo, o rótulo ficava branco sobre fundo branco e sumia; texto de 10 px | Rótulo sempre na cor da marca; 11 px, negrito quando ativo |
+| Layout (todas as páginas internas) | Só 6 páginas usavam `.af-container`: nelas o celular perdia 32 px de largura (margem dupla); nas outras, o conteúdo esticava até a borda em monitores grandes; "Voltar" do desktop desalinhado do título | Margem única do `<main>`, largura máxima e centralização iguais para todas as páginas; "Voltar" com a mesma largura |
+| Mais | Ícones repetidos (2 "pessoa", 2 "engrenagem"); cores amarelo/ciano fora da identidade; cards com zoom no hover | Um ícone por opção, tudo em vinho, lista simples com seta |
+| Saúde Financeira | Nota sem escala; "Renda comprometida"; "X meses" sem dizer de quê | "Sua nota vai de 0 a 100…"; "Parte da renda já comprometida"; "Sua reserva paga X meses de despesas, se a renda parar" |
+| Ambientes | Mostrava a mensagem técnica do banco | Mensagem traduzida e caminho para continuar |
+
+### Validação final desta rodada (executada pelo agente)
+
+| Verificação | Resultado |
+|-------------|-----------|
+| `npm run test:todos` | 36 arquivos, **1.091 PASS**, 0 falhas |
+| `npm run build` | Aprovado em 10,20 s (mesmo aviso do chunk `pdf`, já explicado) |
+| `npm run test:migrations:auditoria` | Aprovada. `2026-10_metas_investimentos.sql` **saiu da lista de falhas** (correção confirmada) e `202612030002` aplicou sem erro. INSERT em `perfis` continua NÃO VALIDADO no PGlite |
+| Playwright, páginas públicas, antes | 32 telas, 0 problemas medidos |
+| Playwright, páginas públicas, depois | 32 telas, 0 problemas medidos; Apresentação com um botão principal, sem seta cortada |
+| Playwright, páginas autenticadas e funcionais | **PULADOS**: não há conta de teste no DEV (ver "Conta de teste no DEV") |
+
+### Migrations para o DEV, em ordem de dependência (nenhuma aplicada pelo agente)
+
+O DEV não tem nem `investimentos`. Aplicar no SQL Editor do DEV, uma por vez:
+
+1. `2026-10_investimentos.sql` → `2026-10_investimentos_rpc.sql`
+2. `2026-10_metas_investimentos.sql` (corrigida)
+3. `2026-10_receitas_recorrencia.sql` (se ainda não estiver) → `202612030002_receitas_frequencias_dias_do_mes.sql`
+4. `2026-10_faturas_cartao_pagamento.sql` → `2026-10_sistema_pagamentos_final.sql` → `202612010002_seguranca_pagamentos_fatura.sql` → `202612010005_protege_exclusao_pagamentos.sql` → `202612030001_pagamentos_fatura_despesa_id.sql`
+5. `20250128000000_perfis_preferencias.sql`, `202611270001_competencia_importacao_fatura.sql`
+6. `202612010003`, `202612010004`, `202612010006`: só depois de confirmar que `subscription_plans`, `whatsapp_usage` e `perfis.subscription_plan` existem. A migration da família (`20261119000001`) cita `family_members` antes de criá-la e falha num banco novo.
+7. Conferir com `supabase/tests/reparo_360_verificacao.sql` (somente leitura).
+
 ## 8. Pendências
 
 - Layout, responsividade (320 a 1920 px), modo claro/escuro, safe area do iPhone e PWA: **NÃO VALIDADO**, porque não houve navegador disponível. Ficaram só ajustes de texto e a remoção de controle duplicado.

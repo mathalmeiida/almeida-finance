@@ -3,7 +3,9 @@
 // Os valores esperados são calculados pela DIFERENÇA, para funcionar em uma
 // conta de teste que já tenha outros lançamentos.
 import { test, expect } from '@playwright/test'
-import { entrar } from './apoio.mjs'
+import { entrar, temCredenciais } from './apoio.mjs'
+
+test.skip(!temCredenciais(), 'Sem conta de teste no DEV: cadastro do DEV falha ao enviar e-mail de confirmação')
 
 const MARCA = `E2E-AUD-${Date.now()}`
 const moeda = txt => {

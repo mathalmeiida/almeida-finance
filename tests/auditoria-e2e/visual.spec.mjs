@@ -5,7 +5,7 @@
 // Saída: auditoria-visual/<AF_FASE>/  (screenshots e relatorio.json)
 import { test, expect } from '@playwright/test'
 import { mkdirSync, writeFileSync } from 'node:fs'
-import { rotasDoApp, LARGURAS, entrar, aplicarTema, medirLayout, nomeArquivo } from './apoio.mjs'
+import { rotasDoApp, LARGURAS, entrar, aplicarTema, medirLayout, nomeArquivo, temCredenciais, esperarSplash, esperarConteudo } from './apoio.mjs'
 
 const FASE = process.env.AF_FASE || 'antes'
 const PASTA = `auditoria-visual/${FASE}`
@@ -24,10 +24,12 @@ async function visitar(page, rota, largura, tema) {
   const ouvir = msg => { if (msg.type() === 'error') errosConsole.push(msg.text().slice(0, 200)) }
   page.on('console', ouvir)
   await page.setViewportSize({ width: largura.width, height: largura.height })
-  await page.goto(rota)
-  await page.waitForLoadState('networkidle', { timeout: 20000 }).catch(() => {})
+  // networkidle não funciona com o Vite dev (websocket de HMR sempre aberto).
+  await page.goto(rota, { waitUntil: 'load' })
+  await esperarSplash(page)
+  await esperarConteudo(page)
   await aplicarTema(page, tema)
-  await page.waitForTimeout(400)
+  await page.waitForTimeout(300)
   const medida = await medirLayout(page)
   const arquivo = `${PASTA}/${nomeArquivo(rota)}__${largura.nome}__${tema}.png`
   await page.screenshot({ path: arquivo, fullPage: true })
@@ -39,7 +41,8 @@ async function visitar(page, rota, largura, tema) {
 test('páginas públicas', async ({ page }) => {
   await page.addInitScript(() => { try { localStorage.setItem('almeida_apresentacao_publica_vista', '1') } catch { /* */ } })
   for (const rota of publicas) {
-    for (const largura of [LARGURAS[1], LARGURAS[6]]) {
+    // Públicas: todas as larguras no claro e 390/1440 no escuro.
+    for (const largura of LARGURAS) {
       const m = await visitar(page, rota, largura, 'claro')
       expect.soft(m.quebrou, `${rota} @${largura.nome}: tela "Algo deu errado"`).toBe(false)
       expect.soft(m.rolagemHorizontal, `${rota} @${largura.nome}: rolagem horizontal`).toBe(false)
@@ -48,6 +51,7 @@ test('páginas públicas', async ({ page }) => {
 })
 
 test('páginas autenticadas — todas as larguras (claro) e 390/1440 (escuro)', async ({ page }) => {
+  test.skip(!temCredenciais(), 'Sem conta de teste no DEV: cadastro do DEV falha ao enviar e-mail de confirmação')
   await entrar(page)
   for (const rota of privadas) {
     for (const largura of LARGURAS) {

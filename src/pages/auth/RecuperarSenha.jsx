@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { CircleDollarSign, Mail, AlertCircle, CheckCircle2, ArrowLeft } from 'lucide-react'
+import { Mail, AlertCircle, CheckCircle2, ArrowLeft } from 'lucide-react'
 import { useAuth } from '../../contexts/AuthContext'
 import LogoMarca from '../../components/LogoMarca'
 
@@ -62,10 +62,11 @@ export default function RecuperarSenha() {
 
               <form onSubmit={handleSubmit} className="space-y-4">
                 <div>
-                  <label className="label">E-mail</label>
+                  <label htmlFor="af-rec-email" className="label">E-mail</label>
                   <div className="relative">
                     <Mail size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
                     <input
+                      id="af-rec-email"
                       type="email"
                       value={email}
                       onChange={e => setEmail(e.target.value)}
@@ -115,5 +116,7 @@ function traduzirErro(msg) {
     return 'Muitas tentativas. Aguarde alguns minutos e tente novamente.'
   if (m.includes('invalid email') || m.includes('unable to validate'))
     return 'E-mail inválido. Verifique e tente novamente.'
+  if (m.includes('sending') && m.includes('email'))
+    return 'Não conseguimos enviar o e-mail agora. Tente de novo em alguns minutos.'
   return 'Erro ao enviar o e-mail. Tente novamente.'
 }

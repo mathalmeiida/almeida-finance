@@ -92,12 +92,12 @@ export default function Cadastro() {
 
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
-              <label className="label">Nome</label>
+              <label htmlFor="af-cad-nome" className="label">Nome</label>
               <div className="relative">
                 <User size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
                 <input
                   type="text"
-                  name="nome"
+                  id="af-cad-nome" name="nome"
                   value={form.nome}
                   onChange={handleChange}
                   placeholder="Seu nome"
@@ -109,12 +109,12 @@ export default function Cadastro() {
             </div>
 
             <div>
-              <label className="label">E-mail</label>
+              <label htmlFor="af-cad-email" className="label">E-mail</label>
               <div className="relative">
                 <Mail size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
                 <input
                   type="email"
-                  name="email"
+                  id="af-cad-email" name="email"
                   value={form.email}
                   onChange={handleChange}
                   placeholder="seu@email.com"
@@ -130,12 +130,12 @@ export default function Cadastro() {
             </div>
 
             <div>
-              <label className="label">Senha</label>
+              <label htmlFor="af-cad-senha" className="label">Senha</label>
               <div className="relative">
                 <Lock size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
                 <input
                   type={mostrarSenha ? 'text' : 'password'}
-                  name="senha"
+                  id="af-cad-senha" name="senha"
                   value={form.senha}
                   onChange={handleChange}
                   placeholder="Mínimo 6 caracteres"
@@ -146,9 +146,11 @@ export default function Cadastro() {
                 <button
                   type="button"
                   onClick={() => setMostrarSenha(v => !v)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                  aria-label={mostrarSenha ? 'Ocultar senha' : 'Mostrar senha'}
+                  aria-pressed={mostrarSenha}
+                  className="absolute right-0 top-1/2 -translate-y-1/2 w-11 h-11 flex items-center justify-center rounded-lg text-gray-400 hover:text-gray-600"
                 >
-                  {mostrarSenha ? <EyeOff size={16} /> : <Eye size={16} />}
+                  {mostrarSenha ? <EyeOff size={18} /> : <Eye size={18} />}
                 </button>
               </div>
               {/* Indicador de força da senha */}
@@ -172,12 +174,12 @@ export default function Cadastro() {
             </div>
 
             <div>
-              <label className="label">Confirmar senha</label>
+              <label htmlFor="af-cad-confirmar" className="label">Confirmar senha</label>
               <div className="relative">
                 <Lock size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
                 <input
                   type={mostrarSenha ? 'text' : 'password'}
-                  name="confirmarSenha"
+                  id="af-cad-confirmar" name="confirmarSenha"
                   value={form.confirmarSenha}
                   onChange={handleChange}
                   placeholder="Repita a senha"
@@ -269,7 +271,9 @@ function traduzirErro(msg) {
     return 'A senha deve ter pelo menos 6 caracteres.'
   if (m.includes('unable to validate email'))
     return 'E-mail inválido. Verifique e tente novamente.'
-  if (m.includes('too many requests'))
+  if (m.includes('too many requests') || m.includes('rate limit'))
     return 'Muitas tentativas. Aguarde alguns minutos.'
+  if (m.includes('sending confirmation email') || m.includes('confirmation email'))
+    return 'Não conseguimos enviar o e-mail de confirmação agora. Tente de novo em alguns minutos.'
   return 'Erro ao criar conta. Tente novamente.'
 }

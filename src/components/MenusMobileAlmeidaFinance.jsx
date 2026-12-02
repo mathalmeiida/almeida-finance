@@ -1,7 +1,7 @@
 import React, { useEffect } from 'react'
 import {
   X, ReceiptText, TrendingUp, CreditCard, UtensilsCrossed,
-  UserRound, Settings, Grid2X2, CircleHelp, Info, LogOut, ChevronRight,
+  UserRound, Settings, Grid2X2, CircleHelp, Info, LogOut, ChevronRight, Users, Sparkles,
 } from 'lucide-react'
 
 /**
@@ -36,39 +36,15 @@ export default function MenusMobileAlmeidaFinance({ aberto, onFechar, onNavigate
   ]
 
   // ── Itens do menu "Mais" — cada opção tem rota própria ──────────────────
+  // Mesma lista, ordem e textos da página /mais (um ícone diferente por opção).
   const itensMais = [
-    { titulo: 'Usuários e acessos', detalhe: 'Pessoal, família e empresas', Icone: UserRound, rota: '/acessos' },
-    { titulo: 'Planos e assinatura', detalhe: 'Conheça os planos', Icone: Settings, rota: '/planos' },
-    {
-      titulo: 'Meu perfil',
-      detalhe: 'Dados pessoais e segurança',
-      Icone: UserRound,
-      rota: '/mais/perfil',
-    },
-    {
-      titulo: 'Configurações',
-      detalhe: 'Tema, notificações e preferências',
-      Icone: Settings,
-      rota: '/configuracoes',
-    },
-    {
-      titulo: 'Todas as funcionalidades',
-      detalhe: 'Acessar os recursos do app',
-      Icone: Grid2X2,
-      rota: '/mais/funcionalidades',
-    },
-    {
-      titulo: 'Ajuda & feedback',
-      detalhe: 'Dúvidas, suporte e sugestões',
-      Icone: CircleHelp,
-      rota: '/mais/ajuda',
-    },
-    {
-      titulo: 'Sobre o Almeida Finance',
-      detalhe: 'Informações do aplicativo',
-      Icone: Info,
-      rota: '/mais/sobre',
-    },
+    { titulo: 'Meu perfil', detalhe: 'Seu nome, foto e senha', Icone: UserRound, rota: '/mais/perfil' },
+    { titulo: 'Configurações', detalhe: 'Tema, avisos e preferências', Icone: Settings, rota: '/configuracoes' },
+    { titulo: 'Todas as funcionalidades', detalhe: 'Veja tudo o que o app faz', Icone: Grid2X2, rota: '/mais/funcionalidades' },
+    { titulo: 'Usuários e acessos', detalhe: 'Pessoal, família e empresa', Icone: Users, rota: '/acessos' },
+    { titulo: 'Planos e assinatura', detalhe: 'Conheça os planos', Icone: Sparkles, rota: '/planos' },
+    { titulo: 'Ajuda e sugestões', detalhe: 'Tire dúvidas ou fale com a gente', Icone: CircleHelp, rota: '/mais/ajuda' },
+    { titulo: 'Sobre o Almeida Finance', detalhe: 'Versão e informações do app', Icone: Info, rota: '/mais/sobre' },
   ]
 
   const itens = ehAdicionar ? itensAdicionar : itensMais

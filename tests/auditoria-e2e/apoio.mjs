@@ -1,5 +1,5 @@
 // Apoio da auditoria E2E: rotas, login e medições de layout.
-import { readFileSync } from 'node:fs'
+import { readFileSync, existsSync } from 'node:fs'
 
 // Rotas estáticas declaradas em src/App.jsx (as com parâmetro ficam de fora).
 // Rotas públicas de token (redefinir senha, callback) não fazem sentido logado.
@@ -27,6 +27,18 @@ export const LARGURAS = [
   { nome: '1920', width: 1920, height: 1080, mobile: false },
 ]
 
+// Lê a conta de teste de .env.auditoria.local (gerado por
+// tests/ferramentas/criar-conta-teste-dev.mjs) quando não vier do ambiente.
+if (!process.env.AF_E2E_EMAIL && existsSync('.env.auditoria.local')) {
+  const s = readFileSync('.env.auditoria.local', 'utf8')
+  process.env.AF_E2E_EMAIL = (/^AF_E2E_EMAIL=(.+)$/m.exec(s) || [])[1] || ''
+  process.env.AF_E2E_SENHA = (/^AF_E2E_SENHA=(.+)$/m.exec(s) || [])[1] || ''
+}
+
+export function temCredenciais() {
+  return Boolean(process.env.AF_E2E_EMAIL && process.env.AF_E2E_SENHA)
+}
+
 export function credenciais() {
   const email = process.env.AF_E2E_EMAIL
   const senha = process.env.AF_E2E_SENHA
@@ -47,6 +59,7 @@ export async function entrar(page) {
     try { localStorage.setItem('almeida_apresentacao_publica_vista', '1') } catch { /* */ }
   })
   await page.goto('/login')
+  await esperarSplash(page)
   await page.locator('#af-login-email').fill(email)
   await page.locator('#af-login-senha').fill(senha)
   await page.getByRole('button', { name: /^Entrar/ }).click()
@@ -57,6 +70,23 @@ export async function entrar(page) {
     if (await pessoal.count()) await pessoal.first().click()
     await page.waitForURL(u => !/\/ambientes/.test(u.pathname), { timeout: 30000 }).catch(() => {})
   }
+}
+
+// O app mostra o splash (logo + barra) por ~2 s a cada carregamento completo.
+// Espera ele sair antes de medir/fotografar.
+export async function esperarSplash(page) {
+  await page.waitForFunction(
+    () => !document.querySelector('.animate-splash-logo') && !document.getElementById('splash-inicial'),
+    null, { timeout: 15000 }
+  ).catch(() => {})
+}
+
+// Espera sair o esqueleto de carregamento da rota e os spinners principais.
+export async function esperarConteudo(page) {
+  await page.waitForFunction(
+    () => !document.querySelector('.af-rota-fb') && !document.querySelector('main .animate-spin'),
+    null, { timeout: 10000 }
+  ).catch(() => {})
 }
 
 // Aplica o tema sem gravar no perfil (não altera dados do usuário).

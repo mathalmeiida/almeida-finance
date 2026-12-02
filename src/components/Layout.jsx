@@ -310,14 +310,17 @@ export default function Layout({ children }) {
         )}
         {/* Barra de voltar no DESKTOP (que não tem header). Só fora da Home. */}
         {!ehHome && (
-          <div className="hidden md:block px-8 pt-6">
-            <button
-              onClick={voltar}
-              aria-label="Voltar"
-              className="inline-flex items-center gap-1.5 text-sm font-medium text-gray-500 hover:text-gray-900 transition-colors"
-            >
-              <ArrowLeft size={18} /> Voltar
-            </button>
+          // Mesma margem e largura máxima do <main>: o "Voltar" alinha com o título.
+          <div className="hidden md:block px-6 xl:px-8 pt-6">
+            <div className="af-voltar-desktop mx-auto">
+              <button
+                onClick={voltar}
+                aria-label="Voltar"
+                className="inline-flex items-center gap-1.5 text-sm font-medium text-gray-500 hover:text-gray-900 transition-colors"
+              >
+                <ArrowLeft size={18} /> Voltar
+              </button>
+            </div>
           </div>
         )}
         {/* Conteúdo da página. No mobile reserva espaço para a barra inferior.

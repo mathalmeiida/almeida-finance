@@ -966,6 +966,32 @@
   }
 }
 
+/* Padrão único das páginas internas (dentro do Layout):
+   - a margem lateral é a do <main> (16px celular, 24px tablet, 32px desktop);
+     o .af-container não soma outra margem por cima (antes o celular perdia
+     32px de largura nas páginas que usavam a classe);
+   - toda página tem a mesma largura máxima e fica centralizada, com ou sem
+     .af-container (antes as páginas sem a classe esticavam até a borda em
+     monitores grandes). */
+.af-app-layout main .af-container {
+  padding-left: 0;
+  padding-right: 0;
+}
+@media (min-width: 1024px) {
+  .af-app-layout main > *,
+  .af-voltar-desktop {
+    max-width: 1280px;
+    margin-left: auto;
+    margin-right: auto;
+  }
+}
+@media (min-width: 1440px) {
+  .af-app-layout main > *,
+  .af-voltar-desktop {
+    max-width: 1440px;
+  }
+}
+
 /* Grid adaptativo para cards de resumo */
 .af-summary-grid {
   display: grid;
