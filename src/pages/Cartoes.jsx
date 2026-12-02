@@ -15,6 +15,7 @@ import HistoricoPagamentos from '../components/HistoricoPagamentos'
 import InputMoeda from '../components/InputMoeda'
 import ImportacaoInteligente from './ImportacaoInteligente'
 import { CORES_CARTAO } from '../lib/coresCartao'
+import { limiteDisponivel as limiteDisponivelCartao } from '../lib/regrasFinanceiras'
 import { formatCurrency, formatDate, labelMes, hojeISO } from '../lib/utils'
 import { useNotificacao } from '../contexts/NotificacaoContext'
 import { useErroAmigavel } from '../lib/errosAmigaveis'
@@ -389,7 +390,7 @@ const {
   const comprometido = limiteComprometido(compras, cartao.dia_fechamento, hoje, {
     cartaoId: cartao.id, parcelamentos: parcelamentosDoCartao, faturasInformadas,
   })
-  const limiteDisponivelCartao = Math.max(0, Number(cartao.limite_total) - comprometido)
+  const limiteDisponivelDoCartao = limiteDisponivelCartao(cartao.limite_total, comprometido)
   const pctUsado = Number(cartao.limite_total) > 0
     ? Math.min(100, Math.round((comprometido / Number(cartao.limite_total)) * 100))
     : 0
@@ -700,7 +701,7 @@ function iniciarEdicao(linha) {
           <div className="flex items-center justify-between text-xs">
             <span className="text-gray-500">Limite disponível</span>
             <span className="font-semibold text-gray-900">
-              {formatCurrency(limiteDisponivelCartao)}
+              {formatCurrency(limiteDisponivelDoCartao)}
               <span className="text-gray-400 font-normal"> / {formatCurrency(cartao.limite_total)}</span>
             </span>
           </div>
@@ -1113,7 +1114,7 @@ function CardCartao({ cartao, compras, parcelamentos = [], faturasInformadas = [
   const comprometido = limiteComprometido(compras, cartao.dia_fechamento, hoje, {
     cartaoId: cartao.id, parcelamentos, faturasInformadas,
   })
-  const disponivel = Math.max(0, Number(cartao.limite_total) - comprometido)
+  const disponivel = limiteDisponivelCartao(cartao.limite_total, comprometido)
   return (
     <div className="card group">
       <div className="flex items-start justify-between gap-3">
@@ -1210,7 +1211,7 @@ export default function Cartoes() {
   const faturasMes = cartoes.reduce((acc, c) => acc + faturaMesAtualCartao(c), 0)
   const limiteTotal = cartoes.reduce((acc, c) => acc + Number(c.limite_total), 0)
   const limiteDisponivel = cartoes.reduce((acc, c) =>
-    acc + Math.max(0, Number(c.limite_total) - limiteComprometido(comprasPorCartao(c.id), c.dia_fechamento, hoje, {
+    acc + limiteDisponivelCartao(c.limite_total, limiteComprometido(comprasPorCartao(c.id), c.dia_fechamento, hoje, {
       cartaoId: c.id, parcelamentos: parcelamentosPorCartao(c.id), faturasInformadas,
     })), 0)
   function abrirNovo() { setCartaoEditando(null); setModalCartao(true) }

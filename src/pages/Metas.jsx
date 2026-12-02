@@ -16,10 +16,12 @@ import { useDesfazer } from '../contexts/DesfazerContext'
 import { BarraDesfazer } from '../hooks/useDesfazer'
 import BotaoOcultarValores from '../components/BotaoOcultarValores'
 import { SkeletonLista } from '../components/Skeleton'
+import { progressoMeta } from '../lib/regrasFinanceiras'
 
 const CORES_PRESET = ['#059669', '#2563eb', '#7c3aed', '#d97706', '#dc2626', '#0891b2', '#be185d']
 const numero = value => Number(value) || 0
-const progresso = (atual, objetivo) => objetivo > 0 ? Math.min(100, Math.max(0, atual / objetivo * 100)) : 0
+// Fonte única do progresso (src/lib/regrasFinanceiras.js, testada).
+const progresso = (atual, objetivo) => progressoMeta(atual, objetivo).percentual
 
 // Ícone/rótulo de "categoria" derivados do NOME da meta (apenas visual — não há
 // coluna de categoria na tabela; nada é inventado/persistido). Fallback: Target.
