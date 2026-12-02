@@ -22,7 +22,7 @@ import { useAuth } from '../contexts/AuthContext'
 import { useOcultarValores } from '../contexts/OcultarValoresContext'
 import InputMoeda from '../components/InputMoeda'
 import SeletorCategoriaModerno from '../components/SeletorCategoriaModerno'
-import { formatCurrency, exibirMoeda, FORMAS_PAGAMENTO, hojeISO as hojeISOBrasil, hojeDateBrasil } from '../lib/utils'
+import { formatCurrency, exibirMoeda, FORMAS_PAGAMENTO, hojeISO as hojeISOBrasil, hojeDateBrasil, isoLocal, dataNoMes, diasPlanejamento } from '../lib/utils'
 import { classificarDespesa } from '../lib/classificarDespesa'
 import { parcelaCompraNoMes, totalFaturaPendente } from '../lib/faturaCartao'
 import Modal from '../components/Modal'
@@ -519,29 +519,12 @@ function ResumoProjecao({ projecao }) {
 // (A tabela de 12 meses foi substituída pelo "Horizonte financeiro" — fluxo de
 //  caixa diário — em src/components/HorizonteFinanceiro.jsx.)
 
-// Dias restantes no mês, incluindo hoje
-function diasRestantesNoMes(ref = new Date()) {
-  const ultimoDia = new Date(ref.getFullYear(), ref.getMonth() + 1, 0).getDate()
-  return ultimoDia - ref.getDate() + 1
-}
-
 // Cálculo do limite diário ("Você pode gastar por dia"). FONTE ÚNICA — usada
 // pelo card "Quanto posso gastar?" e pela confirmação do gasto rápido, para
 // nunca divergirem. Mesma fórmula de sempre: auto = (receita − reserva −
 // compromissos)/dias; manual = valor fixo definido pelo usuário.
 // Dias de consumo: inclui hoje, exclui o dia da próxima receita.
 // Sem receita futura, inclui o último dia do mês.
-function diasPlanejamento(hoje, dataProximaReceita) {
-  const inicio = Date.UTC(hoje.getFullYear(), hoje.getMonth(), hoje.getDate())
-  const fallback = Date.UTC(hoje.getFullYear(), hoje.getMonth() + 1, 1)
-  let fim = fallback
-  if (typeof dataProximaReceita === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(dataProximaReceita)) {
-    const candidato = Date.parse(dataProximaReceita + 'T00:00:00Z')
-    if (Number.isFinite(candidato) && candidato > inicio) fim = candidato
-  }
-  return Math.max(1, Math.round((fim - inicio) / 86400000))
-}
-
 function calcularLimiteDiario({ reservaPct, baseLivre, ...dados }) {
   return derivarResumoGastar({ ...dados, pct: reservaPct, saldoSeguroHoje: baseLivre }).limiteExibido
 }
@@ -885,7 +868,7 @@ function CardQuantoPossoGastar({
                 style={{ background: p.bg, color: p.txtPri, border: `1px solid ${p.border}` }}
                 className="flex-1 rounded-lg px-3 py-1.5 text-sm focus:outline-none" />
               <button type="submit" style={{ background: p.accent, color: '#FFF' }}
-                className="text-xs font-semibold px-3 rounded-lg">OK</button>
+                className="text-xs font-semibold px-3 rounded-lg">Aplicar</button>
             </form>
           )}
           <p style={{ color: p.txtMuted }} className="text-xs">
@@ -1028,7 +1011,7 @@ function CardQuantoPossoGastar({
       {/* ── 7. Ações do modo manual ── */}
       {ehManual && (
         <div className="flex flex-wrap gap-2">
-          <button onClick={onEditarLimite} type="button"
+          <button aria-label="Editar" onClick={onEditarLimite} type="button"
             style={{ background: p.accent, color: '#FFF' }}
             className="flex items-center justify-center gap-2 text-sm font-semibold px-4 py-2.5 rounded-xl transition-colors">
             <Pencil size={14} /> {limiteManualNum > 0 ? 'Ajustar limite' : 'Definir limite'}
@@ -1720,7 +1703,7 @@ function CardGastoHoje({
             </button>
           ) : <span />}
           {mostrarCheckin && (
-            <button
+            <button aria-label="Confirmar"
               onClick={onNaoGasteiHoje}
               disabled={jaFezCheckin}
               className={`inline-flex items-center justify-center gap-1.5 font-medium text-xs lg:text-sm px-3 py-1.5 lg:px-4 lg:py-2 rounded-lg border transition-colors flex-shrink-0 ${
@@ -1918,7 +1901,7 @@ export default function Dashboard() {
   const [paginaAtalhos, setPaginaAtalhos] = useState(0)
   const atalhosMobileRef = useRef(null)
   const [diaSelecionadoHome, setDiaSelecionadoHome] = useState(null)
-  const { perfil, atualizarPreferenciasLimite, somenteLeitura, usuario, idUsuarioLogado, corTema } = useAuth()
+  const { perfil, atualizarPreferenciasLimite, somenteLeitura, usuario, idUsuarioLogado, corTema, recarregarPerfil } = useAuth()
   const { ocultar, alternar } = useOcultarValores()
 
   // ── Preferência independente do calendário (Configurações → Aparência dos calendários) ──
@@ -2328,8 +2311,8 @@ const carregandoLimite = carregando
         const diaVenc = Number(c.dia_vencimento)
         if (!(diaVenc >= 1 && diaVenc <= 31)) return null
         // Próxima ocorrência do dia de vencimento a partir de amanhã.
-        let venc = new Date(base.getFullYear(), base.getMonth(), diaVenc)
-        if (venc <= base) venc = new Date(base.getFullYear(), base.getMonth() + 1, diaVenc)
+        let venc = dataNoMes(base.getFullYear(), base.getMonth(), diaVenc)
+        if (venc <= base) venc = dataNoMes(base.getFullYear(), base.getMonth() + 1, diaVenc)
         const diffDias = Math.round((venc - base) / 86400000)
         if (diffDias < 1 || diffDias > limiteDias) return null
         const comprasDoCartao = (comprasCartao || []).filter(cp => cp.cartao_id === c.id)
@@ -2889,7 +2872,7 @@ const carregandoLimite = carregando
                 <p className="text-xl font-bold text-white leading-tight">
                   {exibirMoeda(Math.max(0, limiteHoje), ocultar)}
                 </p>
-                <button type="button" onClick={alternar} className="text-white/80 hover:text-white">
+                <button type="button" aria-label="Mostrar ou ocultar valores" onClick={alternar} className="text-white/80 hover:text-white">
                   {ocultar ? <EyeOff size={16}/> : <Eye size={16}/>}
                 </button>
               </div>
@@ -2908,12 +2891,12 @@ const carregandoLimite = carregando
           const addDot = (iso,cor) => { if(!dotsMapa[iso]) dotsMapa[iso]=new Set(); dotsMapa[iso].add(cor) }
           ;(receitasCalendario||[]).forEach(r=>r.data&&addDot(r.data,'#22c55e'))
           ;(despesasCalendario||[]).forEach(d=>d.data&&addDot(d.data,'#ef4444'))
-          ;(cartoes||[]).forEach(c=>{ if(!c.dia_vencimento) return; addDot(`${String(ano).padStart(4,'0')}-${String(mes+1).padStart(2,'0')}-${String(c.dia_vencimento).padStart(2,'0')}`,'#eab308') })
-          ;(proximos7Dias||[]).forEach(p=>{ if(p.diffDias>=1){const d=new Date(hoje2);d.setDate(d.getDate()+p.diffDias);addDot(d.toISOString().slice(0,10),'#a855f7')} })
-          const hojeISO2=hoje2.toISOString().slice(0,10), prev=new Date(ano,mes,0).getDate()
-          const cels=[]; for(let i=offset-1;i>=0;i--) cels.push({dia:prev-i,outro:true,iso:new Date(ano,mes-1,prev-i).toISOString().slice(0,10)})
+          ;(cartoes||[]).forEach(c=>{ if(!c.dia_vencimento) return; addDot(isoLocal(dataNoMes(ano,mes,c.dia_vencimento)),'#eab308') })
+          ;(proximos7Dias||[]).forEach(p=>{ if(p.diffDias>=1){const d=new Date(hoje2);d.setDate(d.getDate()+p.diffDias);addDot(isoLocal(d),'#a855f7')} })
+          const hojeISO2=isoLocal(hoje2), prev=new Date(ano,mes,0).getDate()
+          const cels=[]; for(let i=offset-1;i>=0;i--) cels.push({dia:prev-i,outro:true,iso:isoLocal(new Date(ano,mes-1,prev-i))})
           for(let i=1;i<=totalDias;i++) cels.push({dia:i,outro:false,iso:`${String(ano).padStart(4,'0')}-${String(mes+1).padStart(2,'0')}-${String(i).padStart(2,'0')}`})
-          const resto=(7-(cels.length%7))%7; for(let i=1;i<=resto;i++) cels.push({dia:i,outro:true,iso:new Date(ano,mes+1,i).toISOString().slice(0,10)})
+          const resto=(7-(cels.length%7))%7; for(let i=1;i<=resto;i++) cels.push({dia:i,outro:true,iso:isoLocal(new Date(ano,mes+1,i))})
           return (
             <div className="af-home-calendar-mobile bg-white rounded-2xl p-3 shadow-sm">
               <div className="flex items-center justify-between mb-2">
@@ -3061,7 +3044,7 @@ const carregandoLimite = carregando
         <div className="af-summary-grid af-section-spacing">
           <div className="af-hcard af-home-balance">
             <div className="flex items-center justify-between mb-2"><span className="af-ht2 flex items-center gap-2"><Wallet size={18}/> Saldo disponível</span>
-              <div className="flex items-center gap-2"><button type="button" onClick={alternar} className="text-[#D4A8B6]">{ocultar?<EyeOff size={14}/>:<Eye size={14}/>}</button>{!somenteLeitura&&<button type="button" onClick={()=>setModalSaldo(true)} className="text-[#C4507A]"><Pencil size={13}/></button>}</div>
+              <div className="flex items-center gap-2"><button type="button" aria-label="Mostrar ou ocultar valores" onClick={alternar} className="text-[#D4A8B6]">{ocultar?<EyeOff size={14}/>:<Eye size={14}/>}</button>{!somenteLeitura&&<button type="button" onClick={()=>setModalSaldo(true)} className="text-[#C4507A]"><Pencil size={13}/></button>}</div>
             </div>
             <p className="text-xl font-bold text-white">{carregando?'...':saldoConfigurado?exibirMoeda(saldoDisponivelAgora,ocultar):'Não configurado'}</p>
           </div>
@@ -3108,12 +3091,12 @@ const carregandoLimite = carregando
             const dotsMapa={}; const addDot=(iso,cor)=>{if(!dotsMapa[iso])dotsMapa[iso]=new Set();dotsMapa[iso].add(cor)}
             ;(receitasCalendario||[]).forEach(r=>r.data&&addDot(r.data,'#22c55e'))
             ;(despesasCalendario||[]).forEach(d=>d.data&&addDot(d.data,'#ef4444'))
-            ;(cartoes||[]).forEach(c=>{if(!c.dia_vencimento)return;addDot(`${String(ano).padStart(4,'0')}-${String(mes+1).padStart(2,'0')}-${String(c.dia_vencimento).padStart(2,'0')}`,'#eab308')})
-            ;(proximos7Dias||[]).forEach(p=>{if(p.diffDias>=1){const d=new Date(hoje2);d.setDate(d.getDate()+p.diffDias);addDot(d.toISOString().slice(0,10),'#a855f7')}})
-            const hojeISO2=hoje2.toISOString().slice(0,10),prev=new Date(ano,mes,0).getDate()
-            const cels=[];for(let i=offset-1;i>=0;i--)cels.push({dia:prev-i,outro:true,iso:new Date(ano,mes-1,prev-i).toISOString().slice(0,10)})
+            ;(cartoes||[]).forEach(c=>{if(!c.dia_vencimento)return;addDot(isoLocal(dataNoMes(ano,mes,c.dia_vencimento)),'#eab308')})
+            ;(proximos7Dias||[]).forEach(p=>{if(p.diffDias>=1){const d=new Date(hoje2);d.setDate(d.getDate()+p.diffDias);addDot(isoLocal(d),'#a855f7')}})
+            const hojeISO2=isoLocal(hoje2),prev=new Date(ano,mes,0).getDate()
+            const cels=[];for(let i=offset-1;i>=0;i--)cels.push({dia:prev-i,outro:true,iso:isoLocal(new Date(ano,mes-1,prev-i))})
             for(let i=1;i<=totalDias;i++)cels.push({dia:i,outro:false,iso:`${String(ano).padStart(4,'0')}-${String(mes+1).padStart(2,'0')}-${String(i).padStart(2,'0')}`})
-            const resto=(7-(cels.length%7))%7;for(let i=1;i<=resto;i++)cels.push({dia:i,outro:true,iso:new Date(ano,mes+1,i).toISOString().slice(0,10)})
+            const resto=(7-(cels.length%7))%7;for(let i=1;i<=resto;i++)cels.push({dia:i,outro:true,iso:isoLocal(new Date(ano,mes+1,i))})
             return (
               <div className="af-cal-home af-calendar-wrapper flex flex-col" style={{minHeight:'clamp(340px, 46vh, 460px)',...(calEscuro ? {'--af-home-light':'#21121F','--af-home-panel':'#2B171F','--af-home-border':'#502838'} : {'--af-home-light':'#FFFFFF','--af-home-panel':'#FFF5F7','--af-home-border':'#E5BAC4'})}}>
                 <div className="flex flex-wrap items-center justify-between gap-2 mb-3">

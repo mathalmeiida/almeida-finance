@@ -351,17 +351,17 @@ function FormInvestimento({ inicial, onSalvar, onCancelar, salvando }) {
 
             <div>
 
-              <label className="label">Indexador <span className="text-gray-400">(opcional)</span></label>
+              <label className="label">Como rende (índice) <span className="text-gray-400">(opcional)</span></label>
 
               <input className="input" value={form.indexador}
 
-                onChange={e => setForm(p => ({ ...p, indexador: e.target.value }))} placeholder="CDI, IPCA, PREFIXADO" />
+                onChange={e => setForm(p => ({ ...p, indexador: e.target.value }))} placeholder="Ex.: CDI, IPCA ou taxa fixa" />
 
             </div>
 
             <div>
 
-              <label className="label">Taxa contratada <span className="text-gray-400">(opcional)</span></label>
+              <label className="label">Taxa combinada <span className="text-gray-400">(opcional)</span></label>
 
               <input className="input" value={form.taxa_contratada}
 
@@ -385,7 +385,7 @@ function FormInvestimento({ inicial, onSalvar, onCancelar, salvando }) {
 
             <div>
 
-              <label className="label">Liquidez <span className="text-gray-400">(opcional)</span></label>
+              <label className="label">Quando posso resgatar <span className="text-gray-400">(opcional)</span></label>
 
               <input className="input" value={form.liquidez}
 

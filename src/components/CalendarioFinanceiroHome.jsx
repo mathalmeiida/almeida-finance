@@ -199,7 +199,7 @@ export default function CalendarioFinanceiroHome({
           </div>
           <div className="min-w-0">
             <h2 className="af-calendar-heading text-base font-semibold">Calendário financeiro</h2>
-            <p className="af-calendar-muted text-xs">Seu fluxo de caixa, dia a dia</p>
+            <p className="af-calendar-muted text-xs">O que entra e sai, dia a dia</p>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-slate-400">

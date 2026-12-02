@@ -96,7 +96,7 @@ export default function Calendario() {
       <div className="bg-white border-b sticky top-0 z-10">
         <div className="max-w-7xl mx-auto px-4 py-4">
           <div className="flex items-center justify-between mb-3">
-            <button onClick={voltar} className="p-2 hover:bg-gray-100 rounded-lg">
+            <button aria-label="Voltar" onClick={voltar} className="p-2 hover:bg-gray-100 rounded-lg">
               <ArrowLeft size={20} />
             </button>
             <h1 className="text-lg font-bold">Calendário Financeiro</h1>
@@ -133,13 +133,13 @@ export default function Calendario() {
           
           {modoFamilia&&<div className="space-y-2 mb-3"><label className="label">Grupo familiar<select className="input" value={grupoSelecionado||''} onChange={e=>setParams({familia:e.target.value})}><option value="">Selecione um grupo</option>{grupos.map(g=><option key={g.id} value={g.id}>{g.nome}</option>)}</select></label><p className="text-xs text-gray-500">Despesas compartilhadas por data de registro, sem projeção de saldo pessoal.</p>{(erroFamilia||erroDivisoes)&&<p role="alert" className="text-sm text-red-600">{erroFamilia||erroDivisoes}</p>}{(carregandoFamilia||carregandoDivisoes)&&<p className="text-xs">Carregando grupo…</p>}<button className="btn-secondary" onClick={()=>setModoFamilia(false)}>Voltar ao calendário pessoal</button></div>}
           <div className="flex items-center justify-between">
-            <button onClick={mesAnterior} className="p-2 hover:bg-gray-100 rounded-lg">
+            <button aria-label="Anterior" onClick={mesAnterior} className="p-2 hover:bg-gray-100 rounded-lg">
               <ChevronLeft size={20} />
             </button>
             <span className="text-sm font-medium text-gray-700 capitalize min-w-[180px] text-center">
               {mesNome}
             </span>
-            <button onClick={mesSeguinte} className="p-2 hover:bg-gray-100 rounded-lg">
+            <button aria-label="Próximo" onClick={mesSeguinte} className="p-2 hover:bg-gray-100 rounded-lg">
               <ChevronRight size={20} />
             </button>
           </div>

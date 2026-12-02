@@ -3,107 +3,23 @@ import { Link } from 'react-router-dom'
 import { ArrowLeft, TrendingDown, Zap, Target, Calendar, Info, AlertCircle } from 'lucide-react'
 import { useParcelamentos } from '../hooks/useParcelamentos'
 import { formatCurrency } from '../lib/utils'
+import { montarDividas, compararComSemExtra } from '../lib/planejadorDividas'
 
 export default function PlanejadorDividas() {
   const { parcelamentos } = useParcelamentos()
   const [valorExtra, setValorExtra] = useState('')
   const [estrategia, setEstrategia] = useState('avalanche') // 'avalanche' | 'bola-de-neve'
 
-  // Filtrar apenas parcelamentos ativos (não quitados)
-  const dividasAtivas = useMemo(() => {
-    return parcelamentos
-      .filter(p => !p.quitado)
-      .map(p => {
-        const parcelasRestantes = p.numero_total_parcelas - (p.numero_parcelas_pagas || 0)
-        const totalRestante = parcelasRestantes * p.valor_parcela
-        
-        return {
-          id: p.id,
-          descricao: p.descricao,
-          valorParcela: Number(p.valor_parcela) || 0,
-          parcelasRestantes,
-          totalRestante,
-          // Juros estimado baseado no total vs parcelas (simplificado)
-          taxaJuros: p.numero_total_parcelas > 0 
-            ? ((p.valor_parcela * p.numero_total_parcelas) / (p.valor_parcela * p.numero_total_parcelas) - 1) * 100
-            : 0
-        }
-      })
-  }, [parcelamentos])
+  // Apenas dívidas que ainda têm parcelas a pagar (dados reais do hook de parcelamentos).
+  const dividasAtivas = useMemo(() => montarDividas(parcelamentos), [parcelamentos])
 
-  // Total de dívidas
   const totalDividas = dividasAtivas.reduce((acc, d) => acc + d.totalRestante, 0)
   const parcelaMensalTotal = dividasAtivas.reduce((acc, d) => acc + d.valorParcela, 0)
 
-  // Simular estratégias de pagamento
   const simulacao = useMemo(() => {
     if (!valorExtra || Number(valorExtra) <= 0 || dividasAtivas.length === 0) return null
-
-    const extra = Number(valorExtra)
-    let dividas = dividasAtivas.map(d => ({ ...d }))
-
-    // Ordenar conforme estratégia
-    if (estrategia === 'avalanche') {
-      // Prioriza dívidas com maior taxa de juros (simplificado: menor saldo restante = maior % de juros pago)
-      dividas.sort((a, b) => a.totalRestante - b.totalRestante)
-    } else {
-      // Bola de neve: menor saldo primeiro
-      dividas.sort((a, b) => a.totalRestante - b.totalRestante)
-    }
-
-    let meses = 0
-    let totalPago = 0
-    let extraDisponivel = extra
-    const ordemQuitacao = []
-
-    while (dividas.some(d => d.totalRestante > 0) && meses < 1200) { // limite 100 anos
-      meses++
-      
-      // Pagar parcelas mínimas de todas
-      dividas.forEach(d => {
-        if (d.totalRestante > 0) {
-          const pagamento = Math.min(d.valorParcela, d.totalRestante)
-          d.totalRestante -= pagamento
-          totalPago += pagamento
-        }
-      })
-
-      // Aplicar valor extra na primeira dívida não quitada (conforme estratégia)
-      let extraRestante = extraDisponivel
-      for (let d of dividas) {
-        if (d.totalRestante > 0 && extraRestante > 0) {
-          const pagamentoExtra = Math.min(extraRestante, d.totalRestante)
-          d.totalRestante -= pagamentoExtra
-          totalPago += pagamentoExtra
-          extraRestante -= pagamentoExtra
-
-          if (d.totalRestante === 0) {
-            ordemQuitacao.push({ nome: d.descricao, mes: meses })
-          }
-
-          break // Concentra no primeiro não quitado
-        }
-      }
-    }
-
-    // Tempo sem valor extra (apenas parcelas mínimas)
-    let mesesSemExtra = 0
-    dividasAtivas.forEach(d => {
-      mesesSemExtra = Math.max(mesesSemExtra, d.parcelasRestantes)
-    })
-
-    const economiaJuros = (parcelaMensalTotal * mesesSemExtra) - totalPago
-    const mesesEconomizados = mesesSemExtra - meses
-
-    return {
-      mesesParaQuitar: meses,
-      mesesSemExtra,
-      mesesEconomizados,
-      economiaJuros: Math.max(0, economiaJuros),
-      ordemQuitacao,
-      totalPago
-    }
-  }, [valorExtra, estrategia, dividasAtivas, parcelaMensalTotal])
+    return compararComSemExtra(dividasAtivas, Number(valorExtra), estrategia)
+  }, [valorExtra, estrategia, dividasAtivas])
 
   return (
     <div className="space-y-6">
@@ -207,10 +123,10 @@ export default function PlanejadorDividas() {
                       <Zap size={20} className={estrategia === 'avalanche' ? 'text-marca' : 'text-gray-400'} />
                       <div>
                         <p className="text-sm font-semibold text-gray-900 mb-1">
-                          Avalanche (Recomendado)
+                          Maior juros primeiro
                         </p>
                         <p className="text-xs text-gray-600">
-                          Prioriza dívidas com maior impacto financeiro. Economiza mais em juros.
+                          Começa pela dívida com juros mais altos (quando o juros está informado). É a que mais custa.
                         </p>
                       </div>
                     </div>
@@ -268,18 +184,6 @@ export default function PlanejadorDividas() {
                   </span>
                 </div>
 
-                {simulacao.economiaJuros > 0 && (
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <Zap size={18} className="text-green-600" />
-                      <span className="text-sm text-green-900">Economia estimada</span>
-                    </div>
-                    <span className="text-lg font-bold text-green-600">
-                      {formatCurrency(simulacao.economiaJuros)}
-                    </span>
-                  </div>
-                )}
-
                 {simulacao.ordemQuitacao.length > 0 && (
                   <div className="pt-3 border-t border-green-200">
                     <p className="text-xs font-semibold text-green-900 mb-2">Ordem de quitação:</p>
@@ -303,9 +207,9 @@ export default function PlanejadorDividas() {
         <div className="flex items-start gap-2">
           <Info size={16} className="text-gray-500 flex-shrink-0 mt-0.5" />
           <p className="text-xs text-gray-600 leading-relaxed">
-            <strong>Avalanche:</strong> prioriza dívidas menores (quitação mais rápida). 
-            <strong> Bola de neve:</strong> vitórias rápidas aumentam motivação.
-            Simulações são estimativas — juros reais podem variar.
+            <strong>Maior juros primeiro:</strong> quita antes a dívida com juros maiores (só funciona quando o juros foi informado; senão, começa pela menor).
+            <strong> Bola de neve:</strong> quita antes a menor dívida, para ganhar motivação.
+            O valor extra só encurta o prazo; a simulação não calcula juros nem desconto por antecipar.
           </p>
         </div>
       </div>

@@ -692,7 +692,7 @@ function FormFinanciamentoConsorcio({ tipo, onSalvar, onCancelar, carregando }) 
             <input type="checkbox" name="temContrato" checked={form.temContrato}
               onChange={(e) => setForm(p => ({ ...p, temContrato: e.target.checked }))} className="mt-0.5" />
             <span className="min-w-0">
-              <span className="block text-sm font-medium text-gray-900">Dados do contrato (para amortização)</span>
+              <span className="block text-sm font-medium text-gray-900">Dados do contrato (para pagar parcelas antecipadamente)</span>
               <span className="block text-xs text-gray-500 mt-0.5">
                 Opcional. Informe o saldo devedor e a taxa atuais para registrar amortizações e recalcular o cronograma.
               </span>
@@ -703,7 +703,7 @@ function FormFinanciamentoConsorcio({ tipo, onSalvar, onCancelar, carregando }) 
             <div className="mt-3 space-y-3">
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="label">Saldo devedor atual (R$)</label>
+                  <label className="label">Quanto ainda falta pagar (R$)</label>
                   <InputMoeda valor={form.saldoDevedor}
                     onChangeValor={(n) => setForm(p => ({ ...p, saldoDevedor: n }))} className="input" prefixo={null} />
                 </div>
@@ -886,7 +886,7 @@ function FormRegistrarAmortizacao({ parcelamento, onConfirmar, onCancelar, salva
 
       <div className="grid grid-cols-2 gap-3">
         <div>
-          <label className="label">Data da amortização</label>
+          <label className="label">Data do pagamento antecipado</label>
           <input type="date" value={data} onChange={(e) => { setData(e.target.value); setConfirmando(false) }} className="input" />
         </div>
         <div>

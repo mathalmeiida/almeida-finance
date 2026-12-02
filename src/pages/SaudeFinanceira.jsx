@@ -138,13 +138,9 @@ export default function SaudeFinanceira() {
             <p className="text-xs text-gray-500 mb-1">Reserva de emergência</p>
             <p className="text-2xl font-bold text-gray-900">{metricas.mesesReserva} meses</p>
           </div>
-          <div className="card text-center">
-            <p className="text-xs text-gray-500 mb-1">Contas vencidas</p>
-            <p className="text-2xl font-bold text-gray-900">{metricas.despesasVencidas}</p>
-          </div>
           {metricas.totalDividas > 0 && (
             <div className="card text-center">
-              <p className="text-xs text-gray-500 mb-1">Total em dívidas</p>
+              <p className="text-xs text-gray-500 mb-1">Falta pagar em parcelamentos</p>
               <p className="text-lg font-bold text-gray-900">{formatCurrency(metricas.totalDividas)}</p>
             </div>
           )}

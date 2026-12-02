@@ -2,10 +2,11 @@ import { useState, useEffect } from 'react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../contexts/AuthContext'
 import { bloquearSeConsultoria } from '../lib/consultoriaGuard'
-import { labelMes, hojeISO } from '../lib/utils'
+import { labelMes, hojeISO, isoLocal, dataNoMes } from '../lib/utils'
 import { classificarDespesa } from '../lib/classificarDespesa'
 import { amortizarSaldoDevedor } from '../lib/financiamento'
 import { calcularParcelas } from '../lib/calcularParcelas.js'
+import { traduzirErro } from '../lib/errosAmigaveis'
 export { calcularParcelas }
 
 /**
@@ -130,8 +131,8 @@ export function useParcelamentos() {
         // Mantém o dia da primeira_parcela e avança parcelasPagas meses.
         const proximoVencimento = ativo
           ? (() => {
-              const d = new Date(inicio.getFullYear(), inicio.getMonth() + parcelasPagas, inicio.getDate())
-              return d.toISOString().slice(0, 10)
+              // Dia 31 em mês de 30 dias vence no último dia do mês (não no mês seguinte).
+              return isoLocal(dataNoMes(inicio.getFullYear(), inicio.getMonth() + parcelasPagas, inicio.getDate()))
             })()
           : null
 
@@ -156,7 +157,7 @@ export function useParcelamentos() {
 
       setParcelamentos(enriquecidos)
     } catch (err) {
-      setErro(err.message)
+      setErro(traduzirErro(err))
     } finally {
       setCarregando(false)
     }

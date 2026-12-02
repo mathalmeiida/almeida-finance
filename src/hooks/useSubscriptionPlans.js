@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '../lib/supabase';
 
+import { traduzirErro } from '../lib/errosAmigaveis'
 export function useSubscriptionPlans() {
   const [planos, setPlanos] = useState([]);
   const [carregando, setCarregando] = useState(true);
@@ -26,7 +27,7 @@ export function useSubscriptionPlans() {
       setPlanos(data || []);
     } catch (err) {
       console.error('Erro ao carregar planos:', err);
-      setErro(err.message);
+      setErro(traduzirErro(err));
     } finally {
       setCarregando(false);
     }
@@ -114,7 +115,7 @@ export function useUserSubscription(userId) {
       setAssinatura(perfil);
     } catch (err) {
       console.error('Erro ao carregar assinatura:', err);
-      setErro(err.message);
+      setErro(traduzirErro(err));
     } finally {
       setCarregando(false);
     }

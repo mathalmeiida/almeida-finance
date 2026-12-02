@@ -5,6 +5,7 @@ import { bloquearSeConsultoria } from '../lib/consultoriaGuard'
 import { obterOuBuscar } from '../lib/queryCache'
 import { AMBIENTE_CACHE, invalidarDados } from '../lib/cacheDados'
 
+import { traduzirErro } from '../lib/errosAmigaveis'
 // Gera UUID v4 para chave de idempotência de UI (bloco de duplo-clique).
 // Usa crypto.randomUUID() quando disponível; fallback sem dependência externa.
 function gerarUUID() {
@@ -105,7 +106,7 @@ export function useInvestimentos() {
       setInvestimentos([...inv])
       setMovimentacoes([...mov])
     } catch (err) {
-      setErro(err.message)
+      setErro(traduzirErro(err))
       throw err
     } finally {
       setCarregando(false)

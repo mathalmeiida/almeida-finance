@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabase'
 import { useAuth } from '../contexts/AuthContext'
 import { bloquearSeConsultoria } from '../lib/consultoriaGuard'
 
+import { traduzirErro } from '../lib/errosAmigaveis'
 export function useMetas() {
   // LEITURAS usam idEfetivo (cliente no modo consultoria); ESCRITAS usam usuario.id.
   const { usuario, idEfetivo, modoConsultoria } = useAuth()
@@ -27,7 +28,7 @@ export function useMetas() {
       if (error) throw error
       setMetas(data || [])
     } catch (err) {
-      setErro(err.message)
+      setErro(traduzirErro(err))
     } finally {
       setCarregando(false)
     }

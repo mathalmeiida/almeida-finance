@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabase'
 import { useAuth } from '../contexts/AuthContext'
 import { bloquearSeConsultoria } from '../lib/consultoriaGuard'
 
+import { traduzirErro } from '../lib/errosAmigaveis'
 // Vínculos (alocações) entre metas e investimentos. Um vínculo é um RECORTE do
 // valor_atual de um investimento destinado a uma meta — não é aporte manual,
 // não movimenta dinheiro. A validação forte (soma não excede o saldo) é feita
@@ -39,7 +40,7 @@ export function useMetaInvestimentos() {
       setIndisponivel(false)
       setVinculos(data || [])
     } catch (err) {
-      setErro(err.message)
+      setErro(traduzirErro(err))
     } finally {
       setCarregando(false)
     }

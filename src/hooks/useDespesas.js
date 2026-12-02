@@ -7,6 +7,7 @@ import { hojeISO } from '../lib/utils'
 import { obterOuBuscar } from '../lib/queryCache'
 import { AMBIENTE_CACHE, invalidarDados } from '../lib/cacheDados'
 
+import { traduzirErro } from '../lib/errosAmigaveis'
 const CAMPOS = '*, categorias (id, nome, icone, cor)'
 
 export function frequenciaDaDespesa(d) {
@@ -148,7 +149,7 @@ export function useDespesas(mes, ano) {
       return data
     } catch (err) {
       console.error('[Despesas] Erro ao carregar:', err)
-      setErro(err.message || 'Erro ao carregar despesas')
+      setErro(traduzirErro(err))
       throw err
     } finally {
       setCarregando(false)
@@ -182,7 +183,7 @@ export function useDespesas(mes, ano) {
         '[Despesas] Erro ao carregar recorrentes:',
         err
       )
-      setErro(err.message || 'Erro nas recorrências')
+      setErro(traduzirErro(err))
       throw err
     }
   }, [idEfetivo])

@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabase'
 import { useAuth } from '../contexts/AuthContext'
 import { bloquearSeConsultoria } from '../lib/consultoriaGuard'
 
+import { traduzirErro } from '../lib/errosAmigaveis'
 /**
  * Compras de cartão do usuário.
  * Pode filtrar por cartaoId (ex: ao abrir a fatura de um cartão específico)
@@ -36,7 +37,7 @@ export function useComprasCartao(cartaoId = null) {
       if (error) throw error
       setCompras(data || [])
     } catch (err) {
-      setErro(err.message)
+      setErro(traduzirErro(err))
     } finally {
       setCarregando(false)
     }
