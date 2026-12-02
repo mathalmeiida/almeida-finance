@@ -3009,7 +3009,7 @@ const carregandoLimite = carregando
             </button>
             
             <button
-              onClick={() => navigate('/custo-vida')}
+              onClick={() => navigate('/custo-de-vida')}
               className="bg-white rounded-xl p-3 shadow-sm border border-gray-100 flex flex-col items-center gap-1.5 hover:shadow-md transition-shadow"
             >
               <div className="w-10 h-10 rounded-full flex items-center justify-center" style={{background: '#FFF5F7'}}>
@@ -3328,10 +3328,10 @@ const carregandoLimite = carregando
                                 <p className="font-bold text-lg text-red-600">{formatCurrency(n.valor)}</p>
                               </div>
                             )}
-                            <p className="text-xs text-gray-600">Confira as receitas, despesas e faturas previstas no Horizonte financeiro. O alerta é uma projeção, não uma cobrança.</p>
+                            <p className="text-xs text-gray-600">Confira as receitas, despesas e faturas previstas na Previsão do seu dinheiro. O alerta é uma previsão, não uma cobrança.</p>
                             <button type="button" className="w-full sm:w-auto btn-primary px-4 py-2 text-sm inline-flex items-center justify-center gap-2"
                               onClick={() => { setModalNotificacoes(false); setModalProjecao(true) }}>
-                              Ver no Horizonte financeiro <ArrowRight size={15} />
+                              Ver a previsão <ArrowRight size={15} />
                             </button>
                           </>
                         )}
@@ -3359,7 +3359,7 @@ const carregandoLimite = carregando
       {/* Modal: Horizonte financeiro (fluxo de caixa diário) — abre pelo "Ver detalhes".
           Painel mais largo (tamanho="lg") para os 5 indicadores do resumo caberem
           lado a lado no desktop sem sobreposição. */}
-      <Modal aberto={modalProjecao} onFechar={() => setModalProjecao(false)} titulo="Horizonte financeiro" tamanho="lg">
+      <Modal aberto={modalProjecao} onFechar={() => setModalProjecao(false)} titulo="Previsão do seu dinheiro" tamanho="lg">
         <HorizonteFinanceiro
           receitas={receitas}
           despesas={despesas}
