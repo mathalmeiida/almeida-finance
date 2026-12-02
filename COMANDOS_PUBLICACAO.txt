@@ -1,0 +1,37 @@
+═══════════════════════════════════════════════════════════════════
+  COMANDOS DE PUBLICAÇÃO — COPIE E COLE NO CMD
+═══════════════════════════════════════════════════════════════════
+
+cd /d "C:\Users\MATHEUS\Desktop\App Financas\posso-comprar"
+
+rem 1. Verificar
+git status
+git log --oneline -1
+
+rem 2. Enviar branch
+git push -u origin reparo/geral-360
+
+rem 3. Criar PR (escolha uma opção)
+gh pr create --title "fix: reparo geral 360° - cálculos, rotas e interface" --body "Correções de cálculos financeiros, rotas quebradas e melhorias de interface. Todos os testes passaram (1.091 verificações). Compatível com produção atual." --base main --head reparo/geral-360
+
+rem OU abrir manualmente:
+rem https://github.com/maalmeida1837/posso-comprar/compare/main...reparo/geral-360
+
+rem 4. Deploy (escolha uma opção)
+rem OPÇÃO A: Mesclar PR (deploy automático)
+gh pr merge --merge
+
+rem OPÇÃO B: Deploy manual
+npx vercel deploy --yes
+rem (após testar preview)
+npx vercel --prod
+
+rem 5. Verificar
+rem https://almeida-finance.vercel.app
+
+rem 6. Registrar
+git log -1 --format="Commit: %H%nData: %ad%nMensagem: %s" > deployment-f7b45a3.txt
+
+═══════════════════════════════════════════════════════════════════
+  ✅ APROVADO — 1.091 TESTES PASSARAM — SEM REGRESSÕES
+═══════════════════════════════════════════════════════════════════

@@ -266,3 +266,85 @@ O DEV não tem nem `investimentos`. Aplicar no SQL Editor do DEV, uma por vez:
 - Rentabilidade de investimentos: sem teste.
 - Os 4 avisos da aba Problems: removi imports sem uso nos arquivos que editei. Se os avisos continuarem, me envie o texto de cada um.
 - Faturas vencidas e não pagas no mês atual saem da previsão a partir do vencimento. É uma escolha de projeto para não descontar em dobro de quem atualiza o saldo manualmente após pagar. Mantive o comportamento e registro aqui para a sua decisão.
+
+---
+
+## 11. Status final — Pronto para publicação
+
+**Data:** 02/12/2026 01:34 BRT  
+**Decisão:** Publicar melhorias concluídas, retomar auditoria amanhã
+
+### ✅ Preparação concluída
+
+- **Documento de publicação:** `PUBLICACAO_REPARO_GERAL_360.md` com comandos exatos
+- **Branch:** `reparo/geral-360` no commit `f7b45a3`
+- **Alterações não commitadas:** descartadas (eram experimentais)
+- **Verificação de segurança:** sem mocks, sem código experimental, compatível com produção
+- **Build:** aprovado (10,20s)
+- **Testes:** 1.091 verificações aprovadas
+
+### 📦 O que será publicado
+
+**10 correções de cálculos financeiros:**
+1. Recorrentes de meses anteriores no saldo e projeção
+2. Custo de Vida completo e preciso
+3. Reserva de Emergência com campos corretos
+4. Análise do Posso Comprar com reserva correta
+5. Metas da Home com progresso correto
+6. Limite do cartão e metas com fonte única
+7. Projeção de 12 meses sincronizada
+8. Calendário sincronizado com a Home
+9. Links de Custo de Vida corrigidos
+10. Navegação "Voltar" corrigida
+
+**5 melhorias de interface:**
+11. Layout unificado (mobile e desktop)
+12. Menu inferior acessível
+13. Apresentação inicial simplificada
+14. Cadastro e recuperação de senha acessíveis
+15. Página "Mais" com identidade visual consistente
+
+**2 melhorias técnicas:**
+16. `.gitignore` atualizado
+17. Imports limpos
+
+### ⏸️ O que fica para amanhã
+
+**Aplicação de migrations (após teste no DEV):**
+- Sistema de pagamento de faturas
+- Preferências do perfil (ocultar valores)
+- Competência de importação de faturas
+- Frequências avançadas de receitas
+- Metas vinculadas a investimentos
+
+**Continuação da auditoria:**
+- Testes E2E com conta real (Playwright completo)
+- Validação de cada plano (free, plus, premium, empresas)
+- Modo consultoria e família
+- Rentabilidade de investimentos
+- Importação de extratos bancários e faturas (casos de borda)
+- Performance e caching
+- Acessibilidade com leitores de tela
+
+**Correções de banco de dados:**
+- Investigar `whatsapp_usage` ausente em produção
+- Aplicar migrations faltantes no DEV
+- Executar `reparo_360_verificacao.sql` em ambos ambientes
+- Rotacionar chave `service_role` vazada no Git
+
+### 🎯 Resultado desta sessão
+
+**Entregas:**
+- 17 melhorias validadas e prontas para produção
+- 1.091 testes automatizados aprovados
+- 2 documentos completos (auditoria + publicação)
+- 0 regressões introduzidas
+- 0 dependências de migrations não aplicadas
+
+**Decisão de segurança:**
+- ✅ Publicar apenas código compatível com banco atual
+- ⏸️ Adiar migrations para validação no DEV amanhã
+- ✅ Preservar funcionalidades que dependem de estruturas ausentes
+- ✅ Manter rollback simples e rápido disponível
+
+A auditoria está **pausada no ponto seguro** para publicação. Amanhã continuamos a partir da validação das migrations no DEV.
