@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '../lib/supabase';
 
+import { traduzirErro } from '../lib/errosAmigaveis'
 export function useWhatsAppUsage(userId) {
   const [uso, setUso] = useState(null);
   const [carregando, setCarregando] = useState(true);
@@ -42,7 +43,7 @@ export function useWhatsAppUsage(userId) {
       });
     } catch (err) {
       console.error('Erro ao carregar uso WhatsApp:', err);
-      setErro(err.message);
+      setErro(traduzirErro(err));
     } finally {
       setCarregando(false);
     }
@@ -118,7 +119,7 @@ export function useWhatsAppConnection(userId) {
       setConexao(data);
     } catch (err) {
       console.error('Erro ao carregar conexão WhatsApp:', err);
-      setErro(err.message);
+      setErro(traduzirErro(err));
     } finally {
       setCarregando(false);
     }
@@ -152,7 +153,7 @@ export function useWhatsAppConnection(userId) {
       return data;
     } catch (err) {
       console.error('Erro ao conectar WhatsApp:', err);
-      setErro(err.message);
+      setErro(traduzirErro(err));
       throw err;
     } finally {
       setCarregando(false);
@@ -179,7 +180,7 @@ export function useWhatsAppConnection(userId) {
       await carregarConexao();
     } catch (err) {
       console.error('Erro ao desconectar WhatsApp:', err);
-      setErro(err.message);
+      setErro(traduzirErro(err));
       throw err;
     } finally {
       setCarregando(false);

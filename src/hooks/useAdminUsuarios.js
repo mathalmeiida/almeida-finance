@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../contexts/AuthContext'
 
+import { traduzirErro } from '../lib/errosAmigaveis'
 /**
  * Dados para o painel administrativo.
  *
@@ -38,7 +39,7 @@ export function useAdminUsuarios() {
       if (error) throw error
       setUsuarios(data || [])
     } catch (err) {
-      setErro(err.message)
+      setErro(traduzirErro(err))
     } finally {
       setCarregando(false)
     }

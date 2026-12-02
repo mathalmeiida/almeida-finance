@@ -6,6 +6,8 @@ import { bloquearSeConsultoria } from '../lib/consultoriaGuard'
 import { humanizarErro } from '../lib/errosAPI'
 import { obterOuBuscar } from '../lib/queryCache'
 import { AMBIENTE_CACHE, invalidarDados } from '../lib/cacheDados'
+import { traduzirErro } from '../lib/errosAmigaveis'
+import { avisarDadosAlterados } from '../lib/eventosDados.js'
 import {
   valorReceitaRecorrenteNoMes,
   frequenciaDaReceita,
@@ -149,7 +151,7 @@ export function useReceitas(mes, ano) {
         }
       } catch (e) {
         if (!cancelado) {
-          setErro(e.message || 'Erro ao carregar receitas.')
+          setErro(traduzirErro(e))
         }
       } finally {
         if (!cancelado) setCarregando(false)
@@ -176,7 +178,7 @@ export function useReceitas(mes, ano) {
       setReceitas(lista)
       setRecorrentes(todas)
     } catch (e) {
-      setErro(e.message || 'Erro ao carregar receitas.')
+      setErro(traduzirErro(e))
       throw e
     } finally {
       setCarregando(false)
@@ -189,7 +191,7 @@ export function useReceitas(mes, ano) {
     try {
       setRecorrentes(await lerRecorrentesReceitas(idEfetivo))
     } catch (error) {
-      setErro(error.message)
+      setErro(traduzirErro(error))
       throw error
     }
   }
@@ -216,6 +218,7 @@ export function useReceitas(mes, ano) {
     }
 
     invalidarDados(usuario.id, 'receitas')
+    avisarDadosAlterados('receitas')
     await buscarRecorrentes()
     return data
   }
@@ -245,6 +248,7 @@ export function useReceitas(mes, ano) {
     })
 
     invalidarDados(usuario.id, 'receitas')
+    avisarDadosAlterados('receitas')
     await buscarRecorrentes()
     return data
   }
@@ -265,6 +269,7 @@ export function useReceitas(mes, ano) {
 
     setReceitas(prev => prev.filter(r => r.id !== id))
     invalidarDados(usuario.id, 'receitas')
+    avisarDadosAlterados('receitas')
     await buscarRecorrentes()
   }
 

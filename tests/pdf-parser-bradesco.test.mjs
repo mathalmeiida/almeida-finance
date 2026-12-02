@@ -85,7 +85,13 @@ assert('Estorno negativo presente e contabilizado', totalNegativos < 0,
 
 console.log('\n## 7. Marcação para Revisão')
 const paraRevisar = resultado.transacoes.filter(t => t.revisar)
-assert('Todas transações marcadas para revisão', paraRevisar.length === resultado.transacoes.length)
+// Regra vigente (importacaoLeitura.js): só vai para revisão o que é incerto
+// (leitura por OCR, estorno com sinal positivo ou compra parcelada). Lançamentos
+// simples entram direto, para o usuário não ter que revisar a fatura inteira.
+const incertas = resultado.transacoes.filter(t => t.parcelaTotal || (t.ehEstorno && t.valor > 0))
+assert('Parceladas/estornos incertos vão para revisão', incertas.every(t => t.revisar))
+assert('Lançamentos simples não exigem revisão', resultado.transacoes.filter(t => !t.parcelaTotal && !(t.ehEstorno && t.valor > 0)).every(t => !t.revisar))
+assert('Nem tudo exige revisão (fluxo simples)', paraRevisar.length < resultado.transacoes.length)
 
 console.log('\n## 8. Datas Extraídas')
 const primeiraTransacao = resultado.transacoes[0]

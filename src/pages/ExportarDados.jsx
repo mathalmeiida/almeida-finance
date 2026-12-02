@@ -5,6 +5,7 @@ import { useNotificacao } from '../contexts/NotificacaoContext'
 import { supabase } from '../lib/supabase'
 import { hojeISO, partesHojeBrasil } from '../lib/utils'
 import FiltroPeriodo from '../components/FiltroPeriodo'
+import { paraCSV, filtroPeriodoOr, CONSULTAS_EXPORTACAO } from '../lib/exportarDados'
 
 /**
  * Página de exportação de dados
@@ -31,142 +32,31 @@ export default function ExportarDados() {
     setPeriodo(prev => ({ ...prev, inicio, fim }))
   }, [])
 
-  // Busca dados do período
+  // Busca os dados do usuário (tabelas e colunas reais; ver src/lib/exportarDados.js).
+  // Receitas, despesas e compras de cartão respeitam o período; as demais saem completas.
   const buscarDados = async () => {
     if (!usuario?.id) throw new Error('Usuário não autenticado')
-
     const { inicio, fim } = periodo
 
-    // Buscar todas as tabelas em paralelo
-    const [
-      receitas,
-      despesas,
-      comprasCartao,
-      cartoes,
-      parcelamentos,
-      metas,
-      investimentos,
-      beneficios,
-      contas
-    ] = await Promise.all([
-      supabase
-        .from('receitas')
-        .select('*, categorias(nome, icone)')
-        .eq('usuario_id', usuario.id)
-        .gte('data_recebimento', inicio)
-        .lte('data_recebimento', fim)
-        .order('data_recebimento', { ascending: false }),
+    const nomes = Object.keys(CONSULTAS_EXPORTACAO)
+    const respostas = await Promise.all(nomes.map(nome => {
+      const c = CONSULTAS_EXPORTACAO[nome]
+      let q = supabase.from(c.tabela).select(c.select).eq('usuario_id', usuario.id)
+      if (c.colunaData && inicio && fim) {
+        q = c.recorrentes
+          ? q.or(filtroPeriodoOr(c.colunaData, inicio, fim))
+          : q.gte(c.colunaData, inicio).lte(c.colunaData, fim)
+      }
+      return q.order(c.colunaData || c.ordem, { ascending: !c.colunaData })
+    }))
 
-      supabase
-        .from('despesas')
-        .select('*, categorias(nome, icone)')
-        .eq('usuario_id', usuario.id)
-        .gte('data_vencimento', inicio)
-        .lte('data_vencimento', fim)
-        .order('data_vencimento', { ascending: false }),
-
-      supabase
-        .from('compras_cartao')
-        .select('*, categorias(nome, icone), cartoes(nome)')
-        .eq('usuario_id', usuario.id)
-        .gte('data_compra', inicio)
-        .lte('data_compra', fim)
-        .order('data_compra', { ascending: false }),
-
-      supabase
-        .from('cartoes')
-        .select('*')
-        .eq('usuario_id', usuario.id)
-        .order('nome'),
-
-      supabase
-        .from('parcelamentos')
-        .select('*, categorias(nome, icone)')
-        .eq('usuario_id', usuario.id)
-        .order('primeira_parcela', { ascending: false }),
-
-      supabase
-        .from('metas')
-        .select('*')
-        .eq('usuario_id', usuario.id)
-        .order('criado_em', { ascending: false }),
-
-      supabase
-        .from('investimentos')
-        .select('*')
-        .eq('usuario_id', usuario.id)
-        .order('data_aplicacao', { ascending: false }),
-
-      supabase
-        .from('beneficios')
-        .select('*')
-        .eq('usuario_id', usuario.id)
-        .order('tipo'),
-
-      supabase
-        .from('contas')
-        .select('*')
-        .eq('usuario_id', usuario.id)
-        .order('nome')
-    ])
-
-    // Verificar erros
-    const erros = [
-      receitas.error,
-      despesas.error,
-      comprasCartao.error,
-      cartoes.error,
-      parcelamentos.error,
-      metas.error,
-      investimentos.error,
-      beneficios.error,
-      contas.error
-    ].filter(Boolean)
-
-    if (erros.length > 0) {
-      throw new Error(`Erro ao buscar dados: ${erros[0].message}`)
-    }
-
-    return {
-      receitas: receitas.data || [],
-      despesas: despesas.data || [],
-      compras_cartao: comprasCartao.data || [],
-      cartoes: cartoes.data || [],
-      parcelamentos: parcelamentos.data || [],
-      metas: metas.data || [],
-      investimentos: investimentos.data || [],
-      beneficios: beneficios.data || [],
-      contas: contas.data || []
-    }
+    const erro = respostas.find(r => r.error)
+    if (erro) throw new Error(`Erro ao buscar dados: ${erro.error.message}`)
+    return Object.fromEntries(nomes.map((nome, i) => [nome, respostas[i].data || []]))
   }
 
-  // Exportar CSV
-  const exportarCSV = (dados, nomeArquivo) => {
-    if (dados.length === 0) return ''
-
-    const colunas = Object.keys(dados[0])
-    const cabecalho = colunas.join(',')
-    
-    const linhas = dados.map(item => {
-      return colunas.map(col => {
-        let valor = item[col]
-        
-        // Trata objetos aninhados (categorias, cartoes)
-        if (typeof valor === 'object' && valor !== null) {
-          valor = valor.nome || JSON.stringify(valor)
-        }
-        
-        // Escapa aspas e vírgulas
-        if (typeof valor === 'string') {
-          valor = `"${valor.replace(/"/g, '""')}"`
-        }
-        
-        return valor
-      }).join(',')
-    })
-
-    return cabecalho + '\n' + linhas.join('\n')
-  }
+  // Exportar CSV (seguro para Excel: BOM, aspas e proteção contra fórmulas)
+  const exportarCSV = (dados) => paraCSV(dados)
 
   // Baixar arquivo
   const baixarArquivo = (conteudo, nomeArquivo, tipo) => {
@@ -194,7 +84,7 @@ export default function ExportarDados() {
         Object.entries(dados).forEach(([tabela, registros]) => {
           if (registros.length === 0) return
 
-          const csv = exportarCSV(registros, tabela)
+          const csv = exportarCSV(registros)
           baixarArquivo(
             csv,
             `almeida-finance-${tabela}-${dataHoje}.csv`,

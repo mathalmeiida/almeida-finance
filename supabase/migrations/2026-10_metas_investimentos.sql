@@ -55,10 +55,12 @@ BEGIN
     WHERE c.conrelid = 'public.investimentos'::regclass
       AND c.contype = 'u'
       AND (
-        SELECT array_agg(a.attname ORDER BY a.attname)
+        -- attname é do tipo name: sem o ::text, "name[] = text[]" não existe no
+        -- PostgreSQL e esta migration falhava sempre (reparo 360°).
+        SELECT array_agg(a.attname::text ORDER BY a.attname::text)
         FROM unnest(c.conkey) k
         JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = k
-      ) = ARRAY['id','usuario_id']
+      ) = ARRAY['id','usuario_id']::text[]
   ) THEN
     RAISE EXCEPTION 'Pré-requisito ausente: UNIQUE(id, usuario_id) em public.investimentos. Aplique 2026-10_investimentos.sql.';
   END IF;

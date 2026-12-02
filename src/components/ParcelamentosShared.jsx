@@ -248,7 +248,7 @@ export function CardParcelamento({ p, onQuitar, onRemover, onEditar, onAmortizar
 
       {temContrato && (
         <div className="mt-2 flex items-center justify-between text-xs bg-gray-50 border border-gray-100 rounded-lg px-2.5 py-1.5">
-          <span className="text-gray-500">Saldo devedor</span>
+          <span className="text-gray-500">Quanto falta pagar</span>
           <strong className="text-gray-800">{formatCurrency(p.saldo_devedor)}</strong>
         </div>
       )}

@@ -6,7 +6,7 @@ import { calcularSaldoDisponivel, precisaBuscarAnteriores, inicioDoMes } from '.
 
 import { useReceitas, valorReceitaRecorrenteNoMes } from './useReceitas'
 
-import { useDespesas, valorDespesaRecorrenteNoMes } from './useDespesas'
+import { useDespesas, valorDespesaRecorrenteNoMes, frequenciaDaDespesa } from './useDespesas'
 
 import { useParcelamentos, valorParcelaNoMes } from './useParcelamentos'
 
@@ -21,6 +21,8 @@ import { totalFaturaPendente, faturaInformadaNoMes } from '../lib/faturaCartao'
 import { useAuth } from '../contexts/AuthContext'
 
 import { labelMes, hojeISO, partesHojeBrasil } from '../lib/utils'
+
+import { ocorrenciasDasListas, inicioFimDoMes, somaPontuaisNoMes } from '../lib/ocorrencias'
 
 import { vencimentoEfetivo } from '../lib/calendarioBancario'
 
@@ -57,6 +59,12 @@ export function useProjecao() {
 
   const { despesas, recorrentes, carregando: carregandoD, criar: criarDespesa, recarregar: recarregarDespesas, anteciparPagamento } = useDespesas(mesAtual, anoAtual)
 
+  // Listas completas (todos os meses): os lançamentos PONTUAIS de meses futuros
+  // só existem aqui. Mesma chave de cache da Home e da Projeção.
+  const { receitas: todasReceitas, carregando: carregandoTodasR } = useReceitas()
+
+  const { despesas: todasDespesas, carregando: carregandoTodasD } = useDespesas()
+
   const { parcelamentos, carregando: carregandoP } = useParcelamentos()
 
   const { cartoes, carregando: carregandoCartoes } = useCartoes()
@@ -90,8 +98,10 @@ export function useProjecao() {
 
     }
 
+    // Linhas completas: a frequência é necessária para não tratar uma
+    // recorrente como pontual (ela é expandida em ocorrências mais abaixo).
     const ler = tabela => supabase.from(tabela)
-      .select(tabela === 'despesas' ? 'id, data, valor, criado_em, pago_em' : 'id, data, valor, criado_em')
+      .select('*')
       .eq('usuario_id', idEfetivo)
       .gte('data', marcoSaldo).lt('data', inicioDoMes(hojeRef))
 
@@ -120,7 +130,27 @@ export function useProjecao() {
 
 
 
-  const carregando = carregandoR || carregandoD || carregandoP || carregandoCartoes || carregandoCompras || carregandoFaturas
+  const carregando = carregandoR || carregandoD || carregandoP || carregandoCartoes || carregandoCompras || carregandoFaturas || carregandoTodasR || carregandoTodasD
+
+  // Soma dos lançamentos pontuais de um mês (fonte: src/lib/ocorrencias.js).
+  const pontuaisNoMes = somaPontuaisNoMes
+
+  // ─── Ocorrências do mês atual ───────────────────────────────────────────────
+  // Uma recorrente é UMA linha com a data da 1ª ocorrência; as listas do mês
+  // (receitas/despesas) só trazem linhas DATADAS neste mês. Sem expandir, um
+  // salário ou aluguel cadastrado em meses anteriores sumia dos totais do mês,
+  // da previsão até o fim do mês e do saldo disponível (src/lib/ocorrencias.js).
+  const { inicio: inicioMesAtual, fim: fimMesAtual } = inicioFimDoMes(anoAtual, mesAtual)
+
+  const receitasDoMes = useMemo(
+    () => ocorrenciasDasListas([receitasRecorrentesLista, receitas], 'receita', inicioMesAtual, fimMesAtual),
+    [receitasRecorrentesLista, receitas, inicioMesAtual, fimMesAtual]
+  )
+
+  const despesasDoMes = useMemo(
+    () => ocorrenciasDasListas([recorrentes, despesas], 'despesa', inicioMesAtual, fimMesAtual),
+    [recorrentes, despesas, inicioMesAtual, fimMesAtual]
+  )
 
 
 
@@ -346,9 +376,9 @@ function faturasNoMes(ano, mes) {
 
 
   // Totais do mês corrente (para o Dashboard)
-  const totalReceitas = receitas.reduce((acc, r) => acc + Number(r.valor), 0)
+  const totalReceitas = receitasDoMes.reduce((acc, r) => acc + Number(r.valor), 0)
 
-  const totalDespesas = despesas.reduce((acc, r) => acc + Number(r.valor), 0)
+  const totalDespesas = despesasDoMes.reduce((acc, r) => acc + Number(r.valor), 0)
 
   const totalParcelas = parcelasAvulsasNoMes(anoAtual, mesAtual)
 
@@ -364,13 +394,13 @@ function faturasNoMes(ano, mes) {
 
 
   // Totais por tipo de despesa (fixa / variavel)
-  const totalDespesasFixas = despesas
+  const totalDespesasFixas = despesasDoMes
 
     .filter(d => d.tipo_despesa === 'fixa')
 
     .reduce((acc, d) => acc + Number(d.valor), 0)
 
-  const totalDespesasVariaveis = despesas
+  const totalDespesasVariaveis = despesasDoMes
 
     .filter(d => d.tipo_despesa !== 'fixa')
 
@@ -411,7 +441,8 @@ const calculoSaldo = calcularSaldoDisponivel({
   saldoBase: saldoConfigurado ? saldoBase : null, marco: marcoStr, hoje: hojeStr,
   marcoAtualizadoEm: perfil?.saldo_base_atualizado_em ?? null,
 
-  receitas: [receitas, anteriores.receitas], despesas: [despesas, anteriores.despesas],
+  receitas: ocorrenciasDasListas([receitasRecorrentesLista, receitas, anteriores.receitas], 'receita', marcoStr, hojeStr),
+  despesas: ocorrenciasDasListas([recorrentes, despesas, anteriores.despesas], 'despesa', marcoStr, hojeStr, { porPagamento: true }),
 
 })
 
@@ -426,13 +457,13 @@ const saldoDisponivelAgora = calculoSaldo.saldo
   // Lançamentos FUTUROS dentro do mês atual (efetiva > hoje). Despesas pagas
   // antecipadamente (pago_em <= hoje) saem daqui automaticamente, pois já
   // entraram em "despesasAteHoje" — nunca são subtraídas duas vezes.
-  const receitasFuturasMes = receitas
+  const receitasFuturasMes = receitasDoMes
 
     .filter(r => r.data > hojeStr)
 
     .reduce((acc, r) => acc + Number(r.valor), 0)
 
-  const despesasFuturasMes = despesas
+  const despesasFuturasMes = despesasDoMes
 
      .filter(d => d.data > hojeStr && !d.pago_em)
 
@@ -461,7 +492,7 @@ const previsaoFimMes = saldoDisponivelAgora + receitasFuturasMes - compromissosF
 
   // Limite seguro: não antecipar dinheiro de receitas futuras.
 // Considera as despesas com vencimento até a próxima entrada.
-const proximaReceita = receitas
+const proximaReceita = receitasDoMes
 
   .filter(r => r.data > hojeStr)
 
@@ -475,7 +506,7 @@ const dataLimiteSegura = proximaReceita?.data ||
 
 
 
-const despesasAntesReceita = despesas
+const despesasAntesReceita = despesasDoMes
 
   .filter(d => d.data > hojeStr && d.data < dataLimiteSegura && !d.pago_em)
 
@@ -655,6 +686,8 @@ const saldoSeguroHoje = Math.max(
       //    (semanal/quinzenal/mensal/a cada X meses) e o término (ocorrências /
       //    data_fim), somando o valor que cai NAQUELE mês. Isso faz as receitas
       //    aparecerem nos meses e datas corretos, sem contagem duplicada.
+      //  • Meses futuros: recorrentes projetadas + receitas pontuais já
+      //    cadastradas para aquele mês (antes ficavam de fora).
       const receitasMes = ehMesAtual
 
         ? totalReceitas
@@ -662,6 +695,8 @@ const saldoSeguroHoje = Math.max(
         : receitasRecorrentesLista.reduce(
 
             (acc, r) => acc + valorReceitaRecorrenteNoMes(r, ano, mes), 0)
+
+          + pontuaisNoMes(todasReceitas, 'receita', ano, mes)
 
 
 
@@ -675,11 +710,13 @@ const saldoSeguroHoje = Math.max(
 
       // No mês atual, soma também as despesas pontuais (não-recorrentes) do mês.
       // As recorrentes do mês atual já entram em recorrentesMes.
+      // Meses futuros: despesas pontuais já cadastradas para aquele mês
+      // (antes eram ignoradas e a projeção ficava otimista).
       const pontuaisMesAtual = ehMesAtual
 
-        ? despesas.filter(d => !d.recorrente).reduce((acc, d) => acc + Number(d.valor), 0)
+        ? despesas.filter(d => frequenciaDaDespesa(d) === 'nao_repete').reduce((acc, d) => acc + Number(d.valor), 0)
 
-        : 0
+        : pontuaisNoMes(todasDespesas, 'despesa', ano, mes)
 
 
 
@@ -749,7 +786,7 @@ const saldoSeguroHoje = Math.max(
 
       receitasRecorrentesLista, despesas, recorrentes, parcelamentos, cartoes, comprasCartao,
 
-      faturasInformadas, reservaPct])
+      faturasInformadas, reservaPct, todasReceitas, todasDespesas])
 
 
 
@@ -775,9 +812,9 @@ const saldoSeguroHoje = Math.max(
 
       qtdParcelasExibicao,
 
-      qtdReceitas: receitas.length,
+      qtdReceitas: receitasDoMes.length,
 
-      qtdDespesas: despesas.length,
+      qtdDespesas: despesasDoMes.length,
 
       qtdParcelamentos: parcelamentos.filter(p => p.ativo).length,
 
@@ -797,7 +834,7 @@ const saldoSeguroHoje = Math.max(
       dataProximaReceita,
 
       compromissosFuturosMes,           // compromissos ainda a pagar neste mês
-                   // entradas previstas até o fim do mês
+      receitasFuturasMes,               // entradas previstas até o fim do mês
     },
 
     // dados brutos para o simulador

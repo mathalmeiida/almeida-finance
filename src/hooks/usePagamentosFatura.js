@@ -3,6 +3,8 @@ import { supabase } from '../lib/supabase'
 import { useAuth } from '../contexts/AuthContext'
 import { bloquearSeConsultoria } from '../lib/consultoriaGuard'
 import { invalidarDados } from '../lib/cacheDados'
+import { traduzirErro } from '../lib/errosAmigaveis'
+import { avisarDadosAlterados } from '../lib/eventosDados.js'
 /**
  * Hook para gerenciar pagamentos de faturas de cartão de crédito.
  *
@@ -47,7 +49,7 @@ export function usePagamentosFatura(faturaId = null) {
       setPagamentos(data || [])
     } catch (err) {
       console.error('Erro ao buscar pagamentos:', err)
-      setErro(err.message)
+      setErro(traduzirErro(err))
     } finally {
       setCarregando(false)
     }
@@ -128,10 +130,11 @@ export function usePagamentosFatura(faturaId = null) {
       .single()
     if (error) {
       console.error('Erro ao registrar pagamento:', error)
-      throw new Error('Erro ao registrar pagamento: ' + error.message)
+      throw new Error(traduzirErro(error))
     }
     // O trigger do banco cria uma despesa para o pagamento: descarta o cache de despesas.
     invalidarDados(usuario.id, 'despesas')
+    avisarDadosAlterados('pagamentos_fatura')
     // Atualiza lista local
     setPagamentos(prev => [data, ...prev])
     return data
@@ -192,10 +195,11 @@ export function usePagamentosFatura(faturaId = null) {
       .single()
     if (error) {
       console.error('Erro ao estornar pagamento:', error)
-      throw new Error('Erro ao estornar pagamento: ' + error.message)
+      throw new Error(traduzirErro(error))
     }
     // O trigger do banco remove a despesa do pagamento: descarta o cache de despesas.
     invalidarDados(usuario.id, 'despesas')
+    avisarDadosAlterados('pagamentos_fatura')
     // Atualiza lista local
     setPagamentos(prev =>
       prev.map(p => p.id === pagamentoId ? data : p)

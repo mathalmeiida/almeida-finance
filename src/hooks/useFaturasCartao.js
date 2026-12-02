@@ -3,6 +3,9 @@ import { supabase } from '../lib/supabase'
 import { useAuth } from '../contexts/AuthContext'
 import { bloquearSeConsultoria } from '../lib/consultoriaGuard'
 
+import { traduzirErro } from '../lib/errosAmigaveis'
+import { avisarDadosAlterados } from '../lib/eventosDados.js'
+
 // ─── Faturas informadas por TOTAL (tabela faturas_cartao) ─────────────────────
 // Guarda o total da fatura por (cartao_id, ano_mes). Quando existe um total
 // informado para um cartão/mês, ele SUBSTITUI a soma das compras daquele
@@ -28,7 +31,7 @@ export function useFaturasCartao(cartaoId = null) {
       if (error) throw error
       setFaturas(data || [])
     } catch (err) {
-      setErro(err.message)
+      setErro(traduzirErro(err))
     } finally {
       setCarregando(false)
     }
@@ -53,6 +56,7 @@ export function useFaturasCartao(cartaoId = null) {
       const resto = prev.filter(f => !(f.cartao_id === cartao_id && f.ano_mes === ano_mes))
       return [...resto, data]
     })
+    avisarDadosAlterados('faturas_cartao')
     return data
   }
 
@@ -63,6 +67,7 @@ export function useFaturasCartao(cartaoId = null) {
       .eq('id', id).eq('usuario_id', usuario.id)
     if (error) throw error
     setFaturas(prev => prev.filter(f => f.id !== id))
+    avisarDadosAlterados('faturas_cartao')
   }
 
 async function marcarFaturaPaga(id, pago = true) {
@@ -92,6 +97,7 @@ async function marcarFaturaPaga(id, pago = true) {
   setFaturas(prev =>
     prev.map(f => f.id === id ? data : f)
   )
+  avisarDadosAlterados('faturas_cartao')
 
   return data
   }

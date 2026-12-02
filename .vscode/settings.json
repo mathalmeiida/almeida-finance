@@ -1,0 +1,7 @@
+{
+  // Tailwind: @tailwind, @apply e @layer são válidos (processados pelo PostCSS),
+  // mas o verificador de CSS embutido do VS Code os marca como "Unknown at rule".
+  "css.lint.unknownAtRules": "ignore",
+  "scss.lint.unknownAtRules": "ignore",
+  "less.lint.unknownAtRules": "ignore"
+}

@@ -1,5 +1,8 @@
 node_modules
 dist
+# Cópias de segurança locais (nunca versionar nem publicar)
+*.bak
+*.OLD
 .env
 .env.local
 .env.*.local
@@ -57,6 +60,8 @@ alteracoes-*.txt
 test-*.sql
 _tmp_*.mjs
 capturas-revisao/
+# Screenshots e relatórios da auditoria visual (podem conter dados da conta de teste)
+auditoria-visual/
 
 # Arquivos do OCR copiados no build (vite.config.js)
 public/ocr/

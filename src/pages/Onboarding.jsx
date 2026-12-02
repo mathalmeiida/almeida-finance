@@ -1506,14 +1506,14 @@ export default function Onboarding({ aoConcluir, etapaInicial = '' }) {
                   </div>
                 )}
               </div>
-              <button onClick={adicionarReceitaLocal}
+              <button aria-label="Adicionar" onClick={adicionarReceitaLocal}
                 className="btn-secondary w-full mt-2 flex items-center justify-center gap-1 text-sm">
                 <Plus size={15} /> {recEditIdx != null ? 'Salvar alteração' : 'Adicionar outra renda'}
               </button>
               {erro && <p className="text-xs text-red-500 mt-2">{erro}</p>}
 
               <div className="flex gap-2 mt-6">
-                <button onClick={voltar} className="btn-secondary flex items-center gap-1 px-3">
+                <button aria-label="Voltar" onClick={voltar} className="btn-secondary flex items-center gap-1 px-3">
                   <ArrowLeft size={16} />
                 </button>
                 <button onClick={salvarReceitas} disabled={salvando}
@@ -1715,7 +1715,7 @@ export default function Onboarding({ aoConcluir, etapaInicial = '' }) {
               {erro && <p className="text-xs text-red-500 mt-2">{erro}</p>}
 
               <div className="flex gap-2 mt-6">
-                <button onClick={voltar} className="btn-secondary flex items-center gap-1 px-3">
+                <button aria-label="Voltar" onClick={voltar} className="btn-secondary flex items-center gap-1 px-3">
                   <ArrowLeft size={16} />
                 </button>
                 <button onClick={salvarDespesas} disabled={salvando}
@@ -1845,7 +1845,7 @@ export default function Onboarding({ aoConcluir, etapaInicial = '' }) {
               {erro && <p className="text-xs text-red-500 mt-2">{erro}</p>}
 
               <div className="flex gap-2 mt-6">
-                <button onClick={voltar} className="btn-secondary flex items-center gap-1 px-3">
+                <button aria-label="Voltar" onClick={voltar} className="btn-secondary flex items-center gap-1 px-3">
                   <ArrowLeft size={16} />
                 </button>
                 <button onClick={() => salvarCartao()} disabled={salvando}
@@ -1958,7 +1958,7 @@ export default function Onboarding({ aoConcluir, etapaInicial = '' }) {
               {erro && <p className="text-xs text-red-500 mt-2">{erro}</p>}
 
               <div className="flex gap-2 mt-6">
-                <button onClick={voltar} className="btn-secondary flex items-center gap-1 px-3">
+                <button aria-label="Voltar" onClick={voltar} className="btn-secondary flex items-center gap-1 px-3">
                   <ArrowLeft size={16} />
                 </button>
                 <button onClick={avancar} disabled={salvando}
@@ -2027,7 +2027,7 @@ export default function Onboarding({ aoConcluir, etapaInicial = '' }) {
               {erro && <p className="text-xs text-red-500 mt-2">{erro}</p>}
 
               <div className="flex gap-2 mt-6">
-                <button onClick={voltar} className="btn-secondary flex items-center gap-1 px-3">
+                <button aria-label="Voltar" onClick={voltar} className="btn-secondary flex items-center gap-1 px-3">
                   <ArrowLeft size={16} />
                 </button>
                 <button onClick={salvarReserva} disabled={salvando}
@@ -2199,7 +2199,7 @@ export default function Onboarding({ aoConcluir, etapaInicial = '' }) {
                     onChangeValor={(n) => setMetaForm(p => ({ ...p, valor_atual: n }))} />
                 </div>
               </div>
-              <button type="button" onClick={salvarMetaForm} disabled={salvando}
+              <button aria-label="Adicionar" type="button" onClick={salvarMetaForm} disabled={salvando}
                 className="btn-secondary w-full mt-2 flex items-center justify-center gap-1 text-sm disabled:opacity-50">
                 <Plus size={15} /> {metaEditId ? 'Salvar alteração' : 'Adicionar meta'}
               </button>

@@ -170,6 +170,7 @@ export default function CustoDeVida() {
     porCategoria,
     historicoMeses,
     carregando,
+    erro,
     calcularMediaPeriodo,
     temDados
   } = useCustoDeVida(anoSelecionado, mesSelecionado)
@@ -228,15 +229,15 @@ export default function CustoDeVida() {
       {/* Header */}
       <div>
         <Link
-          to="/dashboard"
+          to="/"
           className="inline-flex items-center gap-1.5 text-sm text-gray-500 hover:text-gray-700 mb-3"
         >
           <ArrowLeft size={16} />
-          Voltar ao Dashboard
+          Voltar ao início
         </Link>
         <h1 className="text-2xl font-bold text-gray-900">Custo de Vida</h1>
         <p className="text-sm text-gray-500 mt-1">
-          Análise das suas despesas essenciais mensais
+          Quanto custa a sua vida por mês, com tudo o que você já cadastrou
         </p>
       </div>
 
@@ -267,6 +268,14 @@ export default function CustoDeVida() {
           <ChevronRight size={20} />
         </button>
       </div>
+
+      {/* Falha ao carregar alguma fonte: avisa em vez de mostrar valores incompletos sem explicação */}
+      {erro && !carregando && (
+        <div role="alert" className="flex items-start gap-2 rounded-xl bg-red-500/10 text-red-600 p-3 text-sm">
+          <AlertCircle size={16} className="flex-shrink-0 mt-0.5" />
+          <span>Não foi possível carregar todos os seus dados. Os valores abaixo podem estar incompletos. {erro}</span>
+        </div>
+      )}
 
       {/* Loading */}
       {carregando && (
@@ -338,16 +347,16 @@ export default function CustoDeVida() {
             {[
               { rotulo: 'Essenciais', valor: custoMesAtual.essenciais },
               { rotulo: 'Não essenciais', valor: custoMesAtual.naoEssenciais },
-              { rotulo: 'Pago', valor: custoMesAtual.pago },
-              { rotulo: 'Pendente', valor: custoMesAtual.pendente },
+              { rotulo: 'Já pago', valor: custoMesAtual.pago },
+              { rotulo: 'Falta pagar', valor: custoMesAtual.pendente },
               { rotulo: 'Renda do mês', valor: custoMesAtual.renda },
               {
-                rotulo: 'Saldo após custo',
+                rotulo: 'Sobra depois das despesas',
                 valor: custoMesAtual.saldoAposCusto,
                 negativo: custoMesAtual.saldoAposCusto < 0
               },
               {
-                rotulo: 'Renda comprometida',
+                rotulo: 'Parte da renda já comprometida',
                 texto: custoMesAtual.percentualRenda == null
                   ? '—'
                   : `${custoMesAtual.percentualRenda.toLocaleString('pt-BR')}%`,

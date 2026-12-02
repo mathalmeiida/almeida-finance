@@ -256,7 +256,7 @@ const eventosSelecionados = eventosPorData.get(diaSelecionado) || []
 
     {carregando ? <div className="card flex items-center justify-center py-14"><Loader2 className="animate-spin text-marca"/></div> : <>
 
-      {!saldoConfigurado && <div className="rounded-xl p-3 border border-amber-200 bg-amber-50 text-amber-800 text-sm">Informe seu saldo atual para obter previsões de fluxo de caixa com uma base confiável.</div>}
+      {!saldoConfigurado && <div className="rounded-xl p-3 border border-amber-200 bg-amber-50 text-amber-800 text-sm">Informe seu saldo atual para obter previsões do que vai entrar e sair com uma base confiável.</div>}
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3">
 
@@ -470,7 +470,7 @@ const eventosSelecionados = eventosPorData.get(diaSelecionado) || []
 
             <p className="mt-3 text-xs opacity-70">Os eventos previstos acima já fazem parte do saldo projetado. Lançamentos originais podem aparecer também na projeção; as listas são apenas informativas e não somam valores novamente. Para editar ou excluir, use o cadastro de origem.</p>
 
-<button type="button" onClick={() => setVerFluxo(v => !v)} className="w-full mt-3 flex items-center justify-center gap-2 rounded-xl border border-marca bg-marca-100 px-3 py-2.5 text-sm font-semibold text-marca hover:opacity-85"><List size={15}/>{verFluxo ? 'Ocultar fluxo de caixa' : 'Ver fluxo de caixa completo'}</button>
+<button type="button" onClick={() => setVerFluxo(v => !v)} className="w-full mt-3 flex items-center justify-center gap-2 rounded-xl border border-marca bg-marca-100 px-3 py-2.5 text-sm font-semibold text-marca hover:opacity-85"><List size={15}/>{verFluxo ? 'Ocultar entradas e saídas dia a dia' : 'Ver entradas e saídas dia a dia'}</button>
 
           </div>
 
@@ -478,7 +478,7 @@ const eventosSelecionados = eventosPorData.get(diaSelecionado) || []
 
       </section>
 
-      {verFluxo && projecao.length > 0 && <section className="card"><h2 className="font-semibold text-gray-900 mb-3">Fluxo de caixa detalhado</h2><HorizonteFinanceiro receitas={receitas} despesas={despesas} recorrentes={recorrentes} parcelamentos={parcelamentos} cartoes={cartoes} comprasCartao={comprasCartao} faturasInformadas={faturasInformadas} reservaPct={reservaPct} saldoInicial={saldoConfigurado ? saldoAgora : 0}/></section>}
+      {verFluxo && projecao.length > 0 && <section className="card"><h2 className="font-semibold text-gray-900 mb-3">Entradas e saídas, dia a dia</h2><HorizonteFinanceiro receitas={receitas} despesas={despesas} recorrentes={recorrentes} parcelamentos={parcelamentos} cartoes={cartoes} comprasCartao={comprasCartao} faturasInformadas={faturasInformadas} reservaPct={reservaPct} saldoInicial={saldoConfigurado ? saldoAgora : 0}/></section>}
 
       <section className="card space-y-3"><div className="flex items-center gap-2"><List size={19} className="text-marca"/><div><h2 className="font-semibold text-gray-900">Projeção dos próximos 12 meses</h2><p className="text-xs text-gray-500">Valores do motor financeiro atual, sem novos cálculos.</p></div></div>
 

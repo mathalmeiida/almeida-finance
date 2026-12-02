@@ -3,6 +3,9 @@ import { supabase } from '../lib/supabase'
 import { useAuth } from '../contexts/AuthContext'
 import { bloquearSeConsultoria } from '../lib/consultoriaGuard'
 
+import { traduzirErro } from '../lib/errosAmigaveis'
+import { avisarDadosAlterados } from '../lib/eventosDados.js'
+
 /**
  * Compras de cartão do usuário.
  * Pode filtrar por cartaoId (ex: ao abrir a fatura de um cartão específico)
@@ -36,7 +39,7 @@ export function useComprasCartao(cartaoId = null) {
       if (error) throw error
       setCompras(data || [])
     } catch (err) {
-      setErro(err.message)
+      setErro(traduzirErro(err))
     } finally {
       setCarregando(false)
     }
@@ -51,6 +54,7 @@ export function useComprasCartao(cartaoId = null) {
       .single()
     if (error) throw error
     setCompras(prev => [data, ...prev])
+    avisarDadosAlterados('compras_cartao')
     return data
   }
 
@@ -65,6 +69,7 @@ export function useComprasCartao(cartaoId = null) {
       .single()
     if (error) throw error
     setCompras(prev => prev.map(c => c.id === id ? data : c))
+    avisarDadosAlterados('compras_cartao')
     return data
   }
 
@@ -77,6 +82,7 @@ export function useComprasCartao(cartaoId = null) {
       .eq('usuario_id', usuario.id)
     if (error) throw error
     setCompras(prev => prev.filter(c => c.id !== id))
+    avisarDadosAlterados('compras_cartao')
   }
 
   return { compras, carregando, erro, criar, atualizar, remover, recarregar: buscar }

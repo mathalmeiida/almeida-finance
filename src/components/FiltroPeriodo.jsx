@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from 'react'
 import { Calendar, ChevronLeft, ChevronRight } from 'lucide-react'
-import { hojeISO, partesHojeBrasil } from '../lib/utils'
+import { hojeISO, partesHojeBrasil, isoLocal, dataNoMes } from '../lib/utils'
 
 /**
  * Componente de filtro de período padronizado
@@ -46,9 +46,10 @@ const OPCOES_PERIODO = {
     label: 'Últimos 3 meses',
     calcular: () => {
       const hoje = hojeISO()
-      const data3MesesAtras = new Date()
-      data3MesesAtras.setMonth(data3MesesAtras.getMonth() - 3)
-      const inicio = data3MesesAtras.toISOString().split('T')[0]
+      // Mesmo dia de 3 meses atrás (no fim de mês, usa o último dia do mês),
+      // calculado a partir do "hoje" de Brasília, sem passar por UTC.
+      const [a, m, d] = hoje.split('-').map(Number)
+      const inicio = isoLocal(dataNoMes(a, m - 1 - 3, d))
       return { inicio, fim: hoje }
     }
   },
@@ -56,9 +57,8 @@ const OPCOES_PERIODO = {
     label: 'Últimos 6 meses',
     calcular: () => {
       const hoje = hojeISO()
-      const data6MesesAtras = new Date()
-      data6MesesAtras.setMonth(data6MesesAtras.getMonth() - 6)
-      const inicio = data6MesesAtras.toISOString().split('T')[0]
+      const [a, m, d] = hoje.split('-').map(Number)
+      const inicio = isoLocal(dataNoMes(a, m - 1 - 6, d))
       return { inicio, fim: hoje }
     }
   },

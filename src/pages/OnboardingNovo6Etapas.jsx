@@ -114,7 +114,7 @@ function ListaItens({ itens, rotuloAdd, placeholderDesc, aoAlterar, aoAdicionar,
           </button>
         </div>
       ))}
-      <button type="button" onClick={aoAdicionar} className="btn-secondary w-full flex items-center justify-center gap-2">
+      <button aria-label="Adicionar" type="button" onClick={aoAdicionar} className="btn-secondary w-full flex items-center justify-center gap-2">
         <Plus size={18} />
         {rotuloAdd}
       </button>

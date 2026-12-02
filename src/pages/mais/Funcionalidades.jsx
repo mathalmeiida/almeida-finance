@@ -4,6 +4,7 @@ import {
   LayoutDashboard, TrendingUp, TrendingDown, CreditCard, UtensilsCrossed,
   PiggyBank, BarChart2, Activity, Target, ShoppingCart, Sparkles,
   MessagesSquare, Settings, ShieldCheck, PlayCircle, ChevronRight, Users,
+  Receipt, Upload, Heart, Shield, FileText, Bell,
 } from 'lucide-react'
 import { useAuth } from '../../contexts/AuthContext'
 import PaginaInterna from '../../components/PaginaInterna'
@@ -28,6 +29,18 @@ const CATEGORIAS = [
       { rota: '/despesas', Icone: TrendingDown, titulo: 'Despesas e parcelamentos', detalhe: 'Gastos, contas fixas e compras parceladas', cor: '#e11d48', bg: '#ffe4e6' },
       { rota: '/cartoes', Icone: CreditCard, titulo: 'Cartões e faturas', detalhe: 'Limites, compras e faturas dos cartões', cor: '#0284c7', bg: '#e0f2fe' },
       { rota: '/beneficios', Icone: UtensilsCrossed, titulo: 'Benefícios VR/VA', detalhe: 'Saldo e gastos de vale-refeição e alimentação', cor: '#d97706', bg: '#fef3c7' },
+      { rota: '/assinaturas', Icone: Receipt, titulo: 'Assinaturas', detalhe: 'Streaming, apps e serviços que cobram todo mês', cor: '#7c3aed', bg: '#ede9fe' },
+      { rota: '/central-importacao', Icone: Upload, titulo: 'Importar extrato ou fatura', detalhe: 'Traga lançamentos de um arquivo do banco', cor: '#801D39', bg: '#fce7f3' },
+    ],
+  },
+  {
+    titulo: 'Como está minha vida financeira',
+    itens: [
+      { rota: '/custo-de-vida', Icone: Receipt, titulo: 'Custo de vida', detalhe: 'Quanto você gasta por mês para viver', cor: '#801D39', bg: '#fce7f3' },
+      { rota: '/saude-financeira', Icone: Heart, titulo: 'Saúde financeira', detalhe: 'Sua nota de 0 a 100 e o que melhorar', cor: '#db2777', bg: '#fce7f3' },
+      { rota: '/reserva-emergencia', Icone: Shield, titulo: 'Reserva de emergência', detalhe: 'Dinheiro guardado para imprevistos', cor: '#2563eb', bg: '#dbeafe' },
+      { rota: '/fechamento', Icone: FileText, titulo: 'Fechamento do mês', detalhe: 'Resumo do que entrou e saiu no mês', cor: '#801D39', bg: '#fce7f3' },
+      { rota: '/alertas', Icone: Bell, titulo: 'Alertas', detalhe: 'Avisos de contas, limites e metas', cor: '#e11d48', bg: '#ffe4e6' },
     ],
   },
   {
@@ -43,7 +56,8 @@ const CATEGORIAS = [
     titulo: 'Simulações',
     itens: [
       { rota: '/posso-comprar', Icone: ShoppingCart, titulo: 'Posso comprar?', detalhe: 'Veja o impacto de uma compra no seu orçamento', cor: '#801D39', bg: '#fce7f3' },
-      { rota: '/e-se', Icone: Sparkles, titulo: 'E se...?', detalhe: 'Compare cenários financeiros', cor: '#7c3aed', bg: '#ede9fe' },
+      { rota: '/e-se', Icone: Sparkles, titulo: 'E se...?', detalhe: 'Veja o que acontece se a renda subir, cair ou parar', cor: '#7c3aed', bg: '#ede9fe' },
+      { rota: '/planejador-dividas', Icone: TrendingDown, titulo: 'Sair das dívidas', detalhe: 'Qual dívida pagar primeiro e em quanto tempo', cor: '#e11d48', bg: '#ffe4e6' },
     ],
   },
   {

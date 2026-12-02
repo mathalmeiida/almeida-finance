@@ -1,74 +1,20 @@
 // Almeida Finance — fluxo de caixa diario para visualizacao.
 // Nao modifica saldo, reserva, banco ou regras do orcamento.
-import { valorDespesaRecorrenteNoMes, frequenciaDaDespesa } from '../hooks/useDespesas'
-import { valorParcelaNoMes } from '../hooks/useParcelamentos'
-import { totalFaturaPendente, faturaInformadaNoMes } from './faturaCartao'
-import { frequenciaDaReceita, valorReceitaRecorrenteNoMes } from './recorrenciaReceita'
-import { labelMes, partesHojeBrasil } from './utils'
-import { vencimentoEfetivo } from './calendarioBancario'
+import { valorDespesaRecorrenteNoMes, frequenciaDaDespesa } from './recorrenciaDespesa.js'
+import { valorParcelaNoMes } from './parcelamentoMes.js'
+import { totalFaturaPendente, faturaInformadaNoMes } from './faturaCartao.js'
+import { frequenciaDaReceita, valorReceitaRecorrenteNoMes, diasDeReceitaNoMes } from './recorrenciaReceita.js'
+import { labelMes, partesHojeBrasil } from './utils.js'
+import { vencimentoEfetivo } from './calendarioBancario.js'
 
 const ultimoDia = (ano, mes) => new Date(ano, mes, 0).getDate()
 const diaDe = iso => Number(String(iso || '').slice(8, 10)) || 1
 const mesDe = iso => Number(String(iso || '').slice(5, 7))
 const anoDe = iso => Number(String(iso || '').slice(0, 4))
 const emMes = (iso, ano, mes) => anoDe(iso) === ano && mesDe(iso) === mes
-const dataLocal = iso => {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(iso || ''))) return null
-  const data = new Date(anoDe(iso), mesDe(iso) - 1, diaDe(iso), 12)
-  return data.getFullYear() === anoDe(iso) && data.getMonth() + 1 === mesDe(iso) && data.getDate() === diaDe(iso) ? data : null
-}
-const isoDe = (ano, mes, dia) => `${ano}-${String(mes).padStart(2, '0')}-${String(dia).padStart(2, '0')}`
-const adicionarDias = (data, n) => {
-  const proxima = new Date(data)
-  proxima.setDate(proxima.getDate() + n)
-  return proxima
-}
 
-// Datas das ocorrencias respeitam inicio, fim, limite e as frequencias
-// da lib recorrenciaReceita. A soma e reconciliada com o calculo oficial.
-function diasDeReceita(receita, ano, mes) {
-  const freq = frequenciaDaReceita(receita)
-  const inicio = dataLocal(receita.data)
-  if (!inicio || freq === 'nao_repete') return []
-  const fimConf = receita.data_fim ? dataLocal(receita.data_fim) : null
-  if (receita.data_fim && !fimConf) return []
-  const fimMes = new Date(ano, mes, 0, 12)
-  if (inicio > fimMes) return []
-  const fim = fimConf && fimConf < fimMes ? fimConf : fimMes
-  const limite = receita.ocorrencias == null ? Infinity : Number(receita.ocorrencias)
-  if (!(limite > 0)) return []
-  let contadas = 0
-  const dias = []
-  const registrar = data => {
-    if (data < inicio || data > fim || contadas >= limite) return
-    contadas += 1
-    if (data.getFullYear() === ano && data.getMonth() + 1 === mes) dias.push(data.getDate())
-  }
-  const passo = { semanal: 7, quinzenal: 14, a_cada_10_dias: 10, a_cada_20_dias: 20 }[freq]
-  if (passo) {
-    for (let data = new Date(inicio); data <= fim && contadas < limite; data = adicionarDias(data, passo)) registrar(data)
-  } else if (freq === 'dias_especificos') {
-    const selecionados = Array.isArray(receita.dias_do_mes)
-      ? [...new Set(receita.dias_do_mes.map(Number))].filter(d => Number.isInteger(d) && d >= 1 && d <= 31).sort((a, b) => a - b)
-      : []
-    for (let cursor = new Date(inicio.getFullYear(), inicio.getMonth(), 1, 12); cursor <= fim && contadas < limite; cursor = new Date(cursor.getFullYear(), cursor.getMonth() + 1, 1, 12)) {
-      const max = ultimoDia(cursor.getFullYear(), cursor.getMonth() + 1)
-      for (const d of selecionados) {
-        if (d <= max) registrar(new Date(cursor.getFullYear(), cursor.getMonth(), d, 12))
-        if (contadas >= limite) break
-      }
-    }
-  } else if (['mensal', 'por_meses', 'personalizado'].includes(freq)) {
-    const intervalo = freq === 'mensal' ? 1 : Math.max(1, Math.floor(Number(receita.recorrencia_meses) || 1))
-    let indice = 0
-    for (let cursor = new Date(inicio.getFullYear(), inicio.getMonth(), 1, 12); cursor <= fim && contadas < limite; cursor = new Date(cursor.getFullYear(), cursor.getMonth() + 1, 1, 12), indice++) {
-      if (indice % intervalo === 0) {
-        registrar(new Date(cursor.getFullYear(), cursor.getMonth(), Math.min(inicio.getDate(), ultimoDia(cursor.getFullYear(), cursor.getMonth() + 1)), 12))
-      }
-    }
-  }
-  return dias
-}
+// Datas das ocorrências: fonte única em recorrenciaReceita.diasDeReceitaNoMes.
+const diasDeReceita = diasDeReceitaNoMes
 
 export function gerarHorizonte({
   receitas = [], despesas = [], recorrentes = [], parcelamentos = [],
@@ -133,7 +79,10 @@ export function gerarHorizonte({
     }
     for (const d of recorrentes) {
       const valorMes = valorDespesaRecorrenteNoMes(d, ano, mes)
-      if (valorMes <= 0 || d.pago_em) continue
+      // Antecipação vale só para a ocorrência do mês do pagamento. Antes, uma
+      // recorrente paga uma vez sumia de TODOS os meses da previsão.
+      const pagaNesteMes = d.pago_em && String(d.pago_em).slice(0, 7) === `${ano}-${String(mes).padStart(2, '0')}`
+      if (valorMes <= 0 || pagaNesteMes) continue
       const freq = frequenciaDaDespesa(d)
       const dia = (freq === 'mensal' || freq === 'por_meses') ? diaDe(d.data) : 1
       adicionar(dia, valorMes, 'saida', d.descricao, d.tipo_despesa === 'fixa' ? 'fixa' : 'variavel')

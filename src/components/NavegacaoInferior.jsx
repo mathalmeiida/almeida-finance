@@ -25,14 +25,10 @@ function NavegacaoInferior({ navRef }) {
             end={item.end}
             {...handlersPreload(item.to)}
             className={({ isActive }) =>
+              // Destaque: o rótulo fica sempre na cor da marca (antes, ativo virava
+              // branco sobre a barra branca e o texto "Registrar" sumia).
               `flex flex-col items-center justify-center gap-1 py-2 px-1 min-w-0 flex-1 transition-colors ${
-                item.destaque
-                  ? isActive
-                    ? 'text-white'
-                    : 'text-marca'
-                  : isActive
-                  ? 'text-marca'
-                  : 'text-gray-500'
+                item.destaque || isActive ? 'text-marca' : 'text-gray-500'
               }`
             }
           >
@@ -49,7 +45,7 @@ function NavegacaoInferior({ navRef }) {
                 >
                   <item.icon size={20} />
                 </div>
-                <span className="text-[10px] font-medium truncate max-w-full">
+                <span className={`text-[11px] truncate max-w-full ${isActive ? 'font-semibold' : 'font-medium'}`}>
                   {item.label}
                 </span>
               </>

@@ -91,7 +91,7 @@ export default function SaudeFinanceira() {
           </div>
         </div>
         <h2 className="text-2xl font-bold text-gray-900 mb-1">{nivelTexto}</h2>
-        <p className="text-sm text-gray-600">Sua situação financeira atual</p>
+        <p className="text-sm text-gray-600">Sua nota vai de 0 a 100. Quanto maior, mais tranquila está sua vida financeira.</p>
       </div>
 
       {/* Indicadores por categoria */}
@@ -131,20 +131,17 @@ export default function SaudeFinanceira() {
         <h2 className="text-lg font-semibold text-gray-900 mb-4">Resumo</h2>
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
           <div className="card text-center">
-            <p className="text-xs text-gray-500 mb-1">Renda comprometida</p>
+            <p className="text-xs text-gray-500 mb-1">Parte da renda já comprometida</p>
             <p className="text-2xl font-bold text-gray-900">{metricas.pctComprometido}%</p>
           </div>
           <div className="card text-center">
-            <p className="text-xs text-gray-500 mb-1">Reserva de emergência</p>
-            <p className="text-2xl font-bold text-gray-900">{metricas.mesesReserva} meses</p>
-          </div>
-          <div className="card text-center">
-            <p className="text-xs text-gray-500 mb-1">Contas vencidas</p>
-            <p className="text-2xl font-bold text-gray-900">{metricas.despesasVencidas}</p>
+            <p className="text-xs text-gray-500 mb-1">Sua reserva paga</p>
+            <p className="text-2xl font-bold text-gray-900">{metricas.mesesReserva} {Number(metricas.mesesReserva) === 1 ? 'mês' : 'meses'}</p>
+            <p className="text-[11px] text-gray-500 mt-0.5">de despesas, se a renda parar</p>
           </div>
           {metricas.totalDividas > 0 && (
             <div className="card text-center">
-              <p className="text-xs text-gray-500 mb-1">Total em dívidas</p>
+              <p className="text-xs text-gray-500 mb-1">Falta pagar em parcelamentos</p>
               <p className="text-lg font-bold text-gray-900">{formatCurrency(metricas.totalDividas)}</p>
             </div>
           )}

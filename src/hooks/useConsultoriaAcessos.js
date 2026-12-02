@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../contexts/AuthContext'
 
+import { traduzirErro } from '../lib/errosAmigaveis'
 // ─── Acessos de consultoria (autorização de visualização) ─────────────────────
 // Tabela consultoria_acessos: liga um CONSULTOR (admin) a um CLIENTE.
 //   status: 'pendente' → 'autorizado' | 'recusado' | 'revogado'
@@ -34,7 +35,7 @@ export function useConsultoriaAcessos() {
       if (error) throw error
       setAcessos(data || [])
     } catch (err) {
-      setErro(err.message)
+      setErro(traduzirErro(err))
     } finally {
       setCarregando(false)
     }

@@ -1,170 +1,41 @@
-// Teste do fluxo de onboarding verificando CÓDIGO REAL dos componentes
-// Analisa lógica de renderização em App.jsx, useOnboarding e OnboardingSimples
+// Fluxo de onboarding no CÓDIGO REAL (App.jsx, useOnboarding.js, OnboardingNovo6Etapas.jsx).
+// Reescrito na auditoria 2026-12: a versão anterior testava OnboardingSimples.jsx e uma leitura de
+// localStorage dentro de useOnboarding, arquitetura que já não existe (o onboarding vigente é o
+// OnboardingNovo6Etapas, controlado por App.jsx; useOnboarding usa só perfis.onboarding_concluido).
+// Os testes de comportamento (rascunho, idempotência, não redirecionar) estão em
+// onboarding-fluxo, onboarding-rascunho, onboarding-integracao e onboarding-nao-redireciona.
+import { readFileSync, existsSync } from 'node:fs'
 
-import { readFileSync } from 'fs'
+const app = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8')
+const hook = readFileSync(new URL('../src/hooks/useOnboarding.js', import.meta.url), 'utf8')
+const wizard = readFileSync(new URL('../src/pages/OnboardingNovo6Etapas.jsx', import.meta.url), 'utf8')
 
-console.log('🔍 ANÁLISE: Fluxo de onboarding nos componentes React reais\n')
+let falhas = 0
+const assert = (nome, cond) => { if (!cond) falhas++; console.log(`${cond ? '✓' : '✗'} ${nome}`) }
 
-// Lê código fonte dos componentes
-const appCode = readFileSync('src/App.jsx', 'utf-8')
-const onboardingCode = readFileSync('src/pages/OnboardingSimples.jsx', 'utf-8')
-const useOnboardingCode = readFileSync('src/hooks/useOnboarding.js', 'utf-8')
+console.log('## useOnboarding (fonte única: perfil no Supabase)')
+assert('lê perfis.onboarding_concluido', /onboarding_concluido/.test(hook))
+assert('não depende de localStorage para decidir', !/localStorage\.(get|set)Item/.test(hook))
+assert('não reativa "verificando" depois da primeira verificação (não cobre o wizard aberto)', /jaVerificou/.test(hook))
 
-let problemas = []
-let passes = []
+console.log('\n## App.jsx (quem exibe o wizard)')
+assert('importa o OnboardingNovo6Etapas', /import OnboardingNovo6Etapas from '\.\/pages\/OnboardingNovo6Etapas'/.test(app))
+assert('renderiza o wizard enquanto "emOnboarding"', /if \(emOnboarding\) \{\s*return <OnboardingNovo6Etapas/.test(app))
+assert('bloqueia o app enquanto precisa de onboarding', /const deveBloquear = useMemo\(/.test(app) && /\(precisaOnboarding \|\| refazer\)/.test(app))
+assert('o wizard fica montado até concluir (não some por re-render do perfil)',
+  /else if \(!precisaOnboarding && !refazer\) \{\s*setEmOnboarding\(false\)/.test(app))
+assert('ao concluir, limpa as chaves temporárias de onboarding', /encerrarOnboarding[\s\S]{0,400}removeItem\(CHAVE_REFAZER\)[\s\S]{0,200}removeItem\(CHAVE_ETAPA_ONBOARDING\)/.test(app))
+assert('mostra "Carregando" (não o wizard) enquanto o perfil não chegou', /if \(usuario && perfil == null && !emOnboarding\) return <Carregando \/>/.test(app))
 
-function assert(nome, condicao, detalhe = '') {
-  if (condicao) {
-    passes.push(`✅ ${nome}`)
-    console.log(`✅ ${nome}`)
-  } else {
-    problemas.push(`❌ ${nome} ${detalhe}`)
-    console.log(`❌ ${nome} ${detalhe}`)
-  }
-}
+console.log('\n## OnboardingNovo6Etapas')
+assert('avisa o App ao concluir (aoConcluir)', /if \(aoConcluir\) await aoConcluir\(\)/.test(wizard))
 
-console.log('## 1. OnboardingSimples.jsx - Salvamento de saldo\n')
+console.log('\n## Código legado')
+assert('a rota /onboarding-novo não renderiza mais a tela antiga (que gravava na tabela inexistente "usuarios")',
+  /path="\/onboarding-novo" element=\{<Navigate to="\/" replace \/>\}/.test(app))
+assert('nenhum código ativo grava na tabela inexistente "usuarios"', !/from\('usuarios'\)/.test([app, hook, wizard].join('\n')))
+const legado = existsSync(new URL('../src/pages/OnboardingSimples.jsx', import.meta.url))
+console.log(`  (informativo) OnboardingSimples.jsx ${legado ? 'ainda existe no repositório, sem uso: pode ser removido' : 'já foi removido'}`)
 
-// Verifica se OnboardingSimples seta flag ao iniciar
-const setaFlagNoInicio = /useEffect\(\(\) => \{[^}]*localStorage\.setItem\(CHAVE_CONFIGURANDO, '1'\)/s.test(onboardingCode)
-assert('OnboardingSimples seta CHAVE_CONFIGURANDO ao montar', setaFlagNoInicio)
-
-// Verifica se NÃO limpa flag no cleanup do useEffect
-const limpaNaoAutomatica = !onboardingCode.includes('localStorage.removeItem(CHAVE_CONFIGURANDO)') || 
-  onboardingCode.match(/localStorage\.removeItem\(CHAVE_CONFIGURANDO\)/g)?.length === 1
-assert('OnboardingSimples NÃO limpa flag automaticamente no unmount', limpaNaoAutomatica)
-
-// Verifica se handleConcluir limpa a flag
-const handleConcluirMatch = onboardingCode.match(/async function handleConcluir\(\) \{([^}]+\{[^}]+\})*[^}]+\}/s)
-const handleConcluirLimpaFlag = handleConcluirMatch && 
-  handleConcluirMatch[0].includes('localStorage.removeItem(CHAVE_CONFIGURANDO)')
-assert('handleConcluir() limpa CHAVE_CONFIGURANDO', handleConcluirLimpaFlag)
-
-// Verifica que salvar saldo volta para ETAPA_CENTRAL
-const salvarSaldoMatch = onboardingCode.match(/onClick.*?async.*?\{[^}]*atualizarPreferenciasLimite[^}]*setEtapa\(ETAPA_CENTRAL\)/s)
-const voltaParaCentral = salvarSaldoMatch || onboardingCode.includes('setEtapa(ETAPA_CENTRAL)')
-assert('Salvar saldo volta para ETAPA_CENTRAL (não Home)', voltaParaCentral)
-
-console.log('\n## 2. useOnboarding.js - Verificação de estado\n')
-
-// Verifica se useOnboarding detecta CHAVE_CONFIGURANDO
-const detectaConfigurando = useOnboardingCode.includes("localStorage.getItem('almeida_configurando_onboarding')")
-assert('useOnboarding lê CHAVE_CONFIGURANDO', detectaConfigurando)
-
-// Verifica se retorna sem bloquear quando configurando=true
-const retornaSemBloquear = /if \(configurandoOnboarding\) \{[^}]*setVerificando\(false\)[^}]*return/s.test(useOnboardingCode)
-assert('useOnboarding retorna verificando=false quando configurando=true', retornaSemBloquear)
-
-// Verifica que precisaOnboarding=true é mantido durante configuração
-const mantemPrecisa = useOnboardingCode.includes('setPrecisaOnboarding(true)') &&
-  /if \(configurandoOnboarding\) \{[^}]*setPrecisaOnboarding\(true\)/s.test(useOnboardingCode)
-assert('useOnboarding mantém precisaOnboarding=true durante configuração', mantemPrecisa)
-
-console.log('\n## 3. App.jsx - Renderização condicional\n')
-
-// Verifica lógica de AreaAutenticada
-const areaAutenticadaMatch = appCode.match(/function AreaAutenticada[^}]+\{[\s\S]*?return children[\s\S]*?\}/m)
-const areaCode = areaAutenticadaMatch ? areaAutenticadaMatch[0] : ''
-
-// Verifica se lê CHAVE_CONFIGURANDO
-const leCHAVE = areaCode.includes('localStorage.getItem(CHAVE_CONFIGURANDO)')
-assert('AreaAutenticada lê CHAVE_CONFIGURANDO', leCHAVE)
-
-// Verifica condição: (precisaOnboarding || refazer) && !estaConfigurando
-const condicaoCorreta = /\(precisaOnboarding \|\| refazer\) && !estaConfigurando/s.test(areaCode) ||
-  /\(precisaOnboarding \|\| refazer\) && !configurando/s.test(areaCode)
-assert('AreaAutenticada: onboarding só renderiza se !estaConfigurando', condicaoCorreta)
-
-// Verifica que children (Home) é liberado quando estaConfigurando=true
-const liberaChildren = areaCode.includes('return children') && 
-  areaCode.split('return children').length > 1
-assert('AreaAutenticada libera navegação (children) quando estaConfigurando=true', liberaChildren)
-
-console.log('\n## 4. Fluxo completo simulado\n')
-
-// Simula execução do fluxo
-let localStorage = {
-  store: {},
-  getItem(k) { return this.store[k] || null },
-  setItem(k, v) { this.store[k] = String(v) },
-  removeItem(k) { delete this.store[k] },
-}
-
-// Estado inicial
-let perfil = { saldo_base: null, onboarding_concluido: false }
-let usuario = { id: 'test-123' }
-
-console.log('Estado inicial:')
-console.log('  perfil.onboarding_concluido:', perfil.onboarding_concluido)
-console.log('  localStorage vazio\n')
-
-// 1. OnboardingSimples monta
-console.log('1. OnboardingSimples.useEffect() executa')
-localStorage.setItem('almeida_configurando_onboarding', '1')
-console.log('  → CHAVE_CONFIGURANDO = "1"\n')
-
-// 2. Usuário salva saldo
-console.log('2. Usuário clica "Salvar saldo"')
-perfil.saldo_base = 5000 // AuthContext atualiza
-console.log('  → perfil.saldo_base = 5000')
-console.log('  → Ainda: perfil.onboarding_concluido = false')
-console.log('  → Flag mantida:', localStorage.getItem('almeida_configurando_onboarding'), '\n')
-
-// 3. useOnboarding reavalia
-console.log('3. useOnboarding.verificar() reavalia')
-const configurandoOnboarding = localStorage.getItem('almeida_configurando_onboarding') === '1'
-let verificando, precisaOnboarding
-
-if (configurandoOnboarding) {
-  verificando = false
-  precisaOnboarding = true
-  console.log('  → configurandoOnboarding = true')
-  console.log('  → verificando = false (não bloqueia)')
-  console.log('  → precisaOnboarding = true')
-  console.log('  → RETORNA SEM BLOQUEAR\n')
-}
-
-// 4. AreaAutenticada decide
-console.log('4. AreaAutenticada renderiza')
-const estaConfigurando = localStorage.getItem('almeida_configurando_onboarding') === '1'
-const mostraOnboarding = (precisaOnboarding) && !estaConfigurando
-
-console.log('  → estaConfigurando =', estaConfigurando)
-console.log('  → mostraOnboarding =', mostraOnboarding)
-console.log('  → DECISÃO:', mostraOnboarding ? 'Força onboarding' : 'Libera navegação (children)')
-
-assert('Simulação: NÃO força onboarding (permite continuar configurando)', !mostraOnboarding)
-
-// 5. Usuário conclui
-console.log('\n5. Usuário clica "Concluir configuração"')
-localStorage.removeItem('almeida_configurando_onboarding')
-perfil.onboarding_concluido = true
-console.log('  → CHAVE_CONFIGURANDO removida')
-console.log('  → perfil.onboarding_concluido = true\n')
-
-// 6. Reavalia após conclusão
-console.log('6. useOnboarding após conclusão')
-const configFinal = localStorage.getItem('almeida_configurando_onboarding') === '1'
-const precisaFinal = !perfil.onboarding_concluido
-
-console.log('  → configurando =', configFinal)
-console.log('  → precisaOnboarding =', precisaFinal)
-
-const mostraOnboardingFinal = precisaFinal && !configFinal
-console.log('  → mostraOnboarding =', mostraOnboardingFinal)
-console.log('  → DECISÃO:', mostraOnboardingFinal ? 'Mostra onboarding' : 'LIBERA HOME')
-
-assert('Simulação: Libera Home após conclusão', !mostraOnboardingFinal)
-
-console.log('\n## RESULTADO\n')
-
-if (problemas.length > 0) {
-  console.log(`❌ ${problemas.length} PROBLEMA(S) ENCONTRADO(S):`)
-  problemas.forEach(p => console.log(`   ${p}`))
-  process.exit(1)
-} else {
-  console.log(`✅ ${passes.length} VERIFICAÇÕES PASSARAM`)
-  console.log('\n✅ CONCLUSÃO: Código está correto. Onboarding NÃO redireciona prematuramente.')
-  console.log('✅ VALIDADO: Flag mantida, navegação liberada, conclusão explícita funciona.')
-  process.exit(0)
-}
+if (falhas) { console.log(`\n✗ ${falhas} falha(s)`); process.exit(1) }
+console.log('\n✓ todos passaram')
