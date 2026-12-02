@@ -229,15 +229,15 @@ export default function CustoDeVida() {
       {/* Header */}
       <div>
         <Link
-          to="/dashboard"
+          to="/"
           className="inline-flex items-center gap-1.5 text-sm text-gray-500 hover:text-gray-700 mb-3"
         >
           <ArrowLeft size={16} />
-          Voltar ao Dashboard
+          Voltar ao início
         </Link>
         <h1 className="text-2xl font-bold text-gray-900">Custo de Vida</h1>
         <p className="text-sm text-gray-500 mt-1">
-          Análise das suas despesas essenciais mensais
+          Quanto custa a sua vida por mês, com tudo o que você já cadastrou
         </p>
       </div>
 
@@ -347,16 +347,16 @@ export default function CustoDeVida() {
             {[
               { rotulo: 'Essenciais', valor: custoMesAtual.essenciais },
               { rotulo: 'Não essenciais', valor: custoMesAtual.naoEssenciais },
-              { rotulo: 'Pago', valor: custoMesAtual.pago },
-              { rotulo: 'Pendente', valor: custoMesAtual.pendente },
+              { rotulo: 'Já pago', valor: custoMesAtual.pago },
+              { rotulo: 'Falta pagar', valor: custoMesAtual.pendente },
               { rotulo: 'Renda do mês', valor: custoMesAtual.renda },
               {
-                rotulo: 'Saldo após custo',
+                rotulo: 'Sobra depois das despesas',
                 valor: custoMesAtual.saldoAposCusto,
                 negativo: custoMesAtual.saldoAposCusto < 0
               },
               {
-                rotulo: 'Renda comprometida',
+                rotulo: 'Parte da renda já comprometida',
                 texto: custoMesAtual.percentualRenda == null
                   ? '—'
                   : `${custoMesAtual.percentualRenda.toLocaleString('pt-BR')}%`,

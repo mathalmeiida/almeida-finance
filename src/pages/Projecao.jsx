@@ -470,7 +470,7 @@ const eventosSelecionados = eventosPorData.get(diaSelecionado) || []
 
             <p className="mt-3 text-xs opacity-70">Os eventos previstos acima já fazem parte do saldo projetado. Lançamentos originais podem aparecer também na projeção; as listas são apenas informativas e não somam valores novamente. Para editar ou excluir, use o cadastro de origem.</p>
 
-<button type="button" onClick={() => setVerFluxo(v => !v)} className="w-full mt-3 flex items-center justify-center gap-2 rounded-xl border border-marca bg-marca-100 px-3 py-2.5 text-sm font-semibold text-marca hover:opacity-85"><List size={15}/>{verFluxo ? 'Ocultar fluxo de caixa' : 'Ver fluxo de caixa completo'}</button>
+<button type="button" onClick={() => setVerFluxo(v => !v)} className="w-full mt-3 flex items-center justify-center gap-2 rounded-xl border border-marca bg-marca-100 px-3 py-2.5 text-sm font-semibold text-marca hover:opacity-85"><List size={15}/>{verFluxo ? 'Ocultar entradas e saídas dia a dia' : 'Ver entradas e saídas dia a dia'}</button>
 
           </div>
 
