@@ -48,6 +48,19 @@ demo-*.html
 *-completo.txt
 diagnostico.txt
 build-erro.txt
+
+# Reinicialização de usuários (scripts com chaves sensíveis)
+auditoria-usuarios.js
+criar-backup-usuarios.js
+excluir-usuarios.js
+executar-reinicializacao-completa.js
+verificar-*.js
+organizar-*.cmd
+executar-*.cmd
+run-*.cmd
+*.txt
+Backup-Usuarios-Reinicializacao/
+Backup-Consolidado/
 GUIA-STAGING-*.md
 PLANO-*.md
 RELATORIO-*.md
