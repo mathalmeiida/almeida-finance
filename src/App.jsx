@@ -4,6 +4,7 @@ import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-route
 
 import { guardarConvite, lerConvite, limparConvite } from './lib/conviteDestino'
 import { AuthProvider, useAuth } from './contexts/AuthContext'
+import { AmbienteProvider } from './contexts/AmbienteContext'
 
 import { OcultarValoresProvider } from './contexts/OcultarValoresContext'
 import { NotificacaoProvider } from './contexts/NotificacaoContext'
@@ -101,6 +102,9 @@ const GrupoFamiliar = carregar(() => import('./pages/GrupoFamiliar'))
 const Planos = carregar(() => import('./pages/Planos'))
 const Acessos = carregar(() => import('./pages/Acessos'))
 const Ambientes = carregar(() => import('./pages/Ambientes'))
+const FamiliaHome = carregar(() => import('./pages/FamiliaHome'))
+const EmpresaHome = carregar(() => import('./pages/EmpresaHome'))
+const EmpresaFinanceiroPage = carregar(() => import('./pages/EmpresaFinanceiroPage'))
 const AdminPlanos = carregar(() => import('./pages/admin/AdminPlanos'))
 const ImportacaoInteligente = carregar(() => import('./pages/ImportacaoInteligente'))
 const CentralImportacao = carregar(() => import('./pages/CentralImportacao'))
@@ -123,6 +127,7 @@ const AdminWhatsApp = carregar(() => import('./pages/admin/AdminWhatsApp'))
   ['/fechamento', FechamentoMensal], ['/planejador-dividas', PlanejadorDividas],
   ['/familia', AlmeidaFamilia], ['/planos', Planos], ['/acessos', Acessos],
   ['/ambientes', Ambientes], ['/admin/planos', AdminPlanos],
+  ['/familia/inicio', FamiliaHome], ['/empresas', EmpresaHome], ['/empresas/financeiro', EmpresaFinanceiroPage],
   ['/central-importacao', CentralImportacao], ['/importacao', ImportacaoInteligente],
   ['/exportar-dados', ExportarDados], ['/admin', Admin], ['/admin/whatsapp', AdminWhatsApp],
 ].forEach(([caminho, comp]) => registrarPreload(caminho, comp))
@@ -491,6 +496,7 @@ function Rotas() {
 
           <RotaPrivada>
 
+            <AmbienteProvider>
             <AreaAutenticada>
 
             <Routes>
@@ -539,6 +545,9 @@ function Rotas() {
                 <Route path="/planejador-dividas" element={<PlanejadorDividas />} />
 
                 <Route path="/familia" element={<AlmeidaFamilia />} />
+                <Route path="/familia/inicio" element={<FamiliaHome />} />
+                <Route path="/empresas" element={<EmpresaHome />} />
+                <Route path="/empresas/financeiro" element={<EmpresaFinanceiroPage />} />
                 <Route path="/familia/:id" element={<GrupoFamiliar />} />
                 <Route path="/planos" element={<Planos />} />
                 <Route path="/acessos" element={<Acessos />} />
@@ -585,6 +594,7 @@ function Rotas() {
             </Routes>
 
             </AreaAutenticada>
+            </AmbienteProvider>
 
           </RotaPrivada>
 

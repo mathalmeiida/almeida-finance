@@ -13,7 +13,7 @@ const CAMPOS = 'id,tipo,descricao,valor_centavos,data,categoria,situacao,vencime
 const ABAS = [['painel', 'Painel'], ['lancamentos', 'Lançamentos'], ['contas', 'Contas'], ['fluxo', 'Fluxo de caixa'], ['relatorios', 'Relatórios'], ['historico', 'Histórico']]
 const ACOES = { criou: 'criou', editou: 'editou', excluiu: 'excluiu', pagamento: 'registrou pagamento em', estorno: 'estornou pagamento em' }
 
-export default function EmpresaFinanceiro({ empresaId, papel }) {
+export default function EmpresaFinanceiro({ empresaId, papel, abrirNovoAoCarregar = false }) {
   const pode = ['titular', 'admin', 'gestor'].includes(papel)
   const podeExcluir = ['titular', 'admin'].includes(papel)
   const hoje = hojeLocal()
@@ -58,6 +58,12 @@ export default function EmpresaFinanceiro({ empresaId, papel }) {
     else setHistorico(data || [])
   }
   useEffect(() => { carregar() }, [empresaId])
+  // Atalho "Registrar" do Almeida Empresas: abre o formulário após carregar.
+  const novoAberto = useRef(false)
+  useEffect(() => {
+    if (abrirNovoAoCarregar && pode && !carregando && !novoAberto.current) { novoAberto.current = true; abrirNovo('realizado') }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [abrirNovoAoCarregar, pode, carregando])
   useEffect(() => { if (aba === 'historico' && pode && !legado) carregarHistorico() }, [aba, empresaId, legado])
 
   // Uma ação por vez: evita lançamentos ou pagamentos duplicados por toque repetido.

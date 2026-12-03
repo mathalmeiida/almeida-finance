@@ -7,7 +7,8 @@
 // Uso: node tests/ferramentas/verificar-codigo.mjs
 import { createRequire } from 'node:module'
 import { readdirSync, readFileSync, statSync, existsSync } from 'node:fs'
-import { join, resolve, dirname } from 'node:path'
+import { join, resolve, dirname, sep } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 const require = createRequire(import.meta.url)
 let ts
@@ -16,13 +17,14 @@ try { ts = require('typescript') } catch {
   process.exit(2)
 }
 
-const raiz = resolve(new URL('../../', import.meta.url).pathname)
+// fileURLToPath: no Windows, URL.pathname vira "/C:/..." com espaços como %20.
+const raiz = resolve(fileURLToPath(new URL('../../', import.meta.url)))
 const src = join(raiz, 'src')
 // Ignora __tests__ e *.test.js: dependem de vitest (globais como expect), que não é instalado.
 const listar = (d, o = []) => { for (const f of readdirSync(d)) { const p = join(d, f); if (statSync(p).isDirectory()) { f !== '__tests__' && listar(p, o) } else if (/\.jsx?$/.test(f) && !/\.test\.jsx?$/.test(f)) o.push(p) } return o }
 const arquivos = listar(src)
 const problemas = []
-const rel = (f) => f.replace(raiz + '/', '')
+const rel = (f) => f.replace(raiz + sep, '').replace(raiz + '/', '').replace(/\\/g, '/')
 
 // 1) sintaxe
 for (const f of arquivos) {
@@ -70,7 +72,8 @@ const programa = ts.createProgram(arquivos, {
 const CODIGOS = [2304, 2552, 2448, 2449, 2451, 2454, 2300, 2393, 2528]
 const GLOBAIS_DO_VITE = /__APP_VERSION__|__APP_BUILD__/ // definidos em vite.config.js (define)
 for (const sf of programa.getSourceFiles()) {
-  if (!sf.fileName.startsWith(src)) continue
+  // O TypeScript normaliza caminhos com "/"; no Windows src usa "\".
+  if (!sf.fileName.replace(/\\/g, '/').startsWith(src.replace(/\\/g, '/'))) continue
   for (const d of programa.getSemanticDiagnostics(sf)) {
     if (!CODIGOS.includes(d.code)) continue
     const msg = ts.flattenDiagnosticMessageText(d.messageText, ' ')

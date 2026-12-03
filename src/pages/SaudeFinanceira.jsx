@@ -84,12 +84,7 @@ export default function SaudeFinanceira() {
 
       {/* Card principal: Pontuação */}
       <div className="card text-center" style={{ background: `linear-gradient(135deg, ${cor}15 0%, ${cor}05 100%)`, borderColor: `${cor}40` }}>
-        <div className="inline-flex items-center justify-center w-32 h-32 rounded-full mx-auto mb-4"
-          style={{ background: `conic-gradient(${cor} ${pontuacao * 3.6}deg, #e5e7eb ${pontuacao * 3.6}deg)` }}>
-          <div className="w-28 h-28 rounded-full bg-white flex items-center justify-center">
-            <span className="text-5xl font-bold" style={{ color: cor }}>{pontuacao}</span>
-          </div>
-        </div>
+        <p className="mb-3"><span className="text-6xl font-bold tabular-nums" style={{ color: cor }}>{pontuacao}</span><span className="text-lg text-gray-500"> / 100</span></p>
         <h2 className="text-2xl font-bold text-gray-900 mb-1">{nivelTexto}</h2>
         <p className="text-sm text-gray-600">Sua nota vai de 0 a 100. Quanto maior, mais tranquila está sua vida financeira.</p>
       </div>

@@ -825,16 +825,9 @@ export default function Investimentos() {
 
             <div className="flex flex-col sm:flex-row items-center gap-6">
 
-              <div className="relative w-40 h-40 rounded-full shrink-0" style={{ background: dist && dist.length > 0 ? `conic-gradient(${dist.map((d, i) => { const cores = CORES_DISTRIBUICAO; const inicio = dist.slice(0,i).reduce((a, x) => a + Math.max(0,Number(x.pct)||0),0); return `${cores[i % cores.length]} ${inicio}% ${inicio + Math.max(0,Number(d.pct)||0)}%`; }).join(', ')})` : '#ccc' }}>
-
-                <div className="absolute inset-6 rounded-full bg-white flex flex-col items-center justify-center">
-
-                  <strong className="text-sm text-gray-900">{exibirMoeda(patrimonioTotal, ocultar)}</strong>
-
-                  <span className="text-[10px] text-gray-500">Carteira</span>
-
-                </div>
-
+              <div className="shrink-0 text-center sm:text-left">
+                <span className="block text-xs text-gray-500">Carteira</span>
+                <strong className="text-2xl font-bold text-gray-900 tabular-nums">{exibirMoeda(patrimonioTotal, ocultar)}</strong>
               </div>
 
               <div className="flex-1 min-w-0 w-full space-y-2">

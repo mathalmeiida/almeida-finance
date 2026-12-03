@@ -1142,14 +1142,9 @@ function ResumoInteligenteDespesas({ despesas, parcelasDoMes, tipoNoMes, anoMesA
       )}
       <div className="grid grid-cols-1 md:grid-cols-[auto_1fr] gap-4 mt-5">
         <div className="flex flex-col items-center justify-center gap-2 rounded-xl bg-gray-50 px-5 py-4">
-          <div className="w-32 h-32 sm:w-36 sm:h-36 rounded-full flex items-center justify-center"
-            style={{ background: `conic-gradient(var(--cor-marca, #3b82f6) 0% ${pctF}%, #a78bfa ${pctF}% 100%)` }}>
-            <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-full bg-white flex flex-col items-center justify-center text-center p-1">
-              <strong className="text-sm text-gray-900 break-words">{formatCurrency(totalGeral)}</strong>
-              <span className="text-xs text-gray-500">total do mês</span>
-            </div>
-          </div>
-          <p className="text-[11px] text-gray-500">Proporção entre despesas fixas e variáveis</p>
+          <span className="text-xs text-gray-500">Total do mês</span>
+          <strong className="text-2xl font-bold text-gray-900 tabular-nums break-words">{formatCurrency(totalGeral)}</strong>
+          <p className="text-[11px] text-gray-500 text-center">{Math.round(pctF)}% fixas • {Math.round(pctV)}% variáveis</p>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 content-center">
           <div className="rounded-xl bg-gray-50 p-3 min-w-0"><p className="text-xs text-gray-500">Fixas</p><p className="text-xl font-bold text-gray-900">{Math.round(pctF)}%</p><p className="text-xs text-gray-500 break-words">{formatCurrency(totalFixas)}</p><div className="h-1.5 bg-gray-200 rounded-full mt-3 overflow-hidden"><div className="h-full bg-marca rounded-full" style={{ width: `${pctF}%` }} /></div></div>
