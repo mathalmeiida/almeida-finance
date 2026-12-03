@@ -12,8 +12,8 @@ const PROIBIDOS = [
   [/conic-gradient\(/, 'gráfico de rosca (conic-gradient)'],
   [/strokeDasharray=\{`\$\{/, 'anel/velocímetro em SVG'],
 ]
-// Telas administrativas abertas no editor do usuário com alterações não salvas
-// ficam listadas aqui até a revisão manual (ver relatório).
+// A regra vale para as telas dos clientes. O painel administrativo pode manter
+// os seus gráficos (decisão do responsável pelo produto).
 const PENDENTES = new Set(['pages/Admin.jsx'])
 let falhas = 0
 for (const f of arquivos(raiz)) {

@@ -21,6 +21,10 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_available_extensions WHERE name='pg_cron') THEN faltando := faltando || 'extensão pg_cron'; END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_available_extensions WHERE name='pg_net') THEN faltando := faltando || 'extensão pg_net'; END IF;
   IF to_regclass('vault.decrypted_secrets') IS NULL THEN faltando := faltando || 'Supabase Vault'; END IF;
+  -- Trava contra produção: o segredo de URL, se existir, precisa ser do DEV.
+  IF to_regclass('vault.decrypted_secrets') IS NOT NULL AND EXISTS (SELECT 1 FROM vault.decrypted_secrets WHERE name='af_push_url' AND decrypted_secret NOT LIKE 'https://gxfcfpdwyjqcrfssxgbi.supabase.co/%') THEN
+    RAISE EXCEPTION 'af_push_url não aponta para o projeto DEV. Execução interrompida.';
+  END IF;
   IF array_length(faltando, 1) > 0 THEN RAISE EXCEPTION 'Dependências ausentes: %', array_to_string(faltando, ', '); END IF;
   RAISE NOTICE 'Pré-validação OK';
 END $$;
@@ -32,7 +36,10 @@ SELECT 'tabela' AS tipo, c.relname AS nome, c.relrowsecurity AS rls
  WHERE n.nspname='public' AND c.relname IN ('af_familia_lancamentos','af_empresa_metas','af_notificacao_preferencias')
 UNION ALL SELECT 'policy', tablename || '.' || policyname, NULL FROM pg_policies WHERE tablename IN ('af_familia_lancamentos','af_empresa_metas','af_notificacao_preferencias')
 UNION ALL SELECT 'agendamento', jobname || ' ' || schedule, active FROM cron.job WHERE jobname='af-push-notificacoes'
-UNION ALL SELECT 'segredo', name, true FROM vault.decrypted_secrets WHERE name IN ('af_push_url','af_push_cron_secret')
+-- Deve ser 1: outro job chamando a mesma função geraria envios em dobro (a reserva ainda impede duplicar a notificação).
+UNION ALL SELECT 'jobs de push (esperado 1)', count(*)::text, count(*) = 1 FROM cron.job WHERE command ILIKE '%af_push_disparar%' OR command ILIKE '%push-notificacoes%'
+-- Só os nomes; o valor do segredo nunca é exibido.
+UNION ALL SELECT 'segredo', name, true FROM vault.secrets WHERE name IN ('af_push_url','af_push_cron_secret')
 ORDER BY 1, 2;
 `
 const corpo = MIGS.map(m => `\n-- 2) ${m}\n` + readFileSync(new URL(`supabase/migrations/${m}`, raiz), 'utf8')).join('\n')

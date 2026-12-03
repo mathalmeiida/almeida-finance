@@ -1,9 +1,10 @@
 -- Agendamento das notificações: a cada 15 minutos o banco chama a Edge
 -- Function push-notificacoes. Quem decide quem recebe é af_push_reservar
 -- (horário e fuso de cada usuário, uma vez por turno e data local).
--- Sem segredos neste arquivo: a URL e o segredo ficam no Supabase Vault:
---   select vault.create_secret('https://<ref>.supabase.co/functions/v1/push-notificacoes', 'af_push_url');
---   select vault.create_secret('<mesmo valor de AF_PUSH_CRON_SECRET>', 'af_push_cron_secret');
+-- Sem segredos neste arquivo: a URL e o segredo ficam no Supabase Vault
+-- (nomes af_push_url e af_push_cron_secret). Crie-os sem duplicar: use
+-- vault.update_secret quando o nome já existir e vault.create_secret só
+-- quando não existir (bloco pronto em supabase/dev/LEIA-ME_DEV.md).
 -- Sem esses segredos a função não faz nada (não falha o agendamento).
 -- Requer as extensões pg_cron e pg_net (Database → Extensions). Idempotente.
 BEGIN;
