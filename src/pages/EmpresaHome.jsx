@@ -64,9 +64,10 @@ function PainelEmpresa({ empresa }) {
   const [params] = useSearchParams()
   const secao = params.get('secao')
   const { ocultar } = useOcultarValores()
-  const moeda = c => exibirMoeda((Number(c) || 0) / 100, ocultar)
   const hoje = hojeLocal(), mes = hoje.slice(0, 7)
   const p = useEmpresaPainel(empresa.id)
+  // Enquanto o financeiro da empresa carrega, valores aparecem como "…" (nunca R$ 0,00).
+  const moeda = c => (p.carregando ? '…' : exibirMoeda((Number(c) || 0) / 100, ocultar))
   const gestor = ['titular', 'admin', 'gestor'].includes(empresa.papel)
   const [mesCal, setMesCal] = useState(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1) })
   const [meta, setMeta] = useState(null), [erro, setErro] = useState(''), [ocupado, setOcupado] = useState(false)
@@ -120,7 +121,7 @@ function PainelEmpresa({ empresa }) {
 
       <CardRecolhivel id="emp-calendario" titulo="Calendário empresarial" icone={CalendarDays} resumo="Recebimentos, pagamentos e saldo previsto por dia" inicialAberto destacar={secao === 'calendario'}>
         {configurado ? <CalendarioFinanceiroHome horizonte={horizonte} mesVisivel={mesCal} onMudarMes={setMesCal} onAdicionarMovimentacao={gestor ? () => navigate('/empresas/financeiro?novo=1') : undefined} />
-          : <Vazio>Registre o saldo inicial e os lançamentos da empresa para ver o calendário.</Vazio>}
+          : <Vazio>{p.carregando ? 'Carregando…' : 'Registre o saldo inicial e os lançamentos da empresa para ver o calendário.'}</Vazio>}
       </CardRecolhivel>
 
       <CardRecolhivel id="emp-faturamento" titulo="Faturamento mensal" icone={TrendingUp} resumo={`${moeda(dre.receitaBruta)}${varFat == null ? '' : ` • ${varFat > 0 ? '+' : ''}${varFat.toLocaleString('pt-BR')}% vs mês anterior`}`}>

@@ -16,16 +16,22 @@ const chaveDe = uid => `almeida_ambiente_${uid}`
 const ID = /^[0-9a-f-]{36}$/i
 
 export function lerAmbienteSalvo(uid) {
-  if (!uid) return PADRAO
+  if (!uid) return { ...PADRAO, uid: null, salvo: false }
   try {
     const v = JSON.parse(localStorage.getItem(chaveDe(uid)) || 'null')
     return {
+      uid,
       salvo: !!AMBIENTES[v?.ambiente],
       ambiente: AMBIENTES[v?.ambiente] ? v.ambiente : 'pessoal',
       familiaId: ID.test(v?.familiaId || '') ? v.familiaId : null,
       empresaId: ID.test(v?.empresaId || '') ? v.empresaId : null,
     }
-  } catch { return PADRAO }
+  } catch { return { ...PADRAO, uid, salvo: false } }
+}
+
+// Grava só a escolha de navegação (nunca dados financeiros ou do perfil).
+function gravarAmbiente(uid, { ambiente, familiaId, empresaId }) {
+  try { if (uid) localStorage.setItem(chaveDe(uid), JSON.stringify({ ambiente, familiaId, empresaId })) } catch { /* ignora */ }
 }
 
 // Ambiente correspondente à rota (rotas compartilhadas, como Configurações,
@@ -42,8 +48,12 @@ const AmbienteContext = createContext(null)
 export function AmbienteProvider({ children }) {
   const { usuario, modoConsultoria } = useAuth()
   const uid = usuario?.id || null
-  const [salvo, setSalvo] = useState(() => lerAmbienteSalvo(uid))
-  const [acesso, setAcesso] = useState({ uid: null, pessoal: true, familia: false, empresas: false, carregando: true, erro: false })
+  const [estadoSalvo, setSalvo] = useState(() => lerAmbienteSalvo(uid))
+  const [acessoBruto, setAcesso] = useState({ uid: null, pessoal: true, familia: false, empresas: false, carregando: true, erro: false })
+  // Escolha e permissões valem só para o usuário a que pertencem: na troca de
+  // conta, nada da sessão anterior é usado nem por um render.
+  const salvo = estadoSalvo.uid === uid ? estadoSalvo : lerAmbienteSalvo(uid)
+  const acesso = acessoBruto.uid === uid ? acessoBruto : { uid, pessoal: true, familia: false, empresas: false, carregando: !!uid && !modoConsultoria, erro: false }
 
   useEffect(() => { setSalvo(lerAmbienteSalvo(uid)) }, [uid])
 
@@ -59,12 +69,13 @@ export function AmbienteProvider({ children }) {
   }, [uid, modoConsultoria])
 
   const persistir = useCallback(prox => {
-    setSalvo(atual => {
-      const novo = { ...atual, ...prox }
-      try { if (uid) localStorage.setItem(chaveDe(uid), JSON.stringify(novo)) } catch { /* ignora */ }
-      return novo
-    })
-  }, [uid])
+    if (!uid) return
+    const atual = lerAmbienteSalvo(uid)
+    const novo = { ...atual, ...prox, uid, salvo: true }
+    if (novo.ambiente === atual.ambiente && novo.familiaId === atual.familiaId && novo.empresaId === atual.empresaId && estadoSalvo.uid === uid) return
+    gravarAmbiente(uid, novo)
+    setSalvo(novo)
+  }, [uid, estadoSalvo.uid])
 
   const disponiveis = useMemo(() => Object.keys(AMBIENTES).filter(id => id === 'pessoal' || acesso[id]), [acesso])
   // Enquanto valida, mantém o salvo (evita piscar o menu); depois, só o permitido.

@@ -9,7 +9,7 @@
 
 import React, { useEffect, useState } from 'react'
 import { obterAvatar, obterIniciais } from '../lib/avatares'
-import { useUrlFoto } from '../hooks/useUrlFoto'
+import { useUrlFoto, invalidarUrlFoto } from '../hooks/useUrlFoto'
 
 export default function FotoPerfil({ 
   perfil, 
@@ -21,9 +21,17 @@ export default function FotoPerfil({
 }) {
   // Bucket privado: a foto é exibida por URL assinada. Enquanto carrega ou se
   // falhar (sem permissão, arquivo removido), mostra avatar/iniciais.
-  const fotoUrl = useUrlFoto(perfil?.foto_url)
+  // Se a imagem não abrir (assinatura vencida, rede instável ao voltar de outro
+  // ambiente ou do segundo plano), pede uma URL nova antes de cair nas iniciais.
+  const [versao, setVersao] = useState(0)
+  const fotoUrl = useUrlFoto(perfil?.foto_url, versao)
   const [falhou, setFalhou] = useState(false)
   useEffect(() => { setFalhou(false) }, [fotoUrl])
+  useEffect(() => { setVersao(0) }, [perfil?.foto_url])
+  function aoFalharImagem() {
+    if (versao < 2) { invalidarUrlFoto(perfil?.foto_url); setVersao(v => v + 1) }
+    else setFalhou(true)
+  }
   const avatarId = perfil?.avatar_id
   const nome = perfil?.nome
   const email = usuario?.email
@@ -54,7 +62,7 @@ export default function FotoPerfil({
           height={{ sm: 36, md: 64, lg: 96, xl: 128 }[tamanho] || 64}
           decoding="async"
           className="w-full h-full object-cover"
-          onError={() => setFalhou(true)}
+          onError={aoFalharImagem}
           data-testid="foto-perfil-img"
         />
         {showEditIcon && (

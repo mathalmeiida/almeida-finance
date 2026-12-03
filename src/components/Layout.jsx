@@ -42,7 +42,7 @@ import {
   Scale,
 } from 'lucide-react'
 import { useAuth } from '../contexts/AuthContext'
-import { useAmbiente, ambienteDaRota } from '../contexts/AmbienteContext'
+import { useAmbiente, ambienteDaRota, lerAmbienteSalvo, AMBIENTES } from '../contexts/AmbienteContext'
 import SeletorAmbiente from './SeletorAmbiente'
 import NavegacaoInferior from './NavegacaoInferior'
 import { handlersPreload } from '../lib/preloadRotas'
@@ -52,6 +52,11 @@ import FotoPerfil from './FotoPerfil'
 import MenusMobileAlmeidaFinance from './MenusMobileAlmeidaFinance'
 
 const DividaIcon = TrendingDown
+
+// Abertura do app (PWA abre em "/"): volta ao último ambiente usado, uma vez
+// por carregamento. Toque na notificação abre "/?origem=notificacao" e fica no
+// pessoal; navegação feita pelo usuário nunca é redirecionada.
+let aberturaTratada = false
 
 const navGrupos = [
   { id: 'inicio', titulo: 'Início', icon: LayoutDashboard, direto: true, itens: [
@@ -232,17 +237,33 @@ export default function Layout({ children }) {
     })
   }
   const { sair, usuario, perfil, ehAdmin, modoConsultoria, consultoriaAlvo, sairModoConsultoria, somenteLeitura } = useAuth()
-  const { ambiente, familiaId, definirAmbiente } = useAmbiente()
+  const { ambiente, familiaId, definirAmbiente, disponiveis, carregando: carregandoAmbientes } = useAmbiente()
   const menuAtual = useMemo(() => menuDoAmbiente(ambiente, familiaId), [ambiente, familiaId])
   const navigate = useNavigate()
   const location = useLocation()
+  const [restaurando, setRestaurando] = useState(() => {
+    if (aberturaTratada || modoConsultoria) return false
+    if (location.pathname !== '/' || location.search) return false
+    const ultimo = lerAmbienteSalvo(usuario?.id)
+    return ultimo.salvo && ultimo.ambiente !== 'pessoal'
+  })
   // A rota define o ambiente (ex.: tocar na notificação abre a Home pessoal);
   // telas comuns, como Configurações, mantêm o ambiente atual.
+  useEffect(() => { aberturaTratada = true }, [])
   useEffect(() => {
+    if (restaurando) {
+      if (carregandoAmbientes) return
+      setRestaurando(false)
+      const ultimo = lerAmbienteSalvo(usuario?.id)
+      if (location.pathname === '/' && disponiveis.includes(ultimo.ambiente) && ultimo.ambiente !== 'pessoal') {
+        navigate(AMBIENTES[ultimo.ambiente].home, { replace: true })
+        return
+      }
+    }
     const daRota = ambienteDaRota(location.pathname)
     if (daRota && daRota !== ambiente) definirAmbiente(daRota)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [location.pathname])
+  }, [location.pathname, restaurando, carregandoAmbientes])
   const [grupoAberto, setGrupoAberto] = useState(() => grupoDaRota(location.pathname, menuAtual))
   useEffect(() => {
     setGrupoAberto(grupoDaRota(location.pathname, menuAtual))
@@ -418,7 +439,7 @@ export default function Layout({ children }) {
             adicional. O padding pb-mobilenav já garante o espaço para o menu. */}
         <main className="flex-1 min-w-0 w-full max-w-none px-4 pt-1 pb-mobilenav md:px-6 md:pt-5 md:pb-8 xl:px-8">
           <Suspense fallback={<RotaFallback />}>
-            {children}
+            {restaurando ? <RotaFallback /> : children}
           </Suspense>
         </main>
       </div>

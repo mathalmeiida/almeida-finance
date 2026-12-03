@@ -26,6 +26,20 @@ export function AuthProvider({ children }) {
 
   const montadoRef = useRef(true)
 
+  const buscaPerfilRef = useRef(0)
+
+  // Aplica no estado somente a linha do PRÓPRIO usuário autenticado. Respostas
+  // de gravações (cor, atalhos, onboarding) nunca trocam o perfil por outro.
+  function aplicarPerfilProprio(data) {
+
+    if (!data || data.id !== usuarioIdRef.current) return
+
+    buscaPerfilRef.current++ // invalida buscas antigas ainda em andamento
+
+    setPerfil(data)
+
+  }
+
 
 
   useEffect(() => {
@@ -63,6 +77,9 @@ export function AuthProvider({ children }) {
   // Retorna: { sucesso: boolean, erro?: {tipo, mensagem} }
   async function buscarPerfil(userId) {
 
+    // Só a busca mais recente pode gravar o perfil: uma resposta antiga (troca
+    // de ambiente, volta do segundo plano, troca de conta) não sobrescreve a atual.
+    const minhaBusca = ++buscaPerfilRef.current
     const inicio = Date.now()
 
     console.log('[buscarPerfil] Iniciando para userId:', userId?.substring(0, 8))
@@ -184,6 +201,12 @@ export function AuthProvider({ children }) {
 
 
       // Sucesso: perfil carregado
+      if (minhaBusca !== buscaPerfilRef.current || userId !== usuarioIdRef.current || data?.id !== userId) {
+
+        return { sucesso: true, ignorado: true }
+
+      }
+
       if (montadoRef.current) {
 
         setPerfil(data)
@@ -316,6 +339,35 @@ export function AuthProvider({ children }) {
 
 
 
+  // Cópia local do tema: a global aplica no boot (antes de saber o usuário) e a
+  // por usuário evita herdar o tema de outra conta usada no mesmo aparelho.
+  function gravarTemaLocal(modo, uid) {
+
+    try {
+
+      localStorage.setItem(CHAVE_COR_TEMA, modo)
+
+      if (uid) localStorage.setItem(`${CHAVE_COR_TEMA}_${uid}`, modo)
+
+    } catch { /* ignora */ }
+
+  }
+
+  useEffect(() => {
+
+    if (!usuario?.id) return
+
+    try {
+
+      const doUsuario = localStorage.getItem(`${CHAVE_COR_TEMA}_${usuario.id}`)
+
+      if (MODOS_APARENCIA.includes(doUsuario)) setCorTemaLocal(doUsuario)
+
+    } catch { /* ignora */ }
+
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [usuario?.id])
+
   // Quando o perfil chega do banco com um modo válido, espelha no localStorage
   // para o próximo boot já aplicar antes do perfil carregar.
   useEffect(() => {
@@ -324,7 +376,7 @@ export function AuthProvider({ children }) {
 
     if (MODOS_APARENCIA.includes(dosBanco)) {
 
-      try { localStorage.setItem(CHAVE_COR_TEMA, dosBanco) } catch { /* ignora */ }
+      gravarTemaLocal(dosBanco, perfil?.id)
 
       setCorTemaLocal(dosBanco)
 
@@ -439,6 +491,9 @@ export function AuthProvider({ children }) {
 
           console.log('[AuthContext] Usuário mudou de', idAnterior?.substring(0,8), 'para', idNovo?.substring(0,8))
 
+          // Nunca exibe o perfil da conta anterior enquanto o novo carrega.
+          if (idAnterior && idNovo) { buscaPerfilRef.current++; setPerfil(null) }
+
           setUsuario(user)
 
           setErroCarregamento(null)
@@ -474,6 +529,8 @@ export function AuthProvider({ children }) {
             })
 
           } else {
+
+            buscaPerfilRef.current++
 
             setPerfil(null)
 
@@ -525,6 +582,36 @@ export function AuthProvider({ children }) {
 
     }
 
+  }, [])
+
+
+
+  // PWA reaberto ou de volta do segundo plano: relê o perfil do usuário
+  // autenticado (foto, nome, tema e preferências). Falha de rede mantém o
+  // perfil já carregado; nunca limpa nem grava nada.
+  useEffect(() => {
+
+    let ultima = Date.now()
+
+    function aoVoltar() {
+
+      if (document.visibilityState !== 'visible') return
+
+      const uid = usuarioIdRef.current
+
+      if (!uid || Date.now() - ultima < 30000) return
+
+      ultima = Date.now()
+
+      buscarPerfil(uid).catch(() => {})
+
+    }
+
+    document.addEventListener('visibilitychange', aoVoltar)
+
+    return () => document.removeEventListener('visibilitychange', aoVoltar)
+
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
 
@@ -693,6 +780,7 @@ export function AuthProvider({ children }) {
     if (Object.prototype.hasOwnProperty.call(data, 'saldo_base_atualizado_em')) {
       atualizados.saldo_base_atualizado_em = data.saldo_base_atualizado_em
     }
+    buscaPerfilRef.current++ // uma busca anterior à gravação não pode desfazê-la
     setPerfil(p => p && p.id === usuario.id ? { ...p, ...atualizados } : p)
     return atualizados
 
@@ -719,11 +807,13 @@ export function AuthProvider({ children }) {
 
     // 1) Aplica JÁ (otimista): localStorage + estado → a classe de tema reage
     //    pelo efeito acima. Funciona mesmo sem a coluna no banco.
-    try { localStorage.setItem(CHAVE_COR_TEMA, novaCor) } catch { /* ignora */ }
+    gravarTemaLocal(novaCor, usuario?.id)
 
     setCorTemaLocal(novaCor)
 
-    setPerfil(p => (p ? { ...p, cor_tema: novaCor } : p))
+    buscaPerfilRef.current++
+
+    setPerfil(p => (p && p.id === usuario?.id ? { ...p, cor_tema: novaCor } : p))
 
 
 
@@ -749,7 +839,7 @@ export function AuthProvider({ children }) {
 
       if (error) throw error
 
-      if (data) setPerfil(data)
+      aplicarPerfilProprio(data)
 
     } catch {
 
@@ -791,7 +881,7 @@ export function AuthProvider({ children }) {
 
       if (error) throw error
 
-      if (data) setPerfil(data)
+      aplicarPerfilProprio(data)
 
       return true
 
@@ -814,7 +904,9 @@ export function AuthProvider({ children }) {
 
     if (!usuario) return false
 
-    setPerfil(p => (p ? { ...p, atalhos_home: config } : p))
+    buscaPerfilRef.current++
+
+    setPerfil(p => (p && p.id === usuario.id ? { ...p, atalhos_home: config } : p))
 
     try {
 
@@ -832,7 +924,7 @@ export function AuthProvider({ children }) {
 
       if (error) throw error
 
-      if (data) setPerfil(data)
+      aplicarPerfilProprio(data)
 
       return true
 
@@ -893,7 +985,7 @@ export function AuthProvider({ children }) {
 
     if (error) throw error
 
-    setPerfil(data)
+    aplicarPerfilProprio(data)
 
     return data
 
@@ -923,7 +1015,7 @@ export function AuthProvider({ children }) {
 
     if (error) throw error
 
-    setPerfil(data)
+    aplicarPerfilProprio(data)
 
     return data
 

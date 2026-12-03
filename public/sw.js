@@ -6,7 +6,7 @@
 // content-hash. Apenas garante que o SW antigo seja substituído.
 // ============================================================
 
-const SW_VERSION  = 'v7'
+const SW_VERSION  = 'v8'
 const APP_NAME    = 'Almeida Finance'
 const APP_ICON    = '/branding/icon-192.png'
 const APP_URL     = self.location.origin
@@ -52,7 +52,9 @@ self.addEventListener('notificationclick', (event) => {
 
   if (event.action === 'dismiss') return
 
-  const path = event.notification.data?.url === '/registrar' ? '/registrar' : '/'
+  // A notificação é do ambiente pessoal: a marca de origem impede que a
+  // abertura do app restaure outro ambiente (Família/Empresas).
+  const path = event.notification.data?.url === '/registrar' ? '/registrar' : '/?origem=notificacao'
   const url = new URL(path, APP_URL).href
 
   event.waitUntil(

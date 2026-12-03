@@ -68,9 +68,10 @@ function PainelFamilia({ grupo, usuario }) {
   const [params, setParams] = useSearchParams()
   const secao = params.get('secao')
   const { ocultar } = useOcultarValores()
-  const moeda = c => exibirMoeda((Number(c) || 0) / 100, ocultar)
   const hoje = hojeLocal()
   const fin = useFamiliaFinanceiro(grupo.id)
+  // Enquanto o financeiro do grupo carrega, valores aparecem como "…" (nunca R$ 0,00).
+  const moeda = c => (fin.carregando ? '…' : exibirMoeda((Number(c) || 0) / 100, ocultar))
   const membros = useFamilyMembers(grupo.id)
   const divisoes = useFamilyExpenseSplits(grupo.id)
   const metas = useFamilyGoals(grupo.id)
@@ -193,7 +194,7 @@ function PainelFamilia({ grupo, usuario }) {
       {!fin.pendente && (
         <CardRecolhivel id="fam-calendario" titulo="Calendário financeiro" icone={CalendarDays} resumo="Entradas, saídas e saldo previsto por dia" inicialAberto destacar={secao === 'calendario'}>
           {configurado ? <CalendarioFinanceiroHome horizonte={horizonte} mesVisivel={mesCal} onMudarMes={setMesCal} onAdicionarMovimentacao={({ tipo, data }) => abrirNovo(tipo === 'receita' ? 'receita' : 'despesa', data, tipo === 'cartao' ? { categoria: 'cartao' } : {})} />
-            : <Vazio>Informe o saldo da família para ver o calendário com saldo previsto.</Vazio>}
+            : <Vazio>{fin.carregando ? 'Carregando…' : 'Informe o saldo da família para ver o calendário com saldo previsto.'}</Vazio>}
         </CardRecolhivel>
       )}
 
