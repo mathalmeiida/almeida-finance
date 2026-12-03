@@ -19,6 +19,7 @@ scripts/
 !supabase/schema.sql
 !supabase/migrations/*.sql
 !supabase/tests/*.sql
+!supabase/rollback/*.sql
 
 # Testes: scripts automatizados são versionados. Ficam fora os roteiros
 # manuais, SQL avulso e specs antigos que apontam para produção ou dependem

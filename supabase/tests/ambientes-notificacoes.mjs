@@ -187,5 +187,14 @@ const chamada = (await db.query(`SELECT url, headers FROM net.chamadas ORDER BY 
 ok('dispara a Edge Function com o segredo no cabeçalho', disparo != null && chamada.headers['x-af-cron'] === 's'.repeat(40) && chamada.url.endsWith('/push-notificacoes'))
 ok('usuário comum NÃO executa o disparo', !!(await como(A, `SELECT public.af_push_disparar()`)).erro)
 
+console.log('\n# Rollback (sem perda de dados)')
+const antesRb = Number((await db.query(`SELECT count(*) AS n FROM public.af_familia_lancamentos`)).rows[0].n)
+try { await db.exec(readFileSync(new URL('../rollback/202612030000_rollback_ambientes_notificacoes.sql', dir), 'utf8')); ok('rollback aplica', true) } catch (e) { ok('rollback aplica', false, e.message) }
+ok('rollback remove o agendamento', (await db.query(`SELECT count(*) AS n FROM cron.job WHERE jobname='af-push-notificacoes'`)).rows[0].n == 0)
+const colunas = (await db.query(`SELECT string_agg(a.attname, ',') AS c FROM pg_proc p, unnest(p.proargnames) a(attname) WHERE p.proname='af_push_reservar'`)).rows[0].c
+ok('rollback restaura af_push_reservar original', colunas === 'uid,sub_id,sub,dia,periodo', colunas)
+ok('rollback preserva os lançamentos da família', Number((await db.query(`SELECT count(*) AS n FROM public.af_familia_lancamentos`)).rows[0].n) === antesRb && antesRb > 0)
+try { await db.exec(readFileSync(new URL('../rollback/202612030000_rollback_ambientes_notificacoes.sql', dir), 'utf8')); ok('rollback reaplicável', true) } catch (e) { ok('rollback reaplicável', false, e.message) }
+
 console.log(falhas ? `\n${falhas} FALHA(S)` : '\nOK — migrations de ambientes e notificações aprovadas')
 process.exit(falhas ? 1 : 0)
