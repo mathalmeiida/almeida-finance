@@ -14,6 +14,15 @@ DO $$ BEGIN
   END IF;
 END $$;
 DROP FUNCTION IF EXISTS public.af_push_disparar();
+DROP FUNCTION IF EXISTS public.af_push_dados_financeiros(uuid);
+-- Recria o job manual anterior (08h e 21h de Brasília), lendo o segredo do Vault.
+DO $$ BEGIN
+  IF to_regclass('cron.job') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM cron.job WHERE jobname = 'af-push-diario') THEN
+    PERFORM cron.schedule('af-push-diario', '*/5 * * * *', $cmd$
+ SELECT net.http_post(url:=(SELECT decrypted_secret FROM vault.decrypted_secrets WHERE name='af_push_url'),headers:=jsonb_build_object('Content-Type','application/json','x-af-cron',(SELECT decrypted_secret FROM vault.decrypted_secrets WHERE name='af_push_cron_secret')),body:='{}'::jsonb,timeout_milliseconds:=60000) WHERE extract(hour FROM now() AT TIME ZONE 'America/Sao_Paulo') IN (8,21);
+$cmd$);
+  END IF;
+END $$;
 
 DROP FUNCTION IF EXISTS public.af_push_reservar();
 CREATE FUNCTION public.af_push_reservar() RETURNS TABLE(uid uuid, sub_id uuid, sub jsonb, dia date, periodo text) LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$

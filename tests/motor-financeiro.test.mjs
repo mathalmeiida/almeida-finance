@@ -112,6 +112,14 @@ function caminhoHome(d, H) {
 // ── Edge Function: leitura no envio ──
 function bancoFalso(tabelas, { falharEm = null } = {}) {
   return {
+    // Mesmo formato de public.af_push_dados_financeiros (migration 202612030005).
+    async rpc(nome, { p_usuario }) {
+      if (nome !== 'af_push_dados_financeiros') return { data: null, error: { message: 'rpc desconhecida' } }
+      if (falharEm) return { data: null, error: { message: 'falha' } }
+      const doUsuario = t => (tabelas[t] || []).filter(l => l.usuario_id === p_usuario)
+      const p = (tabelas.perfis || []).find(x => x.id === p_usuario)
+      return { data: { perfil: p ? { ...p } : null, receitas: doUsuario('receitas'), despesas: doUsuario('despesas'), parcelamentos: doUsuario('parcelamentos'), cartoes: doUsuario('cartoes'), comprasCartao: doUsuario('compras_cartao'), faturasInformadas: doUsuario('faturas_cartao') }, error: null }
+    },
     from(t) {
       const q = { filtros: {}, de: 0, ate: 999,
         select() { return q }, eq(c, v) { q.filtros[c] = v; return q }, order() { return q },

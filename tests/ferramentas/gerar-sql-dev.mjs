@@ -9,7 +9,7 @@ const PROD = process.argv.includes('--prod')
 const ALVO = PROD
   ? { nome: 'PRODUÇÃO', ref: 'ievccupeijzuzhomphwn', pasta: 'supabase/prod/', arquivo: 'APLICAR_AMBIENTES_PROD.sql', aviso: 'Somente com autorização e após o backup.' }
   : { nome: 'DEV', ref: 'gxfcfpdwyjqcrfssxgbi', pasta: 'supabase/dev/', arquivo: 'APLICAR_AMBIENTES_DEV.sql', aviso: 'NÃO executar em produção.' }
-const MIGS = ['202612030001_af_familia_financeiro.sql', '202612030002_af_empresa_metas.sql', '202612030003_af_push_inteligente.sql', '202612030004_af_push_agendamento.sql']
+const MIGS = ['202612030001_af_familia_financeiro.sql', '202612030002_af_empresa_metas.sql', '202612030003_af_push_inteligente.sql', '202612030005_af_push_dados_financeiros.sql', '202612030004_af_push_agendamento.sql']
 const pre = `-- ALMEIDA FINANCE — ${ALVO.nome} (${ALVO.ref}). ${ALVO.aviso}
 -- 1) Pré-validação: interrompe se faltar qualquer dependência.
 DO $$

@@ -2,7 +2,11 @@
 
 Projeto DEV: `gxfcfpdwyjqcrfssxgbi`. Não execute nada disto no projeto de produção (`ievccupeijzuzhomphwn`).
 
+**Estado em 03/12/2026: já aplicado no DEV** (5 migrations, `af_push_url` criado no Vault, job antigo `af-push-diario` substituído por `af-push-notificacoes`, Edge Function publicada). Para conferir ou repetir: `node tests/ferramentas/validar-dev-real.mjs` e `node tests/ferramentas/validar-telas-dev.mjs`.
+
 Nenhum passo apaga dados. As migrations só criam tabelas, colunas com valor padrão, funções, políticas e o agendamento. O único `DELETE` é a limpeza de registros de envio com mais de 30 dias, que já existia.
+
+O `service_role` do DEV não tem SELECT nas tabelas financeiras. A Edge Function lê os dados pela função `af_push_dados_financeiros` (migration 0005), que só o `service_role` executa e que devolve apenas as linhas do usuário pedido.
 
 ## 1. Extensões
 Dashboard do DEV → Database → Extensions: ative `pg_cron` e `pg_net`. O Vault já vem ativo.

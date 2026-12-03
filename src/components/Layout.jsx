@@ -337,7 +337,8 @@ export default function Layout({ children }) {
                   {!recolhida && <><span className="flex-1 text-left truncate">{grupo.titulo}</span><ChevronDown size={16} className={`shrink-0 transition-transform ${aberto ? 'rotate-180' : ''}`} /></>}
                 </button>
                 <div id={`af-menu-${grupo.id}`} hidden={!aberto} className="ml-4 pl-2 mt-1 mb-2 border-l border-gray-200 space-y-0.5">
-                  {itens.map(item => <NavItem key={item.to} item={item} subitem />)}
+                  {/* label: no Almeida Família, sem grupo escolhido, vários itens apontam para /familia */}
+                  {itens.map(item => <NavItem key={`${item.label}|${item.to}`} item={item} subitem />)}
                 </div>
               </div>
             )

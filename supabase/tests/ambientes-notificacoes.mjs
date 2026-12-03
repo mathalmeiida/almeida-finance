@@ -7,7 +7,7 @@ import { PGlite } from '@electric-sql/pglite'
 import { readFileSync } from 'fs'
 
 const dir = new URL('../migrations/', import.meta.url)
-const MIGS = ['202612030001_af_familia_financeiro.sql', '202612030002_af_empresa_metas.sql', '202612030003_af_push_inteligente.sql']
+const MIGS = ['202612030001_af_familia_financeiro.sql', '202612030002_af_empresa_metas.sql', '202612030003_af_push_inteligente.sql', '202612030005_af_push_dados_financeiros.sql']
 const A = '00000000-0000-4000-8000-00000000000a', B = '00000000-0000-4000-8000-00000000000b', C = '00000000-0000-4000-8000-00000000000c'
 const G = '00000000-0000-4000-8000-0000000000f1', E = '00000000-0000-4000-8000-0000000000e1'
 let falhas = 0
@@ -23,6 +23,15 @@ await db.exec(`
   GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA auth TO anon, authenticated, service_role;
   ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO anon, authenticated, service_role;
   CREATE TABLE public.perfis (id uuid PRIMARY KEY REFERENCES auth.users(id), nome text, ativo boolean DEFAULT true, papel text DEFAULT 'usuario');
+  ALTER TABLE public.perfis ADD COLUMN saldo_base numeric, ADD COLUMN saldo_base_data date, ADD COLUMN saldo_base_atualizado_em timestamptz, ADD COLUMN reserva_percentual numeric, ADD COLUMN modo_limite text, ADD COLUMN limite_diario numeric;
+  -- Tabelas financeiras sem acesso para service_role (como no DEV real).
+  CREATE TABLE public.receitas (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), usuario_id uuid, valor numeric, data date);
+  CREATE TABLE public.despesas (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), usuario_id uuid, valor numeric, data date);
+  CREATE TABLE public.parcelamentos (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), usuario_id uuid);
+  CREATE TABLE public.cartoes (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), usuario_id uuid);
+  CREATE TABLE public.compras_cartao (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), usuario_id uuid);
+  CREATE TABLE public.faturas_cartao (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), usuario_id uuid);
+  REVOKE ALL ON public.perfis, public.receitas, public.despesas, public.parcelamentos, public.cartoes, public.compras_cartao, public.faturas_cartao FROM service_role;
   CREATE TABLE public.family_groups (id uuid PRIMARY KEY, nome text, ativo boolean DEFAULT true);
   CREATE TABLE public.family_members (group_id uuid REFERENCES public.family_groups(id), user_id uuid REFERENCES auth.users(id), papel text, ativo boolean DEFAULT true);
   CREATE FUNCTION public.af_acessos_usuario_ativo() RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
@@ -164,6 +173,22 @@ for (const turno of ['manha', 'noite']) {
   ok('fora dos horários ninguém recebe', (await reservar()).length === 0)
 }
 
+console.log('\n# Dados financeiros para a notificação (somente service_role, só o usuário pedido)')
+await db.exec(`UPDATE public.perfis SET saldo_base = 1000, saldo_base_data = current_date WHERE id = '${A}';
+  INSERT INTO public.receitas (usuario_id, valor, data) VALUES ('${A}', 10, current_date), ('${B}', 99, current_date);
+  INSERT INTO public.despesas (usuario_id, valor, data) VALUES ('${A}', 5, current_date)`)
+await db.exec('SET ROLE service_role')
+let dadosA
+try { dadosA = (await db.query(`SELECT public.af_push_dados_financeiros('${A}') AS d`)).rows[0].d } catch (e) { dadosA = { erro: e.message } }
+let semTabela = false
+try { await db.query('SELECT * FROM public.receitas') } catch { semTabela = true }
+await db.exec('RESET ROLE')
+ok('service_role lê os dados do usuário pela função', Number(dadosA?.perfil?.saldo_base) === 1000 && dadosA.receitas.length === 1 && dadosA.despesas.length === 1, JSON.stringify(dadosA))
+ok('função devolve só as linhas do usuário pedido', dadosA?.receitas?.every(r => r.usuario_id === A))
+ok('service_role continua sem SELECT direto nas tabelas', semTabela)
+ok('usuário comum NÃO executa a função', !!(await como(B, `SELECT public.af_push_dados_financeiros('${A}')`)).erro)
+ok('anônimo NÃO executa a função', !!(await como(null, `SELECT public.af_push_dados_financeiros('${A}')`)).erro)
+
 console.log('\n# Agendamento a cada 15 minutos (pg_cron + pg_net + Vault simulados)')
 await db.exec(`
   CREATE SCHEMA IF NOT EXISTS cron; CREATE SCHEMA IF NOT EXISTS net; CREATE SCHEMA IF NOT EXISTS vault; CREATE SCHEMA IF NOT EXISTS extensions;
@@ -174,10 +199,13 @@ await db.exec(`
   CREATE FUNCTION net.http_post(url text, headers jsonb, body jsonb, timeout_milliseconds int) RETURNS bigint LANGUAGE sql AS $$ INSERT INTO net.chamadas (url, headers) VALUES (url, headers) RETURNING id $$;
   CREATE TABLE vault.decrypted_secrets (name text, decrypted_secret text);
 `)
+// Estado real do DEV: job manual anterior a cada 5 minutos.
+await db.exec(`INSERT INTO cron.job (jobname, schedule, command) VALUES ('af-push-diario', '*/5 * * * *', 'SELECT net.http_post(url:=''https://gxfcfpdwyjqcrfssxgbi.supabase.co/functions/v1/push-notificacoes'', headers:=''{}''::jsonb, body:=''{}''::jsonb, timeout_milliseconds:=60000)')`)
 const ag = readFileSync(new URL('202612030004_af_push_agendamento.sql', dir), 'utf8').replace(/CREATE EXTENSION[^;]*;/g, '')
 try { await db.exec(ag); await db.exec(ag); ok('aplica e reaplica o agendamento (idempotente)', true) } catch (e) { ok('aplica e reaplica o agendamento (idempotente)', false, e.message) }
 const jobs = (await db.query(`SELECT schedule, command FROM cron.job WHERE jobname='af-push-notificacoes'`)).rows
 ok('um único job a cada 15 minutos', jobs.length === 1 && jobs[0].schedule === '*/15 * * * *', JSON.stringify(jobs))
+ok('job manual anterior removido (sem chamadas em dobro)', (await db.query(`SELECT count(*) AS n FROM cron.job WHERE command ILIKE '%push-notificacoes%' OR command ILIKE '%af_push_disparar%'`)).rows[0].n == 1)
 ok('sem segredos no Vault: não chama nada', (await db.query(`SELECT public.af_push_disparar() AS id`)).rows[0].id === null)
 await db.exec(`INSERT INTO vault.decrypted_secrets VALUES ('af_push_url','https://evil.example.com/x'), ('af_push_cron_secret', repeat('s', 40))`)
 ok('URL fora do Supabase recusada', (await db.query(`SELECT public.af_push_disparar() AS id`)).rows[0].id === null)
@@ -190,7 +218,8 @@ ok('usuário comum NÃO executa o disparo', !!(await como(A, `SELECT public.af_p
 console.log('\n# Rollback (sem perda de dados)')
 const antesRb = Number((await db.query(`SELECT count(*) AS n FROM public.af_familia_lancamentos`)).rows[0].n)
 try { await db.exec(readFileSync(new URL('../rollback/202612030000_rollback_ambientes_notificacoes.sql', dir), 'utf8')); ok('rollback aplica', true) } catch (e) { ok('rollback aplica', false, e.message) }
-ok('rollback remove o agendamento', (await db.query(`SELECT count(*) AS n FROM cron.job WHERE jobname='af-push-notificacoes'`)).rows[0].n == 0)
+ok('rollback remove o agendamento novo', (await db.query(`SELECT count(*) AS n FROM cron.job WHERE jobname='af-push-notificacoes'`)).rows[0].n == 0)
+ok('rollback recria o job anterior (um só)', (await db.query(`SELECT count(*) AS n FROM cron.job WHERE jobname='af-push-diario'`)).rows[0].n == 1)
 const colunas = (await db.query(`SELECT string_agg(a.attname, ',') AS c FROM pg_proc p, unnest(p.proargnames) a(attname) WHERE p.proname='af_push_reservar'`)).rows[0].c
 ok('rollback restaura af_push_reservar original', colunas === 'uid,sub_id,sub,dia,periodo', colunas)
 ok('rollback preserva os lançamentos da família', Number((await db.query(`SELECT count(*) AS n FROM public.af_familia_lancamentos`)).rows[0].n) === antesRb && antesRb > 0)

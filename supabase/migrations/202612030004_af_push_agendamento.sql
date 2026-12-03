@@ -30,8 +30,10 @@ BEGIN
 END $$;
 REVOKE ALL ON FUNCTION public.af_push_disparar() FROM PUBLIC, anon, authenticated;
 
+-- Um único agendamento: remove o job manual anterior (af-push-diario, a cada
+-- 5 min, filtrando 08h/21h) e recria este. O rollback recria o anterior.
 DO $$ BEGIN
-  PERFORM cron.unschedule(jobid) FROM cron.job WHERE jobname = 'af-push-notificacoes';
+  PERFORM cron.unschedule(jobid) FROM cron.job WHERE jobname IN ('af-push-notificacoes', 'af-push-diario');
   PERFORM cron.schedule('af-push-notificacoes', '*/15 * * * *', 'SELECT public.af_push_disparar()');
 END $$;
 COMMIT;
