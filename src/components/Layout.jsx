@@ -36,8 +36,14 @@ import {
   Shield,
   FileText,
   ChevronDown,
+  Building2,
+  Wallet,
+  Calculator,
+  Scale,
 } from 'lucide-react'
 import { useAuth } from '../contexts/AuthContext'
+import { useAmbiente, ambienteDaRota } from '../contexts/AmbienteContext'
+import SeletorAmbiente from './SeletorAmbiente'
 import NavegacaoInferior from './NavegacaoInferior'
 import { handlersPreload } from '../lib/preloadRotas'
 import LogoMarca from './LogoMarca'
@@ -96,24 +102,96 @@ const navGrupos = [
   ] },
 ];
 
+// Configurações e Admin são comuns aos três ambientes.
+const gruposComuns = navGrupos.filter(g => g.id === 'configuracoes' || g.id === 'admin')
+
+// Menu do Almeida Família: seções da Home familiar + gestão do grupo.
+function navFamilia(familiaId) {
+  const H = '/familia/inicio'
+  const grupo = familiaId ? `/familia/${familiaId}` : '/familia'
+  return [
+    { id: 'inicio', titulo: 'Início', icon: LayoutDashboard, direto: true, itens: [
+      { to: H, label: 'Início da família', icon: LayoutDashboard },
+    ] },
+    { id: 'fam-financas', titulo: 'Finanças da família', icon: Wallet, direto: false, itens: [
+      { to: `${H}?secao=lancamentos`, label: 'Receitas e despesas', icon: TrendingUp },
+      { to: `${H}?secao=cartoes`, label: 'Cartões e parcelamentos', icon: CreditCard },
+      { to: `${H}?secao=investimentos`, label: 'Investimentos', icon: PiggyBank },
+      { to: `${H}?secao=custo`, label: 'Custo de vida familiar', icon: Receipt },
+    ] },
+    { id: 'fam-planejamento', titulo: 'Planejamento', icon: CalendarDays, direto: false, itens: [
+      { to: `${H}?secao=projecao`, label: 'Projeção financeira', icon: BarChart2 },
+      { to: `${H}?secao=posso-comprar`, label: 'Posso comprar?', icon: ShoppingCart },
+      { to: `${H}?secao=e-se`, label: 'E se...?', icon: Sparkles },
+    ] },
+    { id: 'fam-grupo', titulo: 'Família', icon: Users, direto: false, itens: [
+      { to: familiaId ? `${grupo}?aba=despesas` : grupo, label: 'Divisão de despesas', icon: Scale },
+      { to: familiaId ? `${grupo}?aba=metas` : grupo, label: 'Metas compartilhadas', icon: Target },
+      { to: familiaId ? `${grupo}?aba=membros` : grupo, label: 'Integrantes e permissões', icon: Users },
+      { to: '/familia', label: 'Grupos e convites', icon: UserRound },
+    ] },
+    ...gruposComuns,
+  ]
+}
+
+// Menu do Almeida Empresas.
+function navEmpresas() {
+  const H = '/empresas'
+  return [
+    { id: 'inicio', titulo: 'Início', icon: LayoutDashboard, direto: true, itens: [
+      { to: H, label: 'Início da empresa', icon: LayoutDashboard },
+    ] },
+    { id: 'emp-financeiro', titulo: 'Financeiro', icon: Wallet, direto: false, itens: [
+      { to: '/empresas/financeiro', label: 'Lançamentos e contas', icon: Receipt },
+      { to: `${H}?secao=fluxo`, label: 'Fluxo de caixa', icon: Activity },
+      { to: `${H}?secao=cartoes`, label: 'Cartões empresariais', icon: CreditCard },
+      { to: `${H}?secao=pro-labore`, label: 'Pró-labore', icon: UserRound },
+      { to: `${H}?secao=investimentos`, label: 'Investimentos', icon: PiggyBank },
+    ] },
+    { id: 'emp-planejamento', titulo: 'Planejamento', icon: CalendarDays, direto: false, itens: [
+      { to: `${H}?secao=dre`, label: 'Demonstrativo de resultados', icon: FileText },
+      { to: `${H}?secao=projecao`, label: 'Projeção financeira', icon: BarChart2 },
+      { to: `${H}?secao=metas`, label: 'Metas empresariais', icon: Target },
+      { to: `${H}?secao=e-se`, label: 'E se...?', icon: Calculator },
+    ] },
+    { id: 'emp-equipe', titulo: 'Equipe', icon: Building2, direto: false, itens: [
+      { to: '/acessos?aba=empresas', label: 'Colaboradores e permissões', icon: Users },
+    ] },
+    ...gruposComuns,
+  ]
+}
+
+export function menuDoAmbiente(ambiente, familiaId) {
+  if (ambiente === 'familia') return navFamilia(familiaId)
+  if (ambiente === 'empresas') return navEmpresas()
+  return navGrupos
+}
+
 function rotaAtiva(pathname, rota) {
+  if (rota.includes('?')) return false // seções da Home: destaque fica no "Início"
   return rota === '/' ? pathname === '/' : pathname === rota || pathname.startsWith(rota + '/')
 }
 
-function grupoDaRota(pathname) {
-  return navGrupos.find(g => !g.direto && g.itens.some(i => rotaAtiva(pathname, i.to)))?.id || null
+function grupoDaRota(pathname, grupos = navGrupos) {
+  return grupos.find(g => !g.direto && g.itens.some(i => rotaAtiva(pathname, i.to)))?.id || null
 }
 
 function NavItem({ item, recolhida = false, subitem = false }) {
+  const location = useLocation()
+  // Itens com ?query (seções/abas): ativos só com a mesma query; o NavLink
+  // compara apenas o caminho e acenderia todos ao mesmo tempo.
+  const comQuery = item.to.includes('?')
+  const ativoQuery = comQuery && `${location.pathname}${location.search}` === item.to
+  const fim = item.to === '/' || item.to === '/admin' || item.to === '/familia' || item.to === '/familia/inicio' || item.to === '/empresas'
   return (
-    <NavLink to={item.to} end={item.to === '/' || item.to === '/admin'} title={recolhida ? item.label : undefined}
+    <NavLink to={item.to} end={fim} title={recolhida ? item.label : undefined}
       {...handlersPreload(item.to)}
       aria-label={item.label}
-      className={({ isActive }) => `flex items-center gap-3 rounded-xl text-sm font-medium transition-colors ${recolhida ? 'justify-center px-1 py-3' : subitem ? 'px-3 py-2.5' : 'px-3 py-3'} ${isActive ? 'bg-marca text-white shadow-sm' : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900'}`}>
-      {({ isActive }) => <>
+      className={({ isActive: ativoCaminho }) => { const isActive = comQuery ? ativoQuery : ativoCaminho; return `flex items-center gap-3 rounded-xl text-sm font-medium transition-colors ${recolhida ? 'justify-center px-1 py-3' : subitem ? 'px-3 py-2.5' : 'px-3 py-3'} ${isActive ? 'bg-marca text-white shadow-sm' : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900'}` }}>
+      {({ isActive: ativoCaminho }) => { const isActive = comQuery ? ativoQuery : ativoCaminho; return <>
         <item.icon size={subitem ? 17 : 20} className={`shrink-0 ${isActive ? '' : 'text-marca'}`} />
         {!recolhida && <span className="min-w-0 flex-1 truncate">{item.label}</span>}
-      </>}
+      </> }}
     </NavLink>
   )
 }
@@ -154,12 +232,21 @@ export default function Layout({ children }) {
     })
   }
   const { sair, usuario, perfil, ehAdmin, modoConsultoria, consultoriaAlvo, sairModoConsultoria, somenteLeitura } = useAuth()
+  const { ambiente, familiaId, definirAmbiente } = useAmbiente()
+  const menuAtual = useMemo(() => menuDoAmbiente(ambiente, familiaId), [ambiente, familiaId])
   const navigate = useNavigate()
   const location = useLocation()
-  const [grupoAberto, setGrupoAberto] = useState(() => grupoDaRota(location.pathname))
+  // A rota define o ambiente (ex.: tocar na notificação abre a Home pessoal);
+  // telas comuns, como Configurações, mantêm o ambiente atual.
   useEffect(() => {
-    setGrupoAberto(grupoDaRota(location.pathname))
+    const daRota = ambienteDaRota(location.pathname)
+    if (daRota && daRota !== ambiente) definirAmbiente(daRota)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [location.pathname])
+  const [grupoAberto, setGrupoAberto] = useState(() => grupoDaRota(location.pathname, menuAtual))
+  useEffect(() => {
+    setGrupoAberto(grupoDaRota(location.pathname, menuAtual))
+  }, [location.pathname, menuAtual])
 
   function abrirGrupo(id) {
     if (recolhida) {
@@ -171,7 +258,7 @@ export default function Layout({ children }) {
   }
   const nomeExibido = perfil?.nome || usuario?.email?.split('@')[0] || 'Usuário'
   // Home não tem seta de voltar; as demais telas internas sim.
-  const ehHome = location.pathname === '/'
+  const ehHome = location.pathname === '/' || location.pathname === '/familia/inicio' || location.pathname === '/empresas'
   // Volta respeitando o histórico de navegação. Se não houver histórico
   // (ex.: entrou direto por link), cai na Home como destino seguro.
   function voltar() {
@@ -211,7 +298,7 @@ export default function Layout({ children }) {
     }
   }
   // Grupos visiveis: recalcula quando papel/plano/modo consultoria mudam.
-  const gruposVisiveis = useMemo(() => navGrupos.map(grupo => {
+  const gruposVisiveis = useMemo(() => menuAtual.map(grupo => {
     const itens = grupo.itens.filter(i => {
       if (modoConsultoria && (i.adminOnly || grupo.id === 'configuracoes' || grupo.id === 'servicos')) return false
       if (i.adminOnly && !ehAdmin) return false
@@ -219,7 +306,7 @@ export default function Layout({ children }) {
       return true
     })
     return { grupo, itens }
-  }), [modoConsultoria, ehAdmin, perfil?.subscription_plan])
+  }), [menuAtual, modoConsultoria, ehAdmin, perfil?.subscription_plan])
 
   return (
     <div className="af-app-layout flex w-full max-w-full min-w-0">
@@ -232,6 +319,7 @@ export default function Layout({ children }) {
             <p className="text-[11px] text-gray-500">Seu dinheiro, organizado.</p>
           </div>}
         </div>
+        {!modoConsultoria && <div className={`shrink-0 ${recolhida ? 'px-2 pt-3' : 'px-3 pt-3'}`}><SeletorAmbiente recolhido={recolhida} /></div>}
         <nav aria-label="Menu principal" className="flex-1 min-h-0 px-2 py-3 overflow-y-auto overflow-x-hidden space-y-1">
           {gruposVisiveis.map(({ grupo, itens }) => {
             if (!itens.length) return null
@@ -298,6 +386,7 @@ export default function Layout({ children }) {
             >
               <ArrowLeft size={22} />
             </button>
+            {!modoConsultoria && <SeletorAmbiente compacto className="!mt-0" />}
             <button
             type="button"
               onClick={() => setMenuMobile('mais')}
@@ -334,7 +423,7 @@ export default function Layout({ children }) {
       </div>
 
       {/* Navegação mobile nova */}
-      <NavegacaoInferior navRef={navRef} />
+      <NavegacaoInferior navRef={navRef} ambiente={ambiente} familiaId={familiaId} />
 
       <MenusMobileAlmeidaFinance
         aberto={menuMobile}

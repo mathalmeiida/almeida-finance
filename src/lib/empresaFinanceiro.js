@@ -9,9 +9,28 @@ export const CATEGORIAS_EMPRESA = [
   { id: 'marketing', nome: 'Marketing', tipo: 'despesa' },
   { id: 'aluguel', nome: 'Aluguel', tipo: 'despesa' },
   { id: 'operacionais', nome: 'Custos operacionais', tipo: 'despesa' },
+  { id: 'pro_labore', nome: 'Pró-labore', tipo: 'despesa' },
+  { id: 'cartao', nome: 'Fatura de cartão empresarial', tipo: 'despesa' },
+  { id: 'investimentos', nome: 'Investimentos', tipo: 'ambos' },
   { id: 'outros', nome: 'Outros', tipo: 'ambos' },
 ]
-const PADRAO = new Map(CATEGORIAS_EMPRESA.map(c => [c.id, c.nome]))
+// Categorias do Almeida Família (mesmo motor de lançamentos).
+export const CATEGORIAS_FAMILIA = [
+  { id: 'salario', nome: 'Salário', tipo: 'receita' },
+  { id: 'renda_extra', nome: 'Renda extra', tipo: 'receita' },
+  { id: 'moradia', nome: 'Moradia', tipo: 'despesa' },
+  { id: 'mercado', nome: 'Mercado', tipo: 'despesa' },
+  { id: 'contas_casa', nome: 'Contas da casa', tipo: 'despesa' },
+  { id: 'transporte', nome: 'Transporte', tipo: 'despesa' },
+  { id: 'saude', nome: 'Saúde', tipo: 'despesa' },
+  { id: 'educacao', nome: 'Educação', tipo: 'despesa' },
+  { id: 'lazer', nome: 'Lazer', tipo: 'despesa' },
+  { id: 'cartao', nome: 'Fatura de cartão', tipo: 'despesa' },
+  { id: 'parcelamento', nome: 'Parcelamento', tipo: 'despesa' },
+  { id: 'investimentos', nome: 'Investimentos', tipo: 'ambos' },
+  { id: 'outros', nome: 'Outros', tipo: 'ambos' },
+]
+const PADRAO = new Map([...CATEGORIAS_EMPRESA, ...CATEGORIAS_FAMILIA].map(c => [c.id, c.nome]))
 export function rotuloCategoria(id) { return PADRAO.get(id) || String(id || 'Outros') }
 export function categoriasDisponiveis(tipo, personalizadas = []) {
   const serve = c => !tipo || c.tipo === 'ambos' || c.tipo === tipo

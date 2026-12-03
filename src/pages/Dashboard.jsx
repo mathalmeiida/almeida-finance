@@ -17,6 +17,8 @@ import { useConsultoriaInteresses } from '../hooks/useConsultoria'
 import { useBeneficios } from '../hooks/useBeneficios'
 import { useInvestimentos } from '../hooks/useInvestimentos'
 import { supabase } from '../lib/supabase'
+import { registrarLimiteDoDia } from '../lib/limiteNotificacao'
+import SeletorAmbiente from '../components/SeletorAmbiente'
 import { useAuth } from '../contexts/AuthContext'
 import { useOcultarValores } from '../contexts/OcultarValoresContext'
 import InputMoeda from '../components/InputMoeda'
@@ -2247,6 +2249,18 @@ const carregandoLimite = carregando
   const gastosDeHoje = gastosAvistaHoje + gastosCartaoHoje
   const disponivelHoje = limiteHoje - gastosDeHoje
 
+  // Notificação da manhã: publica o MESMO valor exibido no card "Disponível
+  // hoje". Só com cálculo completo, nunca no modo consultoria.
+  const limiteNotificacaoPronto = !carregando && saldoConfigurado && !somenteLeitura && !!idUsuarioLogado
+  useEffect(() => {
+    if (!limiteNotificacaoPronto) return
+    registrarLimiteDoDia(supabase, {
+      uid: idUsuarioLogado, dia: hojeISO,
+      limite: Math.max(0, disponivelHoje),
+      previsaoNegativa: Number(previsaoFimMes) < 0,
+    }).catch(() => {})
+  }, [limiteNotificacaoPronto, idUsuarioLogado, hojeISO, disponivelHoje, previsaoFimMes])
+
   // Check-in "Não gastei hoje": registro LOCAL por data (não cria despesa).
   const CHAVE_CHECKIN = 'almeida_checkin_sem_gasto'
   const [checkinData, setCheckinData] = useState(() => {
@@ -2801,6 +2815,7 @@ const carregandoLimite = carregando
               {saudacao || `${periodo}, ${perfil?.nome?.split(' ')[0] || usuario?.email?.split('@')[0] || 'Usuário'}`}
             </p>
             <p className="af-home-welcome hidden md:block text-sm">Acompanhe suas finanças e planeje seus próximos passos.</p>
+            <SeletorAmbiente compacto />
           </div>
         </div>
         

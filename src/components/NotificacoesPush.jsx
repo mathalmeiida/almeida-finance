@@ -4,6 +4,42 @@ import {
   CheckCircle2, X, ChevronDown, ChevronUp, Info,
 } from 'lucide-react'
 import { usePushNotificacoes } from '../hooks/usePushNotificacoes'
+import { usePreferenciasNotificacao, fusoDoDispositivo } from '../hooks/usePreferenciasNotificacao'
+import { traduzirErro } from '../lib/errosAmigaveis'
+
+// Horários, fuso e ativação por turno (manhã: limite do dia; noite: lembrete).
+function PreferenciasHorario() {
+  const { prefs, carregando, pendente, erro, salvar } = usePreferenciasNotificacao()
+  const [rascunho, setRascunho] = useState(null)
+  const [estado, setEstado] = useState({ ocupado: false, msg: '', erro: '' })
+  const atual = rascunho || prefs
+  if (carregando) return null
+  if (pendente) return <p className="text-xs text-gray-500">Lembretes diários no horário padrão. A personalização de horários será liberada após a atualização do servidor.</p>
+  const mudar = campo => e => setRascunho({ ...atual, [campo]: e.target.type === 'checkbox' ? e.target.checked : e.target.value })
+  async function gravar() {
+    setEstado({ ocupado: true, msg: '', erro: '' })
+    try { await salvar({ ...atual, fuso: fusoDoDispositivo() }); setRascunho(null); setEstado({ ocupado: false, msg: 'Preferências salvas.', erro: '' }) }
+    catch (e) { setEstado({ ocupado: false, msg: '', erro: traduzirErro(e) }) }
+  }
+  return (
+    <div className="rounded-2xl border border-gray-200 bg-white p-4 space-y-3">
+      <p className="text-sm font-semibold text-gray-900">Horários dos lembretes</p>
+      {[['manha', 'Manhã', 'Quanto você pode gastar hoje', '04:00', '12:00'], ['noite', 'Noite', 'Lembrete para registrar os gastos', '16:00', '22:45']].map(([t, nome, desc, min, max]) => (
+        <div key={t} className="flex items-center gap-3">
+          <label className="flex items-center gap-2 flex-1 min-w-0 text-sm">
+            <input type="checkbox" className="w-4 h-4 accent-[var(--cor-marca,#801D39)]" checked={!!atual[`${t}_ativa`]} onChange={mudar(`${t}_ativa`)} />
+            <span className="min-w-0"><span className="block font-medium text-gray-900">{nome}</span><span className="block text-xs text-gray-500 truncate">{desc}</span></span>
+          </label>
+          <input type="time" aria-label={`Horário da notificação da ${nome.toLowerCase()}`} className="input !w-28" min={min} max={max} step="900" disabled={!atual[`${t}_ativa`]} value={atual[`horario_${t}`]} onChange={mudar(`horario_${t}`)} />
+        </div>
+      ))}
+      <p className="text-xs text-gray-500">Fuso horário: {fusoDoDispositivo()}</p>
+      {(estado.erro || erro) && <p role="alert" className="text-xs text-red-600">{estado.erro || erro}</p>}
+      {estado.msg && <p role="status" className="text-xs text-emerald-700">{estado.msg}</p>}
+      {rascunho && <button type="button" className="btn-primary w-full" disabled={estado.ocupado} onClick={gravar}>{estado.ocupado ? 'Salvando…' : 'Salvar horários'}</button>}
+    </div>
+  )
+}
 
 // ── NotificacoesPush ──────────────────────────────────────────────────────────
 // Componente de notificações push. Usa exclusivamente as classes de tema do
@@ -150,10 +186,11 @@ export default function NotificacoesPush({ contexto = 'configuracoes', onPular, 
           <div>
             <p className="text-sm font-semibold text-emerald-700">Notificações ativas</p>
             <p className="text-xs text-gray-500 mt-0.5">
-              Você receberá lembretes às 08h e 21h (horário de Brasília).
+              Bom dia com o seu limite do dia e lembrete à noite para registrar os gastos.
             </p>
           </div>
         </div>
+        {contexto === 'configuracoes' && <PreferenciasHorario />}
         {contexto === 'configuracoes' && (
           <button
             type="button"
@@ -223,7 +260,7 @@ export default function NotificacoesPush({ contexto = 'configuracoes', onPular, 
       <div className="rounded-2xl border border-gray-200 bg-gray-50 p-4 space-y-2.5">
         {[
           { emoji: '☀️', texto: '08h — Confira quanto pode gastar hoje' },
-          { emoji: '🌙', texto: '21h — Registre as movimentações do dia' },
+          { emoji: '🌙', texto: '20h — Registre as movimentações do dia' },
         ].map(({ emoji, texto }) => (
           <div key={texto} className="flex items-center gap-3">
             <span className="text-base flex-shrink-0">{emoji}</span>

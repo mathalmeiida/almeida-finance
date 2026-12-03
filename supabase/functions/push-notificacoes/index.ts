@@ -1,6 +1,7 @@
 import {createClient} from 'npm:@supabase/supabase-js@2.49.4'
 import webpush from 'npm:web-push@3.6.7'
 import {timingSafeEqual} from 'node:crypto'
+import {montarNotificacao} from './mensagem.js'
 const encoder = new TextEncoder()
 function autorizado(req:Request){
  const esperado=Deno.env.get('AF_PUSH_CRON_SECRET')||'', recebido=req.headers.get('x-af-cron')||''
@@ -29,8 +30,7 @@ Deno.serve(async req=>{
  if(e)throw e
  if(!s?.ativo||!s.af_diario){status='cancelado';return}
  if(!endpointSeguro(s.subscription)){status='endpoint_invalido';return}
- const manha=r.periodo==='manha'
- const payload={title:manha?'Bom dia! Vamos planejar?':'Como foram suas finanças hoje?',body:manha?'Confira quanto você pode gastar hoje no Almeida Finance.':'Registre suas receitas e despesas do dia e mantenha seu planejamento atualizado.',url:manha?'/':'/registrar',tag:manha?'af-diario-manha':'af-diario-noite'}
+ const payload=montarNotificacao({periodo:r.periodo,primeiroNome:r.primeiro_nome,limiteCentavos:r.limite_centavos,estado:r.estado})
  await webpush.sendNotification(s.subscription,JSON.stringify(payload),{TTL:3600,urgency:'normal',timeout:8000})
  status='aceito';enviados++
  }catch(e:any){falhas++;if([404,410].includes(e?.statusCode)){status='expirado';await db.from('push_subscriptions').update({ativo:false,af_diario:false}).eq('id',r.sub_id)} }
