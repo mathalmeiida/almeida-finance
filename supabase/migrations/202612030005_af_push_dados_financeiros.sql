@@ -7,9 +7,11 @@ BEGIN;
 CREATE OR REPLACE FUNCTION public.af_push_dados_financeiros(p_usuario uuid)
 RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
   SELECT jsonb_build_object(
-    'perfil', (SELECT to_jsonb(x) FROM (
-        SELECT p.saldo_base, p.saldo_base_data, p.saldo_base_atualizado_em, p.reserva_percentual, p.modo_limite, p.limite_diario
-        FROM public.perfis p WHERE p.id = p_usuario AND p.ativo IS TRUE) x),
+    -- Só as chaves de interesse que existirem na tabela (ambientes antigos podem não ter todas).
+    'perfil', (SELECT jsonb_object_agg(e.key, e.value)
+        FROM public.perfis p, LATERAL jsonb_each(to_jsonb(p)) e
+        WHERE p.id = p_usuario AND p.ativo IS TRUE
+          AND e.key IN ('saldo_base', 'saldo_base_data', 'saldo_base_atualizado_em', 'reserva_percentual', 'modo_limite', 'limite_diario')),
     'receitas',          coalesce((SELECT jsonb_agg(to_jsonb(t)) FROM public.receitas t WHERE t.usuario_id = p_usuario), '[]'::jsonb),
     'despesas',          coalesce((SELECT jsonb_agg(to_jsonb(t)) FROM public.despesas t WHERE t.usuario_id = p_usuario), '[]'::jsonb),
     'parcelamentos',     coalesce((SELECT jsonb_agg(to_jsonb(t)) FROM public.parcelamentos t WHERE t.usuario_id = p_usuario), '[]'::jsonb),
