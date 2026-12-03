@@ -6,10 +6,6 @@ import {
 } from 'lucide-react'
 import { useCustoDeVida } from '../hooks/useCustoDeVida'
 import { formatCurrency, partesHojeBrasil } from '../lib/utils'
-import { 
-  LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, 
-  ResponsiveContainer, PieChart as RechartsPie, Pie, Cell, Legend 
-} from 'recharts'
 
 const { ano: anoAtual, mes: mesAtual } = partesHojeBrasil()
 
@@ -410,73 +406,39 @@ export default function CustoDeVida() {
             </div>
           </div>
 
-          {/* Gráfico de pizza */}
+          {/* Distribuição por categoria: números e percentuais (sem gráficos) */}
           {dadosPizza.length > 0 && (
             <div className="card">
-              <h3 className="text-base font-semibold text-gray-900 mb-4">
-                Distribuição por categoria
-              </h3>
-              <ResponsiveContainer width="100%" height={300}>
-                <RechartsPie>
-                  <Pie
-                    data={dadosPizza}
-                    cx="50%"
-                    cy="50%"
-                    labelLine={false}
-                    label={(entry) => `${entry.name} (${entry.percentual}%)`}
-                    outerRadius={80}
-                    fill="#8884d8"
-                    dataKey="value"
-                  >
-                    {dadosPizza.map((entry, index) => (
-                      <Cell 
-                        key={`cell-${index}`} 
-                        fill={CORES_CATEGORIAS[index % CORES_CATEGORIAS.length]} 
-                      />
-                    ))}
-                  </Pie>
-                  <Tooltip 
-                    formatter={(value) => formatCurrency(value)}
-                  />
-                  <Legend />
-                </RechartsPie>
-              </ResponsiveContainer>
+              <h3 className="text-base font-semibold text-gray-900 mb-3">Distribuição por categoria</h3>
+              <ul className="divide-y divide-gray-100">
+                {dadosPizza.map(item => (
+                  <li key={item.name} className="flex items-center justify-between gap-3 py-2 text-sm">
+                    <span className="min-w-0 truncate text-gray-700">{item.name}</span>
+                    <span className="shrink-0 text-right"><strong className="tabular-nums text-gray-900">{formatCurrency(item.value)}</strong><span className="ml-2 text-xs text-gray-500 tabular-nums">{item.percentual}%</span></span>
+                  </li>
+                ))}
+              </ul>
             </div>
           )}
 
-          {/* Gráfico de evolução (linha) */}
+          {/* Evolução: valor de cada mês e variação em relação ao mês anterior */}
           {dadosLinha.length > 0 && (
             <div className="card">
-              <h3 className="text-base font-semibold text-gray-900 mb-4">
-                Evolução (últimos 12 meses)
-              </h3>
-              <ResponsiveContainer width="100%" height={250}>
-                <LineChart data={dadosLinha}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
-                  <XAxis 
-                    dataKey="mes" 
-                    tick={{ fontSize: 12 }}
-                    stroke="#9ca3af"
-                  />
-                  <YAxis 
-                    tick={{ fontSize: 12 }}
-                    stroke="#9ca3af"
-                    tickFormatter={(value) => `R$ ${(value / 1000).toFixed(1)}k`}
-                  />
-                  <Tooltip 
-                    formatter={(value) => formatCurrency(value)}
-                    labelStyle={{ color: '#1f2937' }}
-                  />
-                  <Line 
-                    type="monotone" 
-                    dataKey="valor" 
-                    stroke="#6366f1" 
-                    strokeWidth={2}
-                    dot={{ fill: '#6366f1', r: 4 }}
-                    activeDot={{ r: 6 }}
-                  />
-                </LineChart>
-              </ResponsiveContainer>
+              <h3 className="text-base font-semibold text-gray-900 mb-3">Evolução (últimos 12 meses)</h3>
+              <ul className="divide-y divide-gray-100">
+                {dadosLinha.map((item, i) => {
+                  const anterior = i > 0 ? Number(dadosLinha[i - 1].valor) || 0 : null
+                  const variacao = anterior ? Math.round(((Number(item.valor) - anterior) / anterior) * 1000) / 10 : null
+                  return (
+                    <li key={`${item.mes}-${i}`} className="flex items-center justify-between gap-3 py-2 text-sm">
+                      <span className="text-gray-700 capitalize">{item.mes}</span>
+                      <span className="shrink-0 text-right"><strong className="tabular-nums text-gray-900">{formatCurrency(item.valor)}</strong>
+                        {variacao != null && <span className={`ml-2 text-xs tabular-nums ${variacao > 0 ? 'text-rose-600' : variacao < 0 ? 'text-emerald-600' : 'text-gray-500'}`}>{variacao > 0 ? '+' : ''}{variacao.toLocaleString('pt-BR')}%</span>}
+                      </span>
+                    </li>
+                  )
+                })}
+              </ul>
             </div>
           )}
 

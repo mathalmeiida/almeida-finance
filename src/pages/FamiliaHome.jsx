@@ -255,8 +255,7 @@ function PainelFamilia({ grupo, usuario }) {
         {metas.erro ? <Vazio>Não foi possível carregar as metas.</Vazio> : !metas.metas.length ? <Vazio>Nenhuma meta cadastrada.</Vazio> : metas.metas.slice(0, 4).map(m => (
           <div key={m.id} className="space-y-1">
             <div className="flex justify-between text-sm"><strong className="truncate">{m.nome}</strong><span>{Math.round(m.progresso)}%</span></div>
-            <div className="h-2 rounded-full bg-gray-100 overflow-hidden"><div className="h-full bg-marca rounded-full" style={{ width: `${Math.min(100, Math.max(0, m.progresso))}%` }} /></div>
-            <p className="text-xs text-gray-500">{moeda(m.total_contribuido)} de {moeda(m.valor_alvo)}</p>
+            <p className="text-xs text-gray-500">{moeda(m.total_contribuido)} de {moeda(m.valor_alvo)} • faltam {moeda(Math.max(0, m.valor_alvo - m.total_contribuido))}</p>
           </div>
         ))}
       </CardRecolhivel>

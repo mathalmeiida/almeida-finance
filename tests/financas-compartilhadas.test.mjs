@@ -3,7 +3,6 @@ import { limiteHojeCompartilhado, horizonteCompartilhado, custoDeVida, simularCo
 import { fluxoCaixa, rotuloCategoria, categoriasDisponiveis } from '../src/lib/empresaFinanceiro.js'
 import { diasPlanejamento } from '../src/lib/utils.js'
 import { montarNotificacao } from '../supabase/functions/push-notificacoes/mensagem.js'
-import { estadoLimite } from '../src/lib/limiteNotificacao.js'
 
 let falhas = 0
 const assert = (nome, cond, det = '') => { if (!cond) falhas++; console.log(`${cond ? 'PASS' : 'FALHA'} — ${nome}${cond ? '' : ' ' + det}`) }
@@ -128,7 +127,6 @@ assert('fluxo de caixa continua igual', fluxoCaixa({ lancamentos: [], hoje }).le
   assert('noite: título e texto', n.title === 'Boa noite, Ana! 🌙' && n.body === 'Já registrou seus gastos de hoje? Atualize suas finanças e planeje melhor o amanhã.')
   assert('noite: abre o registro de despesas', n.url === '/registrar' && n.tag === 'af-diario-noite')
   assert('sem nome: saudação neutra', montarNotificacao({ periodo: 'noite' }).title === 'Boa noite! 🌙')
-  assert('estado do limite', estadoLimite({ limite: 10, previsaoNegativa: false }) === 'positivo' && estadoLimite({ limite: 0 }) === 'zerado' && estadoLimite({ limite: 10, previsaoNegativa: true }) === 'negativo')
 }
 
 console.log(falhas ? `\n${falhas} FALHA(S)` : '\nOK — financas compartilhadas e notificações')

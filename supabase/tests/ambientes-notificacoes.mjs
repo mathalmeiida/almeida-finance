@@ -117,10 +117,7 @@ ok('não lê preferências de outro usuário', (await como(B, `SELECT * FROM pub
 ok('fuso inválido recusado', !!(await como(B, `INSERT INTO public.af_notificacao_preferencias (usuario_id, fuso) VALUES ('${B}','Lua/Base')`)).erro)
 ok('horário fora da faixa recusado', !!(await como(B, `INSERT INTO public.af_notificacao_preferencias (usuario_id, horario_noite) VALUES ('${B}','23:30')`)).erro)
 ok('não transfere preferência para outro dono', !!(await como(A, `UPDATE public.af_notificacao_preferencias SET usuario_id='${B}' WHERE usuario_id='${A}'`)).erro || (await db.query(`SELECT 1 FROM public.af_notificacao_preferencias WHERE usuario_id='${B}'`)).rows.length === 0)
-const lim = await como(A, `INSERT INTO public.af_push_limite_diario (usuario_id, dia, limite_centavos, estado) VALUES ('${A}', (now() AT TIME ZONE 'America/Sao_Paulo')::date, 12345, 'positivo') ON CONFLICT (usuario_id) DO UPDATE SET usuario_id=excluded.usuario_id, dia=excluded.dia, limite_centavos=excluded.limite_centavos, estado=excluded.estado`)
-ok('Home publica o limite do dia', !lim.erro, lim.erro)
-ok('não publica limite de outro usuário', !!(await como(B, `INSERT INTO public.af_push_limite_diario (usuario_id, dia, limite_centavos, estado) VALUES ('${A}', current_date, 1, 'positivo')`)).erro)
-ok('estado inválido recusado', !!(await como(B, `INSERT INTO public.af_push_limite_diario (usuario_id, dia, limite_centavos, estado) VALUES ('${B}', current_date, 1, 'talvez')`)).erro)
+ok('sem tabela de valor guardado pelo navegador', (await db.query(`SELECT to_regclass('public.af_push_limite_diario') AS t`)).rows[0].t === null)
 ok('authenticated NÃO executa af_push_reservar', !!(await como(A, `SELECT * FROM public.af_push_reservar()`)).erro)
 
 // Reserva independente do relógio: escolhe um fuso (Etc/GMT±N) em que agora é
@@ -144,20 +141,20 @@ for (const turno of ['manha', 'noite']) {
   await db.exec(`DELETE FROM public.af_push_diario_log`)
   await prepararTurno(A, turno, fuso)
   await prepararTurno(B, turno, fuso, false)
-  await db.exec(`UPDATE public.af_push_limite_diario SET dia='${await dataLocal(fuso)}' WHERE usuario_id='${A}'`)
   const r1 = await reservar(), r2 = await reservar()
   ok(`${turno}: reserva no horário e fuso do usuário (${fuso})`, r1.length === 1 && r1[0].uid === A && r1[0].periodo === turno, JSON.stringify(r1))
   ok(`${turno}: turno desativado não recebe`, !r1.some(r => r.uid === B))
   ok(`${turno}: primeiro nome real`, r1[0]?.primeiro_nome === 'Ana')
   ok(`${turno}: data local no registro`, r1[0]?.dia && new Date(r1[0].dia).toISOString().slice(0, 10) === await dataLocal(fuso))
-  ok(turno === 'manha' ? 'manhã leva o limite calculado hoje' : 'noite não leva valor', turno === 'manha' ? Number(r1[0]?.limite_centavos) === 12345 && r1[0]?.estado === 'positivo' : r1[0]?.limite_centavos == null)
+  ok(`${turno}: reserva não carrega valor guardado (calculado no envio)`, !('limite_centavos' in (r1[0] || {})))
   ok(`${turno}: sem duplicidade na segunda execução`, r2.length === 0)
-  if (turno === 'manha') {
-    await db.exec(`DELETE FROM public.af_push_diario_log`)
-    await db.exec(`UPDATE public.af_push_limite_diario SET dia = dia - 1 WHERE usuario_id='${A}'`)
-    const r3 = await reservar()
-    ok('manhã: limite de ontem NÃO é enviado', r3.length === 1 && r3[0].limite_centavos == null, JSON.stringify(r3))
-  }
+}
+// Padrão sem preferências salvas: 08h e 20h.
+{
+  await db.exec(`DELETE FROM public.af_notificacao_preferencias WHERE usuario_id='${A}'`)
+  const padrao = (await db.query(`SELECT column_default FROM information_schema.columns WHERE table_name='af_notificacao_preferencias' AND column_name IN ('horario_manha','horario_noite') ORDER BY column_name`)).rows.map(x => x.column_default)
+  ok('horários padrão 08:00 e 20:00', padrao.join() === "'08:00:00'::time without time zone,'20:00:00'::time without time zone", padrao.join())
+  await db.exec(`INSERT INTO public.af_notificacao_preferencias (usuario_id) VALUES ('${A}')`)
 }
 // Fora da janela de 1 hora: ninguém recebe.
 {
@@ -166,6 +163,29 @@ for (const turno of ['manha', 'noite']) {
   await db.exec(`UPDATE public.af_notificacao_preferencias SET fuso='${fuso}', manha_ativa=true, noite_ativa=true, horario_manha='08:00', horario_noite='20:00'`)
   ok('fora dos horários ninguém recebe', (await reservar()).length === 0)
 }
+
+console.log('\n# Agendamento a cada 15 minutos (pg_cron + pg_net + Vault simulados)')
+await db.exec(`
+  CREATE SCHEMA IF NOT EXISTS cron; CREATE SCHEMA IF NOT EXISTS net; CREATE SCHEMA IF NOT EXISTS vault; CREATE SCHEMA IF NOT EXISTS extensions;
+  CREATE TABLE cron.job (jobid serial PRIMARY KEY, jobname text, schedule text, command text, active boolean DEFAULT true);
+  CREATE FUNCTION cron.schedule(n text, s text, c text) RETURNS bigint LANGUAGE sql AS $$ INSERT INTO cron.job (jobname, schedule, command) VALUES (n, s, c) RETURNING jobid $$;
+  CREATE FUNCTION cron.unschedule(j bigint) RETURNS boolean LANGUAGE sql AS $$ DELETE FROM cron.job WHERE jobid = j RETURNING true $$;
+  CREATE TABLE net.chamadas (id serial PRIMARY KEY, url text, headers jsonb);
+  CREATE FUNCTION net.http_post(url text, headers jsonb, body jsonb, timeout_milliseconds int) RETURNS bigint LANGUAGE sql AS $$ INSERT INTO net.chamadas (url, headers) VALUES (url, headers) RETURNING id $$;
+  CREATE TABLE vault.decrypted_secrets (name text, decrypted_secret text);
+`)
+const ag = readFileSync(new URL('202612030004_af_push_agendamento.sql', dir), 'utf8').replace(/CREATE EXTENSION[^;]*;/g, '')
+try { await db.exec(ag); await db.exec(ag); ok('aplica e reaplica o agendamento (idempotente)', true) } catch (e) { ok('aplica e reaplica o agendamento (idempotente)', false, e.message) }
+const jobs = (await db.query(`SELECT schedule, command FROM cron.job WHERE jobname='af-push-notificacoes'`)).rows
+ok('um único job a cada 15 minutos', jobs.length === 1 && jobs[0].schedule === '*/15 * * * *', JSON.stringify(jobs))
+ok('sem segredos no Vault: não chama nada', (await db.query(`SELECT public.af_push_disparar() AS id`)).rows[0].id === null)
+await db.exec(`INSERT INTO vault.decrypted_secrets VALUES ('af_push_url','https://evil.example.com/x'), ('af_push_cron_secret', repeat('s', 40))`)
+ok('URL fora do Supabase recusada', (await db.query(`SELECT public.af_push_disparar() AS id`)).rows[0].id === null)
+await db.exec(`UPDATE vault.decrypted_secrets SET decrypted_secret='https://gxfcfpdwyjqcrfssxgbi.supabase.co/functions/v1/push-notificacoes' WHERE name='af_push_url'`)
+const disparo = (await db.query(`SELECT public.af_push_disparar() AS id`)).rows[0].id
+const chamada = (await db.query(`SELECT url, headers FROM net.chamadas ORDER BY id DESC LIMIT 1`)).rows[0]
+ok('dispara a Edge Function com o segredo no cabeçalho', disparo != null && chamada.headers['x-af-cron'] === 's'.repeat(40) && chamada.url.endsWith('/push-notificacoes'))
+ok('usuário comum NÃO executa o disparo', !!(await como(A, `SELECT public.af_push_disparar()`)).erro)
 
 console.log(falhas ? `\n${falhas} FALHA(S)` : '\nOK — migrations de ambientes e notificações aprovadas')
 process.exit(falhas ? 1 : 0)

@@ -190,7 +190,6 @@ function PainelEmpresa({ empresa }) {
                   <span className="flex items-center gap-1">{pct}%{gestor && <button type="button" className="touch-target text-gray-400 hover:text-marca" aria-label={`Editar ${m.nome}`} onClick={() => setMeta({ id: m.id, nome: m.nome, tipo: m.tipo, alvo: m.valor_alvo_centavos / 100, atual: m.valor_atual_centavos / 100, prazo: m.prazo || '' })}><Pencil size={15} /></button>}
                     {['titular', 'admin'].includes(empresa.papel) && <button type="button" className="touch-target text-gray-400 hover:text-red-600" aria-label={`Excluir ${m.nome}`} onClick={() => { if (window.confirm('Excluir esta meta?')) p.excluirMeta(m.id).catch(e => setErro(traduzirErro(e))) }}><Trash2 size={15} /></button>}</span>
                 </div>
-                <div className="h-2 rounded-full bg-gray-100 overflow-hidden"><div className="h-full bg-marca rounded-full" style={{ width: `${pct}%` }} /></div>
                 <p className="text-xs text-gray-500">{TIPOS_META[m.tipo]} • {moeda(atualM)} de {moeda(m.valor_alvo_centavos)}{m.prazo ? ` • até ${dataBR(m.prazo)}` : ''}</p>
               </div>
             )

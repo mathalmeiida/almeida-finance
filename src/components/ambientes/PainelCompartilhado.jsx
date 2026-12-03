@@ -21,20 +21,23 @@ export function Vazio({ children }) {
 
 export function ProjecaoMeses({ fluxo = [], moeda, meses = 6 }) {
   if (!fluxo.length) return <Vazio>Sem dados para projetar.</Vazio>
+  // Sem gráficos: saldo de cada mês e a diferença em relação ao mês anterior.
   const lista = fluxo.slice(0, meses)
-  const max = Math.max(1, ...lista.map(f => Math.abs(f.saldoProjetado)))
   return (
-    <div className="space-y-2" aria-label="Saldo projetado por mês">
-      {lista.map(f => (
-        <div key={f.mes} className="grid grid-cols-[64px_1fr_auto] items-center gap-2 text-xs">
-          <span className="text-gray-500 capitalize">{mesBR(f.mes)}</span>
-          <span className="h-2 rounded-full bg-gray-100 overflow-hidden">
-            <span className={`block h-full rounded-full ${f.saldoProjetado < 0 ? 'bg-red-500' : 'bg-marca'}`} style={{ width: `${Math.round(Math.abs(f.saldoProjetado) / max * 100)}%` }} />
-          </span>
-          <strong className={`tabular-nums ${f.saldoProjetado < 0 ? 'text-red-600' : 'text-gray-900'}`}>{moeda(f.saldoProjetado)}</strong>
-        </div>
-      ))}
-    </div>
+    <ul className="divide-y divide-gray-100" aria-label="Saldo projetado por mês">
+      {lista.map((f, i) => {
+        const dif = i > 0 ? f.saldoProjetado - lista[i - 1].saldoProjetado : null
+        return (
+          <li key={f.mes} className="flex items-center justify-between gap-3 py-2 text-sm">
+            <span className="text-gray-600 capitalize">{mesBR(f.mes)}</span>
+            <span className="text-right">
+              <strong className={`block tabular-nums ${f.saldoProjetado < 0 ? 'text-red-600' : 'text-gray-900'}`}>{moeda(f.saldoProjetado)}</strong>
+              {dif != null && <span className={`text-xs tabular-nums ${dif < 0 ? 'text-rose-600' : 'text-emerald-700'}`}>{dif < 0 ? '−' : '+'}{moeda(Math.abs(dif))} no mês</span>}
+            </span>
+          </li>
+        )
+      })}
+    </ul>
   )
 }
 

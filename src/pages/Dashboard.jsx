@@ -17,7 +17,7 @@ import { useConsultoriaInteresses } from '../hooks/useConsultoria'
 import { useBeneficios } from '../hooks/useBeneficios'
 import { useInvestimentos } from '../hooks/useInvestimentos'
 import { supabase } from '../lib/supabase'
-import { registrarLimiteDoDia } from '../lib/limiteNotificacao'
+import { derivarResumoGastar, limiteDeHoje } from '../lib/motorFinanceiro.js'
 import SeletorAmbiente from '../components/SeletorAmbiente'
 import { useAuth } from '../contexts/AuthContext'
 import { useOcultarValores } from '../contexts/OcultarValoresContext'
@@ -527,9 +527,7 @@ function ResumoProjecao({ projecao }) {
 // compromissos)/dias; manual = valor fixo definido pelo usuário.
 // Dias de consumo: inclui hoje, exclui o dia da próxima receita.
 // Sem receita futura, inclui o último dia do mês.
-function calcularLimiteDiario({ reservaPct, baseLivre, ...dados }) {
-  return derivarResumoGastar({ ...dados, pct: reservaPct, saldoSeguroHoje: baseLivre }).limiteExibido
-}
+// (calculado por limiteDeHoje em src/lib/motorFinanceiro.js)
 
 // Status do orçamento com base no % de comprometimento da renda (educativo, não alarmista) 
 function statusOrcamento(receita, disponivel) {
@@ -551,73 +549,9 @@ const OPCOES_RESERVA = [0, 10, 15, 20, 25, 30]
 // entradas usadas no card detalhado — NÃO é um cálculo novo, apenas a mesma
 // fórmula consolidada em um lugar, para o resumo compacto e o detalhado nunca
 // divergirem. (auto = (base − reserva); manual = base; limite = disp/dias.)
-function derivarResumoGastar({
-  modo, receitaMes, compromissosMes, limiteManual, hoje,
-  pct, saldoConfigurado, previsaoFimMes,
-  saldoSeguroHoje = 0,
-  dataProximaReceita = null,
-}) {
-  const dias = diasPlanejamento(hoje, dataProximaReceita)
-  const ehManual = modo === 'manual'
-  const pctSeguro = Math.min(100, Math.max(0, Number(pct) || 0))
-  // O saldo seguro recebido do motor já desconta compromissos.
-  // A reserva de planejamento diário incide sobre essa base livre, uma vez.
-  const saldoSeguroNum = Number(saldoSeguroHoje) || 0
-  const reserva = saldoConfigurado ? Math.round(Math.max(0, saldoSeguroNum) * pctSeguro) / 100 : 0
-  const disponivelReal = saldoConfigurado
-    ? Math.round((saldoSeguroNum - reserva) * 100) / 100 : 0
-
-  const saldoSeguroAjustado = Math.max(0, disponivelReal)
-  const baseLivre = saldoSeguroAjustado
-
-  const disponivelAuto = baseLivre
-  const disponivelMes = baseLivre
-
-  const limiteAuto = saldoConfigurado && dias > 0
-    ? Math.floor(Math.round(disponivelAuto * 100) / dias) / 100
-    : 0
-
-  const limiteManualNum = Number(limiteManual) || 0
-
-  const limiteExibido = ehManual && saldoConfigurado
-    ? Math.max(0, limiteManualNum)
-    : limiteAuto
-
-  const status = !saldoConfigurado ? null : disponivelReal < 0
-    ? { cor: '🔴', texto: 'Saldo insuficiente no período', classe: 'text-white' }
-    : disponivelReal === 0
-      ? { cor: '🟡', texto: 'Sem saldo livre para gastos', classe: 'text-white' }
-      : { cor: '🟢', texto: 'Saldo livre disponível no período', classe: 'text-white' }
-  // Estado do orçamento pelo disponível REAL arredondado (evita "Faltam R$ 0,00"
-  // por diferença de centavos): < 0 negativo, == 0 equilibrado, > 0 positivo.
-  const estadoOrcamento = !saldoConfigurado
-    ? null
-    : disponivelReal < 0 ? 'negativo'
-    : disponivelReal === 0 ? 'equilibrado'
-    : 'positivo'
-  const orcamentoNegativo = estadoOrcamento === 'negativo'
-
-  const manualAcimaDoRecomendado =
-    ehManual && limiteManualNum > limiteAuto
-
-  return {
-    dias,
-    ehManual,
-    reserva,
-    saldoSeguroAjustado,
-    disponivelReal,
-    estadoOrcamento,
-    baseLivre,
-    disponivelAuto,
-    disponivelMes,
-    limiteAuto,
-    limiteManualNum,
-    limiteExibido,
-    status,
-    orcamentoNegativo,
-    manualAcimaDoRecomendado,
-  }
-}// (O resumo compacto "Quanto posso gastar?" foi substituído: o essencial do mês
+// derivarResumoGastar: movido para src/lib/motorFinanceiro.js (fonte única
+// da Home e da notificação da manhã).
+// (O resumo compacto "Quanto posso gastar?" foi substituído: o essencial do mês
 //  vive agora no card azul do limite diário e os detalhes no planejamento completo.)
 
 function CardQuantoPossoGastar({
@@ -2206,60 +2140,21 @@ export default function Dashboard() {
 const carregandoLimite = carregando
   // ─── "Quanto posso gastar hoje?" (card destaque) ───
   const hojeISO = hojeISOBrasil() // 'YYYY-MM-DD' no fuso de Brasília
-  // Limite diário de hoje — MESMA fonte do card detalhado (calcularLimiteDiario).
- const limiteHoje = calcularLimiteDiario({
-  receitaMes,
-  compromissosMes,
-  reservaPct: reservaPercentual,
-  modo: modoLimite,
-  limiteManual,
-  hoje,
-  // calcularLimiteDiario já deduz a reserva: não subtrair aqui novamente.
-  baseLivre: Number(saldoSeguroHoje) || 0,
-  saldoConfigurado,
-  dataProximaReceita,
-})
-  // Gastos de HOJE (à vista): despesas não-recorrentes com data de hoje.
-  // Usa os dados já em memória — mesmo padrão do saldo disponível.
-  const gastosAvistaHoje = despesas
-    .filter(d => d.data === hojeISO && !d.recorrente)
-    .reduce((acc, d) => acc + (Number(d.valor) || 0), 0)
-
-  // Gastos de HOJE no CARTÃO DE CRÉDITO: compras lançadas em compras_cartao com
-  // data_compra = hoje. IMPORTANTE (sem duplicidade e por competência):
-  //  - usamos SOMENTE o valor da PARCELA do mês atual (parcelaCompraNoMes), não
-  //    o valor total. Assim, uma compra de R$1.200 em 12x entra como ~R$100 hoje,
-  //    e não R$1.200. À vista entra pelo valor cheio.
-  //  - isto é apenas o reflexo em "Gastos de hoje"/"Disponível hoje". A compra
-  //    continua projetada na fatura/orçamento do mês pela MESMA fonte única
-  //    (faturasNoMes/totalFaturaComOverride), que já evita a dupla contagem
-  //    entre compra e fatura. Não tocamos no saldo bancário (saldo_base).
-  const anoHojeNum = hoje.getFullYear()
-  const mesHojeNum = hoje.getMonth() + 1
-  const gastosCartaoHoje = (comprasCartao || [])
-    .filter(c => c.data_compra === hojeISO)
-    .reduce((acc, c) => {
-      const cartao = (cartoes || []).find(ct => ct.id === c.cartao_id)
-      if (!cartao) return acc
-      const p = parcelaCompraNoMes(c, cartao.dia_fechamento, anoHojeNum, mesHojeNum)
-      return acc + (p ? p.valor : 0)
-    }, 0)
-
-  // Total exibido em "Gastos de hoje" = à vista + cartão de crédito de hoje.
-  const gastosDeHoje = gastosAvistaHoje + gastosCartaoHoje
-  const disponivelHoje = limiteHoje - gastosDeHoje
-
-  // Notificação da manhã: publica o MESMO valor exibido no card "Disponível
-  // hoje". Só com cálculo completo, nunca no modo consultoria.
-  const limiteNotificacaoPronto = !carregando && saldoConfigurado && !somenteLeitura && !!idUsuarioLogado
-  useEffect(() => {
-    if (!limiteNotificacaoPronto) return
-    registrarLimiteDoDia(supabase, {
-      uid: idUsuarioLogado, dia: hojeISO,
-      limite: Math.max(0, disponivelHoje),
-      previsaoNegativa: Number(previsaoFimMes) < 0,
-    }).catch(() => {})
-  }, [limiteNotificacaoPronto, idUsuarioLogado, hojeISO, disponivelHoje, previsaoFimMes])
+  // Limite diário e gastos de hoje: motor financeiro único (src/lib/motorFinanceiro.js),
+  // o MESMO usado pela notificação da manhã no servidor.
+  const calculoHoje = limiteDeHoje({
+    resumo: {
+      totalReceitas: resumoMes.receitaTotal, sobraMes: resumoMes.sobraPrevista,
+      saldoSeguroHoje, saldoConfigurado, dataProximaReceita,
+    },
+    perfil, hoje: { ano: hoje.getFullYear(), mes: hoje.getMonth() + 1, dia: hoje.getDate(), iso: hojeISO },
+    hojeData: hoje, despesasMes: despesas, comprasCartao: comprasCartao || [], cartoes: cartoes || [],
+  })
+  const limiteHoje = calculoHoje.limiteHoje
+  const gastosAvistaHoje = calculoHoje.gastosAvistaHoje
+  const gastosCartaoHoje = calculoHoje.gastosCartaoHoje
+  const gastosDeHoje = calculoHoje.gastosDeHoje
+  const disponivelHoje = calculoHoje.disponivelHoje
 
   // Check-in "Não gastei hoje": registro LOCAL por data (não cria despesa).
   const CHAVE_CHECKIN = 'almeida_checkin_sem_gasto'
@@ -3075,20 +2970,13 @@ const carregandoLimite = carregando
           </div>
           {(() => {
             const pct=limiteHoje>0?Math.min(100,Math.max(0,(gastosDeHoje/limiteHoje)*100)):0
-            const corAnel=pct>=100?'#ef4444':pct>=70?'#f97316':'#C4507A'
-            const circ=60,r=24,stroke=5,circunf=2*Math.PI*r,preenchido=(pct/100)*circunf
+            const corPct=pct>=100?'#fca5a5':pct>=70?'#fdba74':'#F3C1D0'
             return (
               <button type="button" onClick={()=>setModalPlanejamento(true)} className="af-hcard-accent flex items-center justify-between gap-3 w-full text-left">
                 <div className="min-w-0"><span className="af-ht2 block mb-1">Limite diário recomendado</span><p className="text-xl font-bold text-white">{exibirMoeda(Math.max(0,limiteHoje),ocultar)}</p></div>
-                <div className="flex-shrink-0 relative" style={{width:circ,height:circ}}>
-                  <svg width={circ} height={circ} style={{transform:'rotate(-90deg)'}}>
-                    <circle cx={circ/2} cy={circ/2} r={r} fill="none" stroke="#3d1528" strokeWidth={stroke}/>
-                    <circle cx={circ/2} cy={circ/2} r={r} fill="none" stroke={corAnel} strokeWidth={stroke} strokeDasharray={`${preenchido} ${circunf-preenchido}`} strokeLinecap="round"/>
-                  </svg>
-                  <div className="absolute inset-0 flex flex-col items-center justify-center">
-                    <span className="text-white font-bold text-sm leading-none">{Math.round(pct)}%</span>
-                    <span className="text-[8px] text-[#D4A8B6] text-center leading-tight">Utilizado<br/>do limite</span>
-                  </div>
+                <div className="flex-shrink-0 text-right">
+                  <span className="block font-bold text-lg leading-none tabular-nums" style={{color:corPct}}>{Math.round(pct)}%</span>
+                  <span className="text-[11px] text-[#D4A8B6] leading-tight">utilizado hoje</span>
                 </div>
               </button>
             )
