@@ -106,11 +106,15 @@ const FamiliaHome = carregar(() => import('./pages/FamiliaHome'))
 const EmpresaHome = carregar(() => import('./pages/EmpresaHome'))
 const EmpresaFinanceiroPage = carregar(() => import('./pages/EmpresaFinanceiroPage'))
 const AdminPlanos = carregar(() => import('./pages/admin/AdminPlanos'))
+const AdminAgenda = carregar(() => import('./pages/admin/AdminAgenda'))
+const AdminCriarPlanoFinanceiro = carregar(() => import('./pages/admin/AdminCriarPlanoFinanceiro'))
 const ImportacaoInteligente = carregar(() => import('./pages/ImportacaoInteligente'))
 const CentralImportacao = carregar(() => import('./pages/CentralImportacao'))
 const ExportarDados = carregar(() => import('./pages/ExportarDados'))
 const Admin = carregar(() => import('./pages/Admin'))
 const AdminWhatsApp = carregar(() => import('./pages/admin/AdminWhatsApp'))
+const ConsultoriaCliente = carregar(() => import('./pages/ConsultoriaCliente'))
+const MeuPlanoFinanceiro = carregar(() => import('./pages/MeuPlanoFinanceiro'))
 
 // Registro de pré-carregamento (hover/touch/focus nos itens de navegação)
 ;[
@@ -120,7 +124,7 @@ const AdminWhatsApp = carregar(() => import('./pages/admin/AdminWhatsApp'))
   ['/posso-comprar', PossoComprar], ['/metas', Metas], ['/mais', Mais],
   ['/mais/perfil', PerfilPage], ['/mais/funcionalidades', FuncionalidadesPage],
   ['/mais/ajuda', AjudaFeedbackPage], ['/mais/sobre', SobreAppPage],
-  ['/consultoria', Consultoria], ['/configuracoes', Configuracoes],
+  ['/consultoria', Consultoria], ['/consultoria/agendar', ConsultoriaCliente], ['/planos/meu', MeuPlanoFinanceiro], ['/configuracoes', Configuracoes],
   ['/investimentos', Investimentos], ['/custo-de-vida', CustoDeVida],
   ['/saude-financeira', SaudeFinanceira], ['/alertas', AlertasFinanceiros],
   ['/assinaturas', AssinaturasPage], ['/reserva-emergencia', ReservaEmergenciaPage],
@@ -506,6 +510,9 @@ function Rotas() {
               <Route path="/apresentacao" element={<ReverApresentacao />} />
               <Route path="/admin" element={<RotaAdmin><Admin /></RotaAdmin>} />
               <Route path="/admin/planos" element={<RotaAdmin><AdminPlanos /></RotaAdmin>} />
+              <Route path="/admin/agenda" element={<RotaAdmin><AdminAgenda /></RotaAdmin>} />
+              <Route path="/admin/planos/criar" element={<RotaAdmin><AdminCriarPlanoFinanceiro /></RotaAdmin>} />
+              <Route path="/admin/planos/editar/:id" element={<RotaAdmin><AdminCriarPlanoFinanceiro /></RotaAdmin>} />
               <Route path="/ambientes" element={<Ambientes />} />
 
               <Route path="/*" element={
@@ -535,6 +542,13 @@ function Rotas() {
 
                 {/* Custo de Vida */}
                 <Route path="/custo-de-vida" element={<CustoDeVida />} />
+
+                {/* Almeida Consultoria */}
+                <Route path="/consultoria" element={<Consultoria />} />
+                <Route path="/consultoria/agendar" element={<ConsultoriaCliente />} />
+                
+                {/* Plano Financeiro */}
+                <Route path="/planos/meu" element={<MeuPlanoFinanceiro />} />
 
                 {/* Novas funcionalidades */}
                 <Route path="/saude-financeira" element={<SaudeFinanceira />} />

@@ -1,5 +1,5 @@
 import React, { useState, useRef } from 'react'
-
+import { useNavigate } from 'react-router-dom'
 import {
 
   MessageCircle, CheckCircle2, Loader2, GraduationCap,
@@ -8,7 +8,7 @@ import {
 
   ChevronDown, ChevronUp, ArrowRight, Sparkles,
 
-  BriefcaseBusiness,
+  BriefcaseBusiness, Calendar,
 
 } from 'lucide-react'
 
@@ -37,6 +37,7 @@ export default function Consultoria() {
   const { usuario, perfil } = useAuth()
 
   const { interesses, criarInteresse } = useConsultoriaInteresses()
+  const navigate = useNavigate()
 
   const nomePadrao = perfil?.nome || usuario?.email?.split('@')[0] || ''
 
@@ -60,6 +61,10 @@ export default function Consultoria() {
 
     formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
 
+  }
+
+  function irParaAgendamentos() {
+    navigate('/consultoria/agendar')
   }
 
   async function handleSubmit(e) {
@@ -282,9 +287,10 @@ export default function Consultoria() {
 
           <div className="mt-5 space-y-3">
 
-            <button type="button" onClick={irParaConsultoria} className="btn-primary flex w-full items-center justify-center gap-2 rounded-xl py-3 font-semibold">
+            <button type="button" onClick={irParaAgendamentos} className="btn-primary flex w-full items-center justify-center gap-2 rounded-xl py-3 font-semibold">
 
-              Solicitar consultoria <ArrowRight size={17} />
+              <Calendar size={18} />
+              Agendar consultoria
 
             </button>
 
@@ -292,7 +298,7 @@ export default function Consultoria() {
 
               <CheckCircle2 size={21} className="mt-0.5 shrink-0 text-emerald-700" />
 
-              <p className="text-sm text-gray-700"><strong className="text-gray-900">Interesse registrado.</strong> Você será avisado pelo WhatsApp quando houver disponibilidade.</p>
+              <p className="text-sm text-gray-700"><strong className="text-gray-900">Interesse registrado.</strong> Acesse seus agendamentos para confirmar horários e datas.</p>
 
             </div>
 

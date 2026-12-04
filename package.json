@@ -34,6 +34,7 @@
     "pdfjs-dist": "^5.4.394",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
+    "react-icons": "^5.7.0",
     "react-router-dom": "^6.23.1",
     "recharts": "^2.12.7",
     "tesseract.js": "^7.0.0",
