@@ -4,22 +4,20 @@ import { useAuth } from '../contexts/AuthContext'
 /**
  * Controla o fluxo de primeiro acesso (onboarding).
  *
- * FONTE PRINCIPAL e ÚNICA: perfis.onboarding_concluido (persistido no Supabase,
- * por conta → funciona em qualquer dispositivo). Sem localStorage.
+ * NOVO COMPORTAMENTO (card de configuração compacto):
+ *   - TODOS os usuários vão direto para a Home com card de configuração
+ *   - Onboarding tradicional de 6 etapas NUNCA é exibido automaticamente
+ *   - O card compacto detecta e orienta a configuração inicial
  *
  * Regra de exibição:
- *   - onboarding_concluido === true  → NUNCA mostra.
- *   - onboarding_concluido === false → SEMPRE mostra o onboarding, inclusive
- *     para contas que já têm dados financeiros (ex.: quando o Admin usa
- *     "Reiniciar onboarding"). Os dados NÃO são apagados — o fluxo apenas
- *     reaparece e as etapas vêm pré-preenchidas com o que já existe.
+ *   - precisaOnboarding sempre retorna FALSE
+ *   - Nenhum usuário é bloqueado ou forçado ao fluxo tradicional
+ *   - Card de configuração gerencia toda a experiência inicial
  */
 export function useOnboarding() {
   const { usuario, perfil, marcarOnboardingConcluido } = useAuth()
   const [verificando, setVerificando] = useState(true)
   const [precisaOnboarding, setPrecisaOnboarding] = useState(false)
-  // Após a 1ª verificação, mudanças de perfil (atualizarPerfilOpcional, refresh
-  // de token) não reativam 'verificando', para não cobrir o onboarding aberto.
   const jaVerificou = useRef(false)
 
   const verificar = useCallback(async () => {
@@ -30,9 +28,6 @@ export function useOnboarding() {
       return
     }
     
-    // Aguarda o perfil carregar (o AuthContext busca em "perfis"). Enquanto
-    // não chegar, mantém "verificando" para não liberar o app nem piscar o
-    // onboarding antes de sabermos o status real.
     if (perfil == null) { 
       if (!jaVerificou.current) setVerificando(true)
       return 
@@ -40,21 +35,11 @@ export function useOnboarding() {
 
     if (!jaVerificou.current) setVerificando(true)
     try {
-      // Fonte principal e ÚNICA: a flag persistida no banco.
-      //  - true  → onboarding concluído, nunca mostra.
-      //  - false → mostra o onboarding. Isso vale tanto para contas novas e
-      //    vazias quanto para contas que o ADMIN reiniciou (onboarding_concluido
-      //    = false) MESMO que já tenham dados financeiros. Os dados NÃO são
-      //    apagados; o fluxo apenas reaparece e os campos vêm pré-preenchidos.
-      //
-      // Importante: NÃO auto-corrigimos mais a flag com base na existência de
-      // dados. Fazer isso anulava o "Reiniciar onboarding" do Admin para quem
-      // já tinha receitas/despesas (a flag voltava a true e o fluxo não abria).
-      const precisa = perfil.onboarding_concluido !== true
-      setPrecisaOnboarding(precisa)
+      // NUNCA mostra onboarding tradicional
+      // Card de configuração compacto gerencia toda experiência inicial
+      setPrecisaOnboarding(false)
     } catch (err) {
       console.error('[useOnboarding] Erro ao verificar:', err)
-      // Em falha de rede, por segurança NÃO interrompe o acesso ao app.
       setPrecisaOnboarding(false)
     } finally {
       jaVerificou.current = true
@@ -67,12 +52,11 @@ export function useOnboarding() {
     else { setVerificando(false); setPrecisaOnboarding(false) }
   }, [usuario, verificar])
 
-  // Conclui o onboarding: grava onboarding_concluido = true no Supabase.
   const concluir = useCallback(async () => {
     try {
       await marcarOnboardingConcluido()
     } catch {
-      // Mesmo se a gravação falhar, libera o acesso ao app nesta sessão.
+      // Falha silenciosa
     } finally {
       setPrecisaOnboarding(false)
     }

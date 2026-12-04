@@ -37,6 +37,7 @@ import AtalhosHome from '../components/AtalhosHome'
 import { useMetas } from '../hooks/useMetas'
 import FotoPerfil from '../components/FotoPerfil'
 import SeletorFotoPerfil from '../components/SeletorFotoPerfil'
+import CardConfiguracaoInicial from '../components/CardConfiguracaoInicial'
 
 // Chaves lidas em App.jsx (AreaAutenticada) para reabrir o onboarding e saber
 // em qual etapa começar. Mesmas chaves usadas pela tela de Configurações.
@@ -2727,6 +2728,10 @@ const carregandoLimite = carregando
       </div>
 
       {!somenteLeitura && <ExperienciaMobile />}
+      
+      {/* Card de configuração inicial compacto */}
+      {!somenteLeitura && <div className="px-4 mb-2"><CardConfiguracaoInicial /></div>}
+      
       {mostrarComecePorAqui && !somenteLeitura && (
         <div className="mb-2"><CardComecePorAqui itens={onboardingItens} totalConcluidos={totalConcluidos} onIrPara={(item) => continuarConfiguracao(item?.chave)} onContinuar={() => continuarConfiguracao(primeiroPendente?.chave)} onDispensar={handleDispensarComece} /></div>
       )}

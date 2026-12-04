@@ -16,6 +16,7 @@ import Modal from '../components/Modal'
 import InputMoeda from '../components/InputMoeda'
 import { LinhaValor, Vazio, ProjecaoMeses, FluxoTabela, SimulacaoESe } from '../components/ambientes/PainelCompartilhado'
 import { CabecalhoHome, AtalhosAmbiente, GradeAbas } from '../components/ambientes/HomeAmbiente'
+import CardConfiguracaoInicial from '../components/CardConfiguracaoInicial'
 
 const GESTAO = ['fluxo', 'cartoes', 'pro-labore', 'investimentos', 'dre', 'projecao', 'metas', 'e-se', 'equipe']
 
@@ -34,6 +35,10 @@ export default function EmpresaHome() {
   return (
     <div className="space-y-3 max-w-5xl mx-auto pb-4">
       <CabecalhoHome subtitulo={atual ? `${atual.nome} • ${rotuloPapel(atual.papel)}` : 'Gestão financeira da empresa'} />
+      
+      {/* Card de configuração inicial */}
+      {!somenteLeitura && <CardConfiguracaoInicial ambiente="empresas" />}
+      
       {empresas.length > 1 && (
         <label className="block text-xs text-gray-500">Empresa
           <select className="input mt-1 !py-1.5 !text-sm" value={atual?.id || ''} onChange={e => selecionarEmpresa(e.target.value)}>

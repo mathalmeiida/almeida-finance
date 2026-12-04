@@ -21,6 +21,7 @@ import Modal from '../components/Modal'
 import InputMoeda from '../components/InputMoeda'
 import { LinhaValor, Vazio, ProjecaoMeses, PossoComprar, SimulacaoESe } from '../components/ambientes/PainelCompartilhado'
 import { CabecalhoHome, AtalhosAmbiente, GradeAbas } from '../components/ambientes/HomeAmbiente'
+import CardConfiguracaoInicial from '../components/CardConfiguracaoInicial'
 
 const ORG = ['divisao', 'custo', 'metas', 'investimentos', 'integrantes', 'pessoal']
 const PLAN = ['cartoes', 'projecao', 'posso-comprar', 'e-se']
@@ -41,6 +42,10 @@ export default function FamiliaHome() {
   return (
     <div className="space-y-3 max-w-5xl mx-auto pb-4">
       <CabecalhoHome subtitulo="Finanças compartilhadas da família" />
+      
+      {/* Card de configuração inicial */}
+      {!somenteLeitura && <CardConfiguracaoInicial ambiente="familia" />}
+      
       {grupos.length > 1 && (
         <label className="block text-xs text-gray-500">Grupo
           <select className="input mt-1 !py-1.5 !text-sm" value={grupoId || ''} onChange={e => selecionarFamilia(e.target.value)}>
