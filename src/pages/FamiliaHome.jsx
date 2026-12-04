@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { Users, CalendarDays, CreditCard, PiggyBank, Receipt, Scale, Target, BarChart2, ShoppingCart, Sparkles, Plus, Check, Trash2, Settings, Info, TrendingUp } from 'lucide-react'
+import { Users, CalendarDays, CreditCard, PiggyBank, Receipt, Scale, Target, BarChart2, ShoppingCart, Sparkles, Plus, Check, Trash2, Settings, Info, TrendingUp, UserRound } from 'lucide-react'
 import { useAuth } from '../contexts/AuthContext'
 import { useAmbiente } from '../contexts/AmbienteContext'
 import { useOcultarValores } from '../contexts/OcultarValoresContext'
@@ -12,6 +12,8 @@ import { useFamiliaFinanceiro } from '../hooks/useFamiliaFinanceiro'
 import { resumoEmpresa, fluxoCaixa, emAberto, statusLancamento, ROTULO_STATUS, rotuloCategoria, validarLancamento, centavosDe, hojeLocal, CATEGORIAS_FAMILIA } from '../lib/empresaFinanceiro'
 import { limiteHojeCompartilhado, horizonteCompartilhado, custoDeVida, totalCategoria, abertosCategoria, gerarParcelas } from '../lib/financasCompartilhadas'
 import { exibirMoeda } from '../lib/utils'
+import { lancamentosDeCaixa, mapaCompartilhados, pagoPor, normalizarCompartilhados, foraCaixaPorMes, rotuloSituacaoCompartilhada } from '../lib/familiaCompartilhamento'
+import CompartilharPessoal from '../components/ambientes/CompartilharPessoal'
 import { traduzirErro } from '../lib/errosAmigaveis'
 import SeletorAmbiente from '../components/SeletorAmbiente'
 import CalendarioFinanceiroHome from '../components/CalendarioFinanceiroHome'
@@ -20,7 +22,7 @@ import InputMoeda from '../components/InputMoeda'
 import { LinhaValor, Vazio, ProjecaoMeses, PossoComprar, SimulacaoESe } from '../components/ambientes/PainelCompartilhado'
 import { CabecalhoHome, AtalhosAmbiente, GradeAbas } from '../components/ambientes/HomeAmbiente'
 
-const ORG = ['divisao', 'custo', 'metas', 'investimentos', 'integrantes']
+const ORG = ['divisao', 'custo', 'metas', 'investimentos', 'integrantes', 'pessoal']
 const PLAN = ['cartoes', 'projecao', 'posso-comprar', 'e-se']
 
 // Home do Almeida Família: mesmo layout da Home pessoal, com dados do grupo
@@ -78,7 +80,7 @@ function PainelFamilia({ grupo, usuario }) {
   const [mesCal, setMesCal] = useState(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1) })
 
   const base = useMemo(() => ({
-    lancamentos: fin.lancamentos, movimentos: [],
+    lancamentos: lancamentosDeCaixa(fin.lancamentos), movimentos: [],
     saldoInicial: Number(fin.config?.saldo_inicial_centavos) || 0,
     saldoInicialData: fin.config?.saldo_inicial_data || null, hoje,
   }), [fin.lancamentos, fin.config, hoje])
@@ -87,13 +89,22 @@ function PainelFamilia({ grupo, usuario }) {
   const resumo = useMemo(() => resumoEmpresa(base), [base])
   const fluxo = useMemo(() => fluxoCaixa({ ...base, meses: 12 }), [base])
   const limite = useMemo(() => limiteHojeCompartilhado({ ...base, reservaPct }), [base, reservaPct])
-  const horizonte = useMemo(() => horizonteCompartilhado({ ...base, meses: 12 }), [base])
-  const custo = useMemo(() => custoDeVida(base), [base])
+  // Itens pagos por integrantes: datas efetivas (vencimento da parcela), mostrados no calendário e na projeção,
+  // sempre fora do caixa da família.
+  const compart = useMemo(() => normalizarCompartilhados(fin.lancamentos, hoje), [fin.lancamentos, hoje])
+  const foraCaixa = useMemo(() => compart.map(l => ({ data: l.data, tipo: l.tipo, valor_centavos: l.valor_centavos, descricao: `${rotuloSituacaoCompartilhada(l, hoje, pagoPor(l, membros.membros))} • ${l.descricao}` })), [compart, membros.membros])
+  const foraMeses = useMemo(() => foraCaixaPorMes(compart, hoje, 6).filter(m => m.qtd), [compart, hoje])
+  const horizonte = useMemo(() => horizonteCompartilhado({ ...base, meses: 12, foraCaixa }), [base, foraCaixa])
+  // Itens pagos por integrantes (origem pessoal) entram nos totais do mês e no custo de vida,
+  // mas não movem o caixa da família (saldo, limite, calendário e projeção).
+  const baseTodos = useMemo(() => ({ ...base, lancamentos: [...base.lancamentos, ...compart] }), [base, compart])
+  const resumoMes = useMemo(() => resumoEmpresa(baseTodos), [baseTodos])
+  const custo = useMemo(() => custoDeVida(baseTodos), [baseTodos])
   const mes = hoje.slice(0, 7)
   const investidoMes = totalCategoria({ lancamentos: fin.lancamentos, categorias: ['investimentos'], mes })
   const investidoTotal = totalCategoria({ lancamentos: fin.lancamentos, categorias: ['investimentos'] })
   const resgatadoTotal = totalCategoria({ lancamentos: fin.lancamentos, categorias: ['investimentos'], tipo: 'receita' })
-  const cartoesAbertos = abertosCategoria(fin.lancamentos, ['cartao'])
+  const cartoesAbertos = abertosCategoria(lancamentosDeCaixa(fin.lancamentos), ['cartao'])
   const parcelamentos = useMemo(() => {
     const m = new Map()
     for (const l of fin.lancamentos) if (l.parcelamento_id) {
@@ -104,8 +115,9 @@ function PainelFamilia({ grupo, usuario }) {
     return [...m.values()].filter(p => p.restantes > 0)
   }, [fin.lancamentos])
   const pendenteDivisoes = (divisoes.divisoes || []).reduce((s, d) => s + (d.family_split_participants || []).filter(p => !p.pago && p.participant_id !== d.paid_by).reduce((a, p) => a + Number(p.valor_devido || 0), 0), 0)
-  const recentes = [...fin.lancamentos].sort((a, b) => String(b.vencimento || b.data).localeCompare(String(a.vencimento || a.data))).slice(0, 8)
-  const podeEditar = l => admin || l.criado_por === usuario.id
+  const recentes = [...base.lancamentos, ...compart].sort((a, b) => String(b.vencimento || b.data).localeCompare(String(a.vencimento || a.data))).slice(0, 8)
+  // Itens compartilhados só mudam pelo item pessoal (o banco também bloqueia edição direta).
+  const podeEditar = l => !l.origem_tipo && (admin || l.criado_por === usuario.id)
 
   // Atalhos do menu: ?secao=registrar abre o formulário.
   useEffect(() => {
@@ -115,7 +127,7 @@ function PainelFamilia({ grupo, usuario }) {
 
   function abrirNovo(tipo = 'despesa', data = hoje, extra = {}) {
     setErro('')
-    setForm({ tipo, situacao: 'realizado', descricao: '', categoria: tipo === 'receita' ? 'salario' : 'mercado', valor: 0, data, vencimento: data, cartao: '', parcelas: 1, responsavel_id: '', ...extra })
+    setForm({ tipo, situacao: 'realizado', descricao: '', categoria: tipo === 'receita' ? 'salario' : 'mercado', valor: 0, data, vencimento: data, cartao: '', parcelas: 1, responsavel_id: '', dividir: false, ...extra })
   }
   async function executar(fn, msg) {
     if (ocupado) return false
@@ -138,10 +150,17 @@ function PainelFamilia({ grupo, usuario }) {
         const pid = crypto.randomUUID()
         await fin.criar(gerarParcelas({ descricao: form.descricao, valorCentavos: centavosDe(form.valor), parcelas: form.parcelas, primeiroVencimento: form.vencimento, categoria: form.categoria === 'mercado' ? 'parcelamento' : form.categoria }).map(p => ({ ...p, parcelamento_id: pid, ...comum })))
       } else {
-        await fin.criar({ tipo: form.tipo, descricao: form.descricao.trim(), valor_centavos: centavosDe(form.valor), data: form.data, categoria: form.categoria, situacao, vencimento: situacao === 'previsto' ? form.vencimento : null, ...comum })
+        await criarComDivisao({ tipo: form.tipo, descricao: form.descricao.trim(), valor_centavos: centavosDe(form.valor), data: form.data, categoria: form.categoria, situacao, vencimento: situacao === 'previsto' ? form.vencimento : null, ...comum })
       }
     }, form.id ? 'Lançamento atualizado.' : 'Lançamento registrado.')
     if (ok) setForm(null)
+  }
+  // Despesa nova, opcionalmente dividida igualmente entre os integrantes (mesma divisão do grupo).
+  async function criarComDivisao(linha) {
+    await fin.criar(linha)
+    if (form.dividir && form.tipo === 'despesa' && membros.membros.length > 1) {
+      await divisoes.criarDivisao({ descricao: linha.descricao, valor_total: linha.valor_centavos, paid_by: form.responsavel_id || usuario.id, categoria: form.categoria, participantes: divisoes.dividirIgualmente(form.valor, membros.membros) })
+    }
   }
   async function salvarConfig(e) {
     e.preventDefault()
@@ -174,6 +193,7 @@ function PainelFamilia({ grupo, usuario }) {
     { id: 'divisao', label: 'Divisão de despesas', icone: Scale }, { id: 'custo', label: 'Custo de vida', icone: Receipt },
     { id: 'metas', label: 'Metas', icone: Target }, { id: 'investimentos', label: 'Investimentos', icone: PiggyBank },
     { id: 'integrantes', label: 'Integrantes', icone: Users },
+    { id: 'pessoal', label: 'Do meu Pessoal', icone: UserRound },
   ]
   const itensPlan = [
     !fin.pendente && { id: 'cartoes', label: 'Cartões e parcelas', icone: CreditCard },
@@ -199,16 +219,34 @@ function PainelFamilia({ grupo, usuario }) {
               {parcelamentos.map(p => <LinhaValor key={p.id} rotulo={`${p.descricao} • ${p.restantes} de ${p.parcelas} restantes`} valor={moeda(p.aberto)} />)}
             </div>
           )}
+          {compart.some(l => l.categoria === 'cartao' && l.situacao === 'previsto') && (
+            <div className="border-t border-gray-100 pt-2 space-y-1">
+              <p className="text-xs font-semibold text-gray-700">Compras de integrantes no cartão pessoal (fora do caixa)</p>
+              {compart.filter(l => l.categoria === 'cartao' && l.situacao === 'previsto').sort((x, y) => x.data.localeCompare(y.data)).slice(0, 8).map(l => <LinhaValor key={l.id} rotulo={`${pagoPor(l, membros.membros)} • ${l.descricao} • ${l.data < hoje ? 'vencida em' : 'vence'} ${dataBR(l.data)}`} valor={moeda(l.valor_centavos)} />)}
+            </div>
+          )}
           <div className="grid grid-cols-2 gap-2"><button type="button" className="btn-secondary" onClick={() => abrirNovo('despesa', hoje, { categoria: 'cartao', situacao: 'previsto' })}>+ Fatura</button><button type="button" className="btn-secondary" onClick={() => abrirNovo('despesa', hoje, { categoria: 'parcelamento', parcelas: 3 })}>+ Parcelamento</button></div>
         </>
       )}
-      {planAba === 'projecao' && <ProjecaoMeses fluxo={fluxo} moeda={moeda} />}
+      {planAba === 'projecao' && (
+        <>
+          <ProjecaoMeses fluxo={fluxo} moeda={moeda} />
+          {foraMeses.length > 0 && (
+            <div className="border-t border-gray-100 pt-2 space-y-1">
+              <p className="text-xs font-semibold text-gray-700">Compromissos de integrantes (fora do caixa da família)</p>
+              {foraMeses.map(m => <LinhaValor key={m.mes} rotulo={`${new Date(Number(m.mes.slice(0, 4)), Number(m.mes.slice(5)) - 1, 1).toLocaleDateString('pt-BR', { month: 'short', year: '2-digit' })} • ${m.qtd} item(ns)${m.receitas ? ` • receitas ${moeda(m.receitas)}` : ''}`} valor={moeda(m.despesas)} />)}
+              <p className="text-xs text-gray-500">São despesas pessoais compartilhadas: aparecem no calendário, mas não reduzem o saldo projetado da família. Parcelas vencidas seguem aqui até o pagamento da fatura ser confirmado.</p>
+            </div>
+          )}
+        </>
+      )}
       {planAba === 'posso-comprar' && <PossoComprar fluxo={fluxo} reservaCentavos={limite.reserva} moeda={moeda} sujeito="a família" />}
       {planAba === 'e-se' && <SimulacaoESe fluxo={fluxo} moeda={moeda} />}
     </>
   )
   const linhasOrg = (
     <>
+      {orgAba === 'pessoal' && (fin.pendente ? <Vazio>Disponível após a atualização do banco de dados.</Vazio> : <CompartilharPessoal grupoId={grupo.id} compartilhados={mapaCompartilhados(fin.lancamentos, usuario.id)} onMudou={fin.recarregar} />)}
       {orgAba === 'divisao' && (
         <>
           {divisoes.erro ? <Vazio>Não foi possível carregar as divisões.</Vazio> : !(divisoes.divisoes || []).length ? <Vazio>Nenhuma despesa dividida.</Vazio>
@@ -274,6 +312,7 @@ function PainelFamilia({ grupo, usuario }) {
           {configurado && estadoLimite === 'negativo' && <p className="text-xs text-white/90">Atenção aos próximos compromissos. Evitem novos gastos hoje.</p>}
           {configurado && estadoLimite === 'zerado' && <p className="text-xs text-white/90">Limite de hoje zerado. Priorizem a economia.</p>}
           {configurado && estadoLimite === 'positivo' && <p className="text-xs text-white/80">{grupo.nome} • até {limite.dias === 1 ? 'amanhã' : `${limite.dias} dias`} • reserva de {reservaPct}% preservada</p>}
+          {!configurado && !fin.carregando && admin && <button type="button" className="w-full rounded-xl bg-white text-marca font-semibold py-2.5" onClick={() => setConfig({ saldo: 0, data: hoje, reserva: 20 })}>Configurar saldo da família</button>}
           {!configurado && !fin.carregando && <p className="text-sm text-white/90">{admin ? 'Informe o saldo atual da família para calcular o limite diário.' : 'O administrador do grupo ainda não informou o saldo da família.'}</p>}
         </section>
       )}
@@ -283,8 +322,8 @@ function PainelFamilia({ grupo, usuario }) {
         <section id="sec-lancamentos" className="card space-y-3 scroll-mt-20" aria-label="Receitas e despesas do mês">
           <h2 className="text-sm font-semibold text-gray-900">Receitas e despesas do mês</h2>
           <div className="grid grid-cols-2 gap-2">
-            <div className="rounded-2xl border border-gray-100 p-3"><p className="text-xs text-gray-500">Entradas</p><p className="text-lg font-bold tabular-nums text-emerald-700">{moeda(resumo.faturamento)}</p></div>
-            <div className="rounded-2xl border border-gray-100 p-3"><p className="text-xs text-gray-500">Saídas</p><p className="text-lg font-bold tabular-nums text-rose-700">{moeda(resumo.despesasMes)}</p></div>
+            <div className="rounded-2xl border border-gray-100 p-3"><p className="text-xs text-gray-500">Entradas</p><p className="text-lg font-bold tabular-nums text-emerald-700">{moeda(resumoMes.faturamento)}</p></div>
+            <div className="rounded-2xl border border-gray-100 p-3"><p className="text-xs text-gray-500">Saídas</p><p className="text-lg font-bold tabular-nums text-rose-700">{moeda(resumoMes.despesasMes)}</p></div>
           </div>
           {fin.carregando ? <Vazio>Carregando…</Vazio> : !recentes.length ? <Vazio>Nenhuma movimentação registrada.</Vazio> : (
             <ul className="divide-y divide-gray-100">
@@ -294,7 +333,7 @@ function PainelFamilia({ grupo, usuario }) {
                   <li key={l.id} className="py-2 flex items-center gap-3 text-sm">
                     <div className="flex-1 min-w-0">
                       <p className="font-medium truncate">{l.descricao}</p>
-                      <p className="text-xs text-gray-500">{rotuloCategoria(l.categoria)} • {dataBR(l.situacao === 'previsto' ? l.vencimento : l.data)} • <span className={st === 'atrasado' ? 'text-red-600' : ''}>{ROTULO_STATUS[st]}</span></p>
+                      <p className="text-xs text-gray-500">{l.origem_tipo ? `Pago por ${pagoPor(l, membros.membros)} • ` : ''}{rotuloCategoria(l.categoria)} • {dataBR(l.situacao === 'previsto' ? l.vencimento : l.data)} • <span className={st === 'atrasado' ? 'text-red-600' : ''}>{ROTULO_STATUS[st]}</span></p>
                     </div>
                     <strong className={`tabular-nums ${l.tipo === 'receita' ? 'text-emerald-700' : 'text-rose-700'}`}>{l.tipo === 'receita' ? '+' : '−'}{moeda(l.valor_centavos)}</strong>
                     {podeEditar(l) && l.situacao === 'previsto' && <button type="button" className="touch-target text-emerald-700" aria-label={`Marcar ${l.descricao} como ${l.tipo === 'receita' ? 'recebido' : 'pago'}`} disabled={ocupado} onClick={() => executar(() => fin.marcarRealizado(l.id, hoje), 'Baixa registrada.')}><Check size={17} /></button>}
@@ -304,7 +343,7 @@ function PainelFamilia({ grupo, usuario }) {
               })}
             </ul>
           )}
-          <div className="grid grid-cols-2 gap-2"><button type="button" className="btn-secondary" onClick={() => abrirNovo('receita')}>+ Receita</button><button type="button" className="btn-primary" onClick={() => abrirNovo('despesa')}>+ Despesa</button></div>
+          <div className="grid grid-cols-3 gap-2"><button type="button" className="btn-secondary" onClick={() => abrirNovo('receita')}>+ Receita</button><button type="button" className="btn-secondary" onClick={() => abrirNovo('receita', hoje, { categoria: 'contribuicao', responsavel_id: usuario.id })}>+ Contribuição</button><button type="button" className="btn-primary" onClick={() => abrirNovo('despesa')}>+ Despesa</button></div>
         </section>
       )}
 
@@ -351,6 +390,7 @@ function PainelFamilia({ grupo, usuario }) {
               <label className="label block">Responsável (opcional)<select className="input mt-1" value={form.responsavel_id} onChange={e => setForm({ ...form, responsavel_id: e.target.value })}><option value="">Família</option>{membros.membros.map(m => <option key={m.user_id} value={m.user_id}>{m.user?.nome_completo || 'Integrante'}</option>)}</select></label>
             )}
             {erro && <p role="alert" className="text-sm text-red-600">{erro}</p>}
+            {form.tipo === 'despesa' && !form.id && !(form.parcelas > 1) && membros.membros.length > 1 && <label className="flex items-center gap-2 text-sm text-gray-700"><input type="checkbox" checked={!!form.dividir} onChange={e => setForm({ ...form, dividir: e.target.checked })} /> Dividir igualmente entre os integrantes</label>}
             <button className="btn-primary w-full" disabled={ocupado || !(form.valor > 0)}>{ocupado ? 'Salvando…' : 'Salvar'}</button>
           </form>
         </Modal>

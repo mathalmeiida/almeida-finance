@@ -18,6 +18,7 @@ export const CATEGORIAS_EMPRESA = [
 export const CATEGORIAS_FAMILIA = [
   { id: 'salario', nome: 'Salário', tipo: 'receita' },
   { id: 'renda_extra', nome: 'Renda extra', tipo: 'receita' },
+  { id: 'contribuicao', nome: 'Contribuição de integrante', tipo: 'receita' },
   { id: 'moradia', nome: 'Moradia', tipo: 'despesa' },
   { id: 'mercado', nome: 'Mercado', tipo: 'despesa' },
   { id: 'contas_casa', nome: 'Contas da casa', tipo: 'despesa' },

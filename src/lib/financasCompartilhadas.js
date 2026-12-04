@@ -44,7 +44,7 @@ export function limiteHojeCompartilhado({ lancamentos = [], movimentos = [], sal
 // Mesma convenção da Home: o saldo de hoje já inclui o que foi realizado até
 // hoje; dias futuros recebem lançamentos realizados futuros e contas em aberto
 // (atrasadas entram hoje).
-export function horizonteCompartilhado({ lancamentos = [], movimentos = [], saldoInicial = 0, saldoInicialData = null, hoje = hojeLocal(), meses = 12 } = {}) {
+export function horizonteCompartilhado({ lancamentos = [], movimentos = [], saldoInicial = 0, saldoInicialData = null, hoje = hojeLocal(), meses = 12, foraCaixa = [] } = {}) {
   let saldo = resumoEmpresa({ lancamentos, movimentos, saldoInicial, saldoInicialData, hoje }).saldo
   const porData = new Map()
   const add = (k, tipo, valor, descricao, categoria) => {
@@ -79,6 +79,14 @@ export function horizonteCompartilhado({ lancamentos = [], movimentos = [], sald
       dias.push({ dia, entradas, saidas, saldo: saldo / 100, temEvento: evs.length > 0, eventos: evs, ehHoje: i === 0 && dia === hd })
     }
     resultado.push({ ano, mes, ehMesAtual: i === 0, saldoInicial: saldoIni / 100, entradas: entradasMes, saidas: saidasMes, saldoFinal: saldo / 100, dias })
+  }
+  // Itens pagos por integrantes (fora do caixa): aparecem no dia, sem alterar entradas, saídas nem saldo.
+  for (const f of foraCaixa) {
+    const mesRef = resultado.find(r => `${r.ano}-${String(r.mes).padStart(2, '0')}` === String(f.data).slice(0, 7))
+    const dia = mesRef?.dias[Number(String(f.data).slice(8, 10)) - 1]
+    if (!dia || !(f.valor_centavos > 0)) continue
+    dia.eventos = [...dia.eventos, { tipo: f.tipo === 'receita' ? 'entrada' : 'saida', valor: f.valor_centavos / 100, descricao: f.descricao, categoria: 'compartilhado', foraCaixa: true }]
+    dia.temEvento = true
   }
   return resultado
 }

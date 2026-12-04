@@ -4,7 +4,9 @@ import { supabase } from '../lib/supabase'
 // Financeiro compartilhado de um grupo do Almeida Família.
 // Isolado por grupo no banco (RLS por integrante ativo); nunca lê nem grava
 // as tabelas pessoais. Sem a migration 202612030001, devolve `pendente`.
-const CAMPOS = 'id,group_id,tipo,descricao,valor_centavos,data,categoria,situacao,vencimento,valor_realizado_centavos,cartao,parcelamento_id,parcela,parcelas,responsavel_id,criado_por'
+const CAMPOS_BASE = 'id,group_id,tipo,descricao,valor_centavos,data,categoria,situacao,vencimento,valor_realizado_centavos,cartao,parcelamento_id,parcela,parcelas,responsavel_id,criado_por'
+// origem_tipo/origem_id: compartilhamento com o Almeida Pessoal (migration 202612040001).
+const CAMPOS = `${CAMPOS_BASE},origem_tipo,origem_id`
 export const ehMigrationPendente = e => !!e && (e.code === '42P01' || e.code === 'PGRST205' || e.code === 'PGRST202' || e.code === '42883' || /does not exist|could not find/i.test(e.message || ''))
 
 export function useFamiliaFinanceiro(groupId) {
@@ -15,10 +17,10 @@ export function useFamiliaFinanceiro(groupId) {
     const n = ++versao.current
     if (!groupId) { setEstado({ chave: null, lancamentos: [], config: null, carregando: false, erro: null, pendente: false }); return }
     setEstado(s => ({ ...s, chave: groupId, carregando: true, erro: null }))
-    const [l, c] = await Promise.all([
-      supabase.from('af_familia_lancamentos').select(CAMPOS).eq('group_id', groupId).order('data', { ascending: false }).limit(2000),
-      supabase.rpc('af_familia_fin_config', { p_group: groupId }),
-    ])
+    const consultar = campos => supabase.from('af_familia_lancamentos').select(campos).eq('group_id', groupId).order('data', { ascending: false }).limit(2000)
+    let [l, c] = await Promise.all([consultar(CAMPOS), supabase.rpc('af_familia_fin_config', { p_group: groupId })])
+    // Banco ainda sem as colunas de origem: segue sem compartilhamento.
+    if (l.error && (l.error.code === '42703' || /origem_/i.test(l.error.message || ''))) l = await consultar(CAMPOS_BASE)
     if (n !== versao.current) return
     const erro = l.error || c.error
     if (erro) {
