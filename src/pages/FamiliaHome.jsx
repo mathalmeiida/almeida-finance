@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Users, CalendarDays, CreditCard, PiggyBank, Receipt, Scale, Target, BarChart2, ShoppingCart, Sparkles, Plus, Check, Trash2, Settings, Info, TrendingUp } from 'lucide-react'
 import { useAuth } from '../contexts/AuthContext'
@@ -14,11 +14,14 @@ import { limiteHojeCompartilhado, horizonteCompartilhado, custoDeVida, totalCate
 import { exibirMoeda } from '../lib/utils'
 import { traduzirErro } from '../lib/errosAmigaveis'
 import SeletorAmbiente from '../components/SeletorAmbiente'
-import CardRecolhivel from '../components/CardRecolhivel'
 import CalendarioFinanceiroHome from '../components/CalendarioFinanceiroHome'
 import Modal from '../components/Modal'
 import InputMoeda from '../components/InputMoeda'
 import { LinhaValor, Vazio, ProjecaoMeses, PossoComprar, SimulacaoESe } from '../components/ambientes/PainelCompartilhado'
+import { CabecalhoHome, AtalhosAmbiente, GradeAbas } from '../components/ambientes/HomeAmbiente'
+
+const ORG = ['divisao', 'custo', 'metas', 'investimentos', 'integrantes']
+const PLAN = ['cartoes', 'projecao', 'posso-comprar', 'e-se']
 
 // Home do Almeida Família: mesmo layout da Home pessoal, com dados do grupo
 // familiar selecionado (tabelas próprias, isoladas por RLS).
@@ -33,23 +36,16 @@ export default function FamiliaHome() {
   useEffect(() => { if (grupoId && grupoId !== familiaId) selecionarFamilia(grupoId) }, [grupoId, familiaId, selecionarFamilia])
 
   if (somenteLeitura) return <div className="card">O Almeida Família é independente do modo Consultoria.</div>
-  const primeiroNome = perfil?.nome ? perfil.nome.split(' ')[0] : ''
   return (
     <div className="space-y-3 max-w-5xl mx-auto pb-4">
-      <header className="flex items-start justify-between gap-3 pt-2">
-        <div className="min-w-0">
-          <p className="text-base font-semibold text-gray-900">{primeiroNome ? `Olá, ${primeiroNome}` : 'Olá'}</p>
-          <p className="text-xs text-gray-500">Finanças compartilhadas da família</p>
-          <SeletorAmbiente compacto />
-        </div>
-        {grupos.length > 1 && (
-          <label className="text-xs text-gray-500 shrink-0">Grupo
-            <select className="input mt-1 !py-1.5 !text-sm" value={grupoId || ''} onChange={e => selecionarFamilia(e.target.value)}>
-              {grupos.map(g => <option key={g.id} value={g.id}>{g.nome}</option>)}
-            </select>
-          </label>
-        )}
-      </header>
+      <CabecalhoHome subtitulo="Finanças compartilhadas da família" />
+      {grupos.length > 1 && (
+        <label className="block text-xs text-gray-500">Grupo
+          <select className="input mt-1 !py-1.5 !text-sm" value={grupoId || ''} onChange={e => selecionarFamilia(e.target.value)}>
+            {grupos.map(g => <option key={g.id} value={g.id}>{g.nome}</option>)}
+          </select>
+        </label>
+      )}
       {erroGrupos && <p role="alert" className="text-sm text-red-700 bg-red-50 rounded-xl p-3">{erroGrupos}</p>}
       {carregandoGrupos ? <div className="card"><p className="text-sm text-gray-500">Carregando…</p></div>
         : !grupoId ? (
@@ -159,6 +155,105 @@ function PainelFamilia({ grupo, usuario }) {
   )
   const estadoLimite = !configurado ? null : limite.projecaoNegativa ? 'negativo' : limite.disponivelHoje > 0 ? 'positivo' : 'zerado'
 
+  // Um painel de detalhe por grade (organização e planejamento), sem vários cards expansíveis.
+  const [orgAba, setOrgAba] = useState(ORG.includes(secao) ? secao : null)
+  const [planAba, setPlanAba] = useState(PLAN.includes(secao) ? secao : null)
+  const refOrg = useRef(null), refPlan = useRef(null)
+  const irPara = id => setTimeout(() => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60)
+  const abrirOrg = id => { setOrgAba(id); irPara('sec-org') }
+  const abrirPlan = id => { setPlanAba(id); irPara('sec-plan') }
+  useEffect(() => {
+    if (!secao) return
+    if (ORG.includes(secao)) abrirOrg(secao)
+    else if (PLAN.includes(secao)) abrirPlan(secao)
+    else if (secao === 'calendario' || secao === 'lancamentos') irPara(`sec-${secao}`)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [secao])
+
+  const itensOrg = [
+    { id: 'divisao', label: 'Divisão de despesas', icone: Scale }, { id: 'custo', label: 'Custo de vida', icone: Receipt },
+    { id: 'metas', label: 'Metas', icone: Target }, { id: 'investimentos', label: 'Investimentos', icone: PiggyBank },
+    { id: 'integrantes', label: 'Integrantes', icone: Users },
+  ]
+  const itensPlan = [
+    !fin.pendente && { id: 'cartoes', label: 'Cartões e parcelas', icone: CreditCard },
+    !fin.pendente && configurado && { id: 'projecao', label: 'Projeção', icone: BarChart2 },
+    !fin.pendente && configurado && { id: 'posso-comprar', label: 'Posso comprar?', icone: ShoppingCart },
+    !fin.pendente && configurado && { id: 'e-se', label: 'E se...?', icone: Sparkles },
+  ].filter(Boolean)
+  const atalhos = [
+    !fin.pendente && { id: 'despesa', label: 'Registrar gasto', icone: Plus, acao: () => abrirNovo('despesa') },
+    !fin.pendente && { id: 'receita', label: 'Receita', icone: TrendingUp, acao: () => abrirNovo('receita') },
+    !fin.pendente && { id: 'calendario', label: 'Calendário', icone: CalendarDays, acao: () => irPara('sec-calendario') },
+    ...itensPlan.map(i => ({ ...i, acao: () => abrirPlan(i.id) })),
+    ...itensOrg.map(i => ({ ...i, acao: () => abrirOrg(i.id) })),
+    { id: 'grupos', label: 'Grupos e convites', icone: Users, acao: () => navigate('/familia') },
+  ].filter(Boolean)
+  const linhasPlan = (
+    <>
+      {planAba === 'cartoes' && (
+        <>
+          {!cartoesAbertos.length && !parcelamentos.length ? <Vazio>Nenhuma fatura ou parcelamento em aberto.</Vazio> : (
+            <div className="space-y-1">
+              {cartoesAbertos.map(l => <LinhaValor key={l.id} rotulo={`${l.cartao || l.descricao} • vence ${dataBR(l.vencimento)}`} valor={moeda(emAberto(l))} />)}
+              {parcelamentos.map(p => <LinhaValor key={p.id} rotulo={`${p.descricao} • ${p.restantes} de ${p.parcelas} restantes`} valor={moeda(p.aberto)} />)}
+            </div>
+          )}
+          <div className="grid grid-cols-2 gap-2"><button type="button" className="btn-secondary" onClick={() => abrirNovo('despesa', hoje, { categoria: 'cartao', situacao: 'previsto' })}>+ Fatura</button><button type="button" className="btn-secondary" onClick={() => abrirNovo('despesa', hoje, { categoria: 'parcelamento', parcelas: 3 })}>+ Parcelamento</button></div>
+        </>
+      )}
+      {planAba === 'projecao' && <ProjecaoMeses fluxo={fluxo} moeda={moeda} />}
+      {planAba === 'posso-comprar' && <PossoComprar fluxo={fluxo} reservaCentavos={limite.reserva} moeda={moeda} sujeito="a família" />}
+      {planAba === 'e-se' && <SimulacaoESe fluxo={fluxo} moeda={moeda} />}
+    </>
+  )
+  const linhasOrg = (
+    <>
+      {orgAba === 'divisao' && (
+        <>
+          {divisoes.erro ? <Vazio>Não foi possível carregar as divisões.</Vazio> : !(divisoes.divisoes || []).length ? <Vazio>Nenhuma despesa dividida.</Vazio>
+            : <><LinhaValor rotulo="Pendente entre integrantes" valor={moeda(pendenteDivisoes)} destaque />{(divisoes.divisoes || []).slice(0, 4).map(d => <LinhaValor key={d.id} rotulo={d.descricao} valor={moeda(d.valor_total)} />)}</>}
+          <button type="button" className="btn-secondary w-full" onClick={() => navigate(`/familia/${grupo.id}?aba=despesas`)}>Abrir divisões</button>
+        </>
+      )}
+      {orgAba === 'custo' && (!custo.mesesComDados ? <Vazio>O custo de vida aparece após o primeiro mês completo com despesas registradas.</Vazio> : (
+        <>
+          <LinhaValor rotulo="Média mensal" valor={moeda(custo.mediaMensal)} destaque />
+          <p className="text-xs text-gray-500">Média dos últimos {custo.mesesComDados} mês(es) fechados, sem investimentos.</p>
+          {custo.categorias.map(c => <LinhaValor key={c.categoria} rotulo={c.nome} valor={moeda(c.media)} />)}
+        </>
+      ))}
+      {orgAba === 'metas' && (
+        <>
+          {metas.erro ? <Vazio>Não foi possível carregar as metas.</Vazio> : !metas.metas.length ? <Vazio>Nenhuma meta cadastrada.</Vazio> : metas.metas.slice(0, 4).map(m => (
+            <div key={m.id} className="space-y-1">
+              <div className="flex justify-between text-sm"><strong className="truncate">{m.nome}</strong><span>{Math.round(m.progresso)}%</span></div>
+              <p className="text-xs text-gray-500">{moeda(m.total_contribuido)} de {moeda(m.valor_alvo)} • faltam {moeda(Math.max(0, m.valor_alvo - m.total_contribuido))}</p>
+            </div>
+          ))}
+          <button type="button" className="btn-secondary w-full" onClick={() => navigate(`/familia/${grupo.id}?aba=metas`)}>Gerenciar metas</button>
+        </>
+      )}
+      {orgAba === 'investimentos' && (!fin.pendente ? (
+        <>
+          <LinhaValor rotulo="Aplicado no mês" valor={moeda(investidoMes)} />
+          <LinhaValor rotulo="Total aplicado" valor={moeda(investidoTotal)} />
+          <LinhaValor rotulo="Total resgatado" valor={moeda(resgatadoTotal)} />
+          <LinhaValor rotulo="Aplicado líquido" valor={moeda(investidoTotal - resgatadoTotal)} destaque />
+          <div className="grid grid-cols-2 gap-2"><button type="button" className="btn-secondary" onClick={() => abrirNovo('despesa', hoje, { categoria: 'investimentos' })}>+ Aporte</button><button type="button" className="btn-secondary" onClick={() => abrirNovo('receita', hoje, { categoria: 'investimentos' })}>+ Resgate</button></div>
+        </>
+      ) : <Vazio>Disponível após a atualização do banco de dados.</Vazio>)}
+      {orgAba === 'integrantes' && (
+        <>
+          <p className="text-xs text-gray-500">{membros.carregando ? 'Carregando…' : `${membros.membros.length} de ${membros.limite || '—'} integrantes`}</p>
+          {membros.membros.map(m => <LinhaValor key={m.user_id} rotulo={m.user?.nome_completo || 'Integrante'} valor={m.papel === 'admin' ? 'Administrador' : 'Integrante'} />)}
+          <p className="text-xs text-gray-500">Administradores alteram qualquer lançamento e o saldo da família. Integrantes registram e alteram os próprios lançamentos.</p>
+          <button type="button" className="btn-secondary w-full" onClick={() => navigate(`/familia/${grupo.id}?aba=membros`)}>{admin ? 'Gerenciar integrantes' : 'Ver integrantes'}</button>
+        </>
+      )}
+    </>
+  )
+
   return (
     <>
       {erro && <p role="alert" className="text-sm text-red-700 bg-red-50 rounded-xl p-3">{erro}</p>}
@@ -166,44 +261,34 @@ function PainelFamilia({ grupo, usuario }) {
       {fin.erro && <p role="alert" className="text-sm text-red-700 bg-red-50 rounded-xl p-3">Não foi possível carregar o financeiro da família. {fin.erro}</p>}
       {avisoPendente}
 
-      {/* Destaque: saldo e "Quanto podemos gastar hoje?" */}
+      {/* Card compacto: saldo familiar e quanto podemos gastar hoje */}
       {!fin.pendente && (
-        <section className="bg-marca-grad rounded-2xl p-5 text-white space-y-3" aria-label="Saldo familiar">
+        <section className="bg-marca-grad rounded-3xl p-4 text-white space-y-3 shadow-lg" aria-label="Saldo familiar">
           <div className="flex items-start justify-between gap-3">
-            <div>
-              <p className="text-sm text-white/80">{grupo.nome} • Quanto podemos gastar hoje?</p>
-              <p className="text-3xl font-bold tabular-nums mt-1">{fin.carregando ? '…' : configurado ? moeda(limite.disponivelHoje) : '—'}</p>
-              {configurado && estadoLimite === 'negativo' && <p className="text-xs mt-1 text-white/90">Atenção aos próximos compromissos. Evitem novos gastos hoje.</p>}
-              {configurado && estadoLimite === 'zerado' && <p className="text-xs mt-1 text-white/90">Limite de hoje zerado. Priorizem a economia.</p>}
-              {configurado && estadoLimite === 'positivo' && <p className="text-xs mt-1 text-white/80">Até {limite.dias === 1 ? 'amanhã' : `${limite.dias} dias`} • reserva de {reservaPct}% preservada</p>}
+            <div className="grid grid-cols-2 gap-3 flex-1 min-w-0">
+              <div className="min-w-0"><p className="text-xs text-white/75">Saldo familiar</p><p className="text-2xl font-bold tabular-nums truncate">{fin.carregando ? '…' : configurado ? moeda(resumo.saldo) : '—'}</p></div>
+              <div className="min-w-0"><p className="text-xs text-white/75">Podemos gastar hoje</p><p className="text-2xl font-bold tabular-nums truncate">{fin.carregando ? '…' : configurado ? moeda(limite.disponivelHoje) : '—'}</p></div>
             </div>
             {admin && <button type="button" aria-label="Configurar saldo da família" className="p-2 rounded-xl bg-white/15 hover:bg-white/25" onClick={() => setConfig({ saldo: (Number(fin.config?.saldo_inicial_centavos) || 0) / 100, data: fin.config?.saldo_inicial_data || hoje, reserva: reservaPct })}><Settings size={18} /></button>}
           </div>
+          {configurado && estadoLimite === 'negativo' && <p className="text-xs text-white/90">Atenção aos próximos compromissos. Evitem novos gastos hoje.</p>}
+          {configurado && estadoLimite === 'zerado' && <p className="text-xs text-white/90">Limite de hoje zerado. Priorizem a economia.</p>}
+          {configurado && estadoLimite === 'positivo' && <p className="text-xs text-white/80">{grupo.nome} • até {limite.dias === 1 ? 'amanhã' : `${limite.dias} dias`} • reserva de {reservaPct}% preservada</p>}
           {!configurado && !fin.carregando && <p className="text-sm text-white/90">{admin ? 'Informe o saldo atual da família para calcular o limite diário.' : 'O administrador do grupo ainda não informou o saldo da família.'}</p>}
-          {configurado && (
-            <div className="grid grid-cols-3 gap-2 text-xs">
-              <div className="rounded-xl bg-white/10 p-2"><span className="block text-white/70">Saldo familiar</span><strong className="tabular-nums text-sm">{moeda(resumo.saldo)}</strong></div>
-              <div className="rounded-xl bg-white/10 p-2"><span className="block text-white/70">A pagar</span><strong className="tabular-nums text-sm">{moeda(resumo.aPagar)}</strong></div>
-              <div className="rounded-xl bg-white/10 p-2"><span className="block text-white/70">Fim do mês</span><strong className="tabular-nums text-sm">{moeda(fluxo[0]?.saldoProjetado ?? resumo.saldo)}</strong></div>
-            </div>
-          )}
-          {!fin.carregando && <button type="button" className="w-full rounded-xl bg-white text-marca font-semibold py-2.5 flex items-center justify-center gap-2" onClick={() => abrirNovo('despesa')}><Plus size={18} /> Registrar movimentação</button>}
         </section>
       )}
 
+      {/* Receitas e despesas do mês */}
       {!fin.pendente && (
-        <CardRecolhivel id="fam-calendario" titulo="Calendário financeiro" icone={CalendarDays} resumo="Entradas, saídas e saldo previsto por dia" inicialAberto destacar={secao === 'calendario'}>
-          {configurado ? <CalendarioFinanceiroHome horizonte={horizonte} mesVisivel={mesCal} onMudarMes={setMesCal} onAdicionarMovimentacao={({ tipo, data }) => abrirNovo(tipo === 'receita' ? 'receita' : 'despesa', data, tipo === 'cartao' ? { categoria: 'cartao' } : {})} />
-            : <Vazio>{fin.carregando ? 'Carregando…' : 'Informe o saldo da família para ver o calendário com saldo previsto.'}</Vazio>}
-        </CardRecolhivel>
-      )}
-
-      {!fin.pendente && (
-        <CardRecolhivel id="fam-lancamentos" titulo="Receitas e despesas compartilhadas" icone={TrendingUp} resumo={`Mês: ${moeda(resumo.faturamento)} de entradas • ${moeda(resumo.despesasMes)} de saídas`} destacar={secao === 'lancamentos'}
-          acoes={<div className="grid grid-cols-2 gap-2"><button type="button" className="btn-secondary" onClick={() => abrirNovo('receita')}>+ Receita</button><button type="button" className="btn-primary" onClick={() => abrirNovo('despesa')}>+ Despesa</button></div>}>
+        <section id="sec-lancamentos" className="card space-y-3 scroll-mt-20" aria-label="Receitas e despesas do mês">
+          <h2 className="text-sm font-semibold text-gray-900">Receitas e despesas do mês</h2>
+          <div className="grid grid-cols-2 gap-2">
+            <div className="rounded-2xl border border-gray-100 p-3"><p className="text-xs text-gray-500">Entradas</p><p className="text-lg font-bold tabular-nums text-emerald-700">{moeda(resumo.faturamento)}</p></div>
+            <div className="rounded-2xl border border-gray-100 p-3"><p className="text-xs text-gray-500">Saídas</p><p className="text-lg font-bold tabular-nums text-rose-700">{moeda(resumo.despesasMes)}</p></div>
+          </div>
           {fin.carregando ? <Vazio>Carregando…</Vazio> : !recentes.length ? <Vazio>Nenhuma movimentação registrada.</Vazio> : (
             <ul className="divide-y divide-gray-100">
-              {recentes.map(l => {
+              {recentes.slice(0, 5).map(l => {
                 const st = statusLancamento(l, hoje)
                 return (
                   <li key={l.id} className="py-2 flex items-center gap-3 text-sm">
@@ -219,76 +304,28 @@ function PainelFamilia({ grupo, usuario }) {
               })}
             </ul>
           )}
-        </CardRecolhivel>
+          <div className="grid grid-cols-2 gap-2"><button type="button" className="btn-secondary" onClick={() => abrirNovo('receita')}>+ Receita</button><button type="button" className="btn-primary" onClick={() => abrirNovo('despesa')}>+ Despesa</button></div>
+        </section>
       )}
 
+      {/* Calendário financeiro completo */}
       {!fin.pendente && (
-        <CardRecolhivel id="fam-cartoes" titulo="Cartões e parcelamentos" icone={CreditCard} resumo={`${cartoesAbertos.length} fatura(s) em aberto • ${parcelamentos.length} parcelamento(s)`} destacar={secao === 'cartoes'}
-          acoes={<div className="grid grid-cols-2 gap-2"><button type="button" className="btn-secondary" onClick={() => abrirNovo('despesa', hoje, { categoria: 'cartao', situacao: 'previsto' })}>+ Fatura</button><button type="button" className="btn-secondary" onClick={() => abrirNovo('despesa', hoje, { categoria: 'parcelamento', parcelas: 3 })}>+ Parcelamento</button></div>}>
-          {!cartoesAbertos.length && !parcelamentos.length ? <Vazio>Nenhuma fatura ou parcelamento em aberto.</Vazio> : (
-            <div className="space-y-1">
-              {cartoesAbertos.map(l => <LinhaValor key={l.id} rotulo={`${l.cartao || l.descricao} • vence ${dataBR(l.vencimento)}`} valor={moeda(emAberto(l))} />)}
-              {parcelamentos.map(p => <LinhaValor key={p.id} rotulo={`${p.descricao} • ${p.restantes} de ${p.parcelas} restantes`} valor={moeda(p.aberto)} />)}
-            </div>
-          )}
-        </CardRecolhivel>
+        <div id="sec-calendario" className="scroll-mt-20">
+          {configurado ? <CalendarioFinanceiroHome horizonte={horizonte} mesVisivel={mesCal} onMudarMes={setMesCal} onAdicionarMovimentacao={({ tipo, data }) => abrirNovo(tipo === 'receita' ? 'receita' : 'despesa', data, tipo === 'cartao' ? { categoria: 'cartao' } : {})} />
+            : <section className="card space-y-2"><h2 className="text-sm font-semibold text-gray-900">Calendário financeiro</h2><Vazio>{fin.carregando ? 'Carregando…' : 'Informe o saldo da família para ver o calendário com saldo previsto.'}</Vazio></section>}
+        </div>
       )}
 
-      <CardRecolhivel id="fam-divisao" titulo="Divisão de despesas" icone={Scale} resumo={divisoes.carregando ? 'Carregando…' : `Pendente entre integrantes: ${moeda(pendenteDivisoes)}`}
-        acoes={<button type="button" className="btn-secondary w-full" onClick={() => navigate(`/familia/${grupo.id}?aba=despesas`)}>Abrir divisões</button>}>
-        {divisoes.erro ? <Vazio>Não foi possível carregar as divisões.</Vazio> : !(divisoes.divisoes || []).length ? <Vazio>Nenhuma despesa dividida.</Vazio>
-          : (divisoes.divisoes || []).slice(0, 4).map(d => <LinhaValor key={d.id} rotulo={d.descricao} valor={moeda(d.valor_total)} />)}
-      </CardRecolhivel>
+      <AtalhosAmbiente ambiente="familia" itens={atalhos} />
 
-      {!fin.pendente && (
-        <CardRecolhivel id="fam-custo" titulo="Custo de vida familiar" icone={Receipt} resumo={custo.mesesComDados ? `Média mensal: ${moeda(custo.mediaMensal)}` : 'Sem meses fechados ainda'} destacar={secao === 'custo'}>
-          {!custo.mesesComDados ? <Vazio>O custo de vida aparece após o primeiro mês completo com despesas registradas.</Vazio> : (
-            <>
-              <p className="text-xs text-gray-500">Média dos últimos {custo.mesesComDados} mês(es) fechados, sem investimentos.</p>
-              {custo.categorias.map(c => <LinhaValor key={c.categoria} rotulo={c.nome} valor={moeda(c.media)} />)}
-            </>
-          )}
-        </CardRecolhivel>
+      <div id="sec-org" className="scroll-mt-20">
+        <GradeAbas ref={refOrg} titulo="Organização familiar" itens={itensOrg} ativo={orgAba} onSelecionar={setOrgAba}>{linhasOrg}</GradeAbas>
+      </div>
+      {itensPlan.length > 0 && (
+        <div id="sec-plan" className="scroll-mt-20">
+          <GradeAbas ref={refPlan} titulo="Cartões e planejamento" itens={itensPlan} ativo={planAba} onSelecionar={setPlanAba} colunas="grid-cols-2 sm:grid-cols-4">{linhasPlan}</GradeAbas>
+        </div>
       )}
-
-      <CardRecolhivel id="fam-metas" titulo="Metas compartilhadas" icone={Target} resumo={metas.carregando ? 'Carregando…' : `${metas.metas.length} meta(s) ativa(s)`}
-        acoes={<button type="button" className="btn-secondary w-full" onClick={() => navigate(`/familia/${grupo.id}?aba=metas`)}>Gerenciar metas</button>}>
-        {metas.erro ? <Vazio>Não foi possível carregar as metas.</Vazio> : !metas.metas.length ? <Vazio>Nenhuma meta cadastrada.</Vazio> : metas.metas.slice(0, 4).map(m => (
-          <div key={m.id} className="space-y-1">
-            <div className="flex justify-between text-sm"><strong className="truncate">{m.nome}</strong><span>{Math.round(m.progresso)}%</span></div>
-            <p className="text-xs text-gray-500">{moeda(m.total_contribuido)} de {moeda(m.valor_alvo)} • faltam {moeda(Math.max(0, m.valor_alvo - m.total_contribuido))}</p>
-          </div>
-        ))}
-      </CardRecolhivel>
-
-      {!fin.pendente && (
-        <CardRecolhivel id="fam-investimentos" titulo="Investimentos" icone={PiggyBank} resumo={`Aplicado no mês: ${moeda(investidoMes)}`} destacar={secao === 'investimentos'}
-          acoes={<div className="grid grid-cols-2 gap-2"><button type="button" className="btn-secondary" onClick={() => abrirNovo('despesa', hoje, { categoria: 'investimentos' })}>+ Aporte</button><button type="button" className="btn-secondary" onClick={() => abrirNovo('receita', hoje, { categoria: 'investimentos' })}>+ Resgate</button></div>}>
-          <LinhaValor rotulo="Total aplicado" valor={moeda(investidoTotal)} />
-          <LinhaValor rotulo="Total resgatado" valor={moeda(resgatadoTotal)} />
-          <LinhaValor rotulo="Aplicado líquido" valor={moeda(investidoTotal - resgatadoTotal)} destaque />
-        </CardRecolhivel>
-      )}
-
-      {!fin.pendente && configurado && (
-        <>
-          <CardRecolhivel id="fam-projecao" titulo="Projeção financeira" icone={BarChart2} resumo={`Saldo previsto em 6 meses: ${moeda(fluxo[5]?.saldoProjetado ?? 0)}`} destacar={secao === 'projecao'}>
-            <ProjecaoMeses fluxo={fluxo} moeda={moeda} />
-          </CardRecolhivel>
-          <CardRecolhivel id="fam-posso-comprar" titulo="Posso comprar?" icone={ShoppingCart} resumo="Simule uma compra da família" destacar={secao === 'posso-comprar'}>
-            <PossoComprar fluxo={fluxo} reservaCentavos={limite.reserva} moeda={moeda} sujeito="a família" />
-          </CardRecolhivel>
-          <CardRecolhivel id="fam-e-se" titulo="Simulação E se...?" icone={Sparkles} resumo="Teste mudanças de renda e gastos" destacar={secao === 'e-se'}>
-            <SimulacaoESe fluxo={fluxo} moeda={moeda} />
-          </CardRecolhivel>
-        </>
-      )}
-
-      <CardRecolhivel id="fam-integrantes" titulo="Integrantes e permissões" icone={Users} resumo={membros.carregando ? 'Carregando…' : `${membros.membros.length} de ${membros.limite || '—'} integrantes`}
-        acoes={<button type="button" className="btn-secondary w-full" onClick={() => navigate(`/familia/${grupo.id}?aba=membros`)}>{admin ? 'Gerenciar integrantes' : 'Ver integrantes'}</button>}>
-        {membros.membros.map(m => <LinhaValor key={m.user_id} rotulo={m.user?.nome_completo || 'Integrante'} valor={m.papel === 'admin' ? 'Administrador' : 'Integrante'} />)}
-        <p className="text-xs text-gray-500">Administradores alteram qualquer lançamento e o saldo da família. Integrantes registram e alteram os próprios lançamentos.</p>
-      </CardRecolhivel>
 
       {form && (
         <Modal aberto onFechar={() => !ocupado && setForm(null)} titulo={form.id ? 'Editar lançamento' : form.tipo === 'receita' ? 'Nova receita da família' : 'Nova despesa da família'}>
