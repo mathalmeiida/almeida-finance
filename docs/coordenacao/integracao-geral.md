@@ -197,6 +197,7 @@ Executar só o que ainda não estiver no ambiente (levantamento da seção 8.1).
 2. **Família:** `202612050001` → `202612050002` → `202612060001` → `202612060002` → `202612060003` → `202612060004`.
 3. **Consultoria:** `202612070101` → `202612070102` → `202612070103` → `202612070104` (a reativação depois do rollback seguro reaplica as quatro, nessa ordem). Pré-requisitos (`0103` exige também `consultor_autorizado` de `202611280001`): `e_admin()`, `2026-10_consultoria_e_agenda` e `2026-10_consultoria_acessos`.
 4. **Segurança do Individual:** `202612070105_compras_cartao_cartao_do_dono` (compra só no cartão do próprio usuário; comprovado no staging que a policy da produção aceitava `cartao_id` alheio). Substitui `2026-11_compras_cartao_cartao_do_dono`, que **não** deve ser aplicada na produção (removeria a leitura do dono).
+   Depois: `202612070106_pagamentos_fatura` (as quatro migrations já existentes de pagamento de fatura, sem alterações, numa transação única: a tabela não existia na produção e o app já a consultava). Rollback: `supabase/rollback/202612070106_*` (mantém dados).
 5. **Empresas** (quando congelada): `202612070001` → `202612070002` → `202612070003`.
 6. **Fora da integração** até haver dono: `20250604000001` a `0005` (seção 6).
 

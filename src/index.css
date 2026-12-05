@@ -597,6 +597,15 @@ img[src^="/branding/almeida-finance-logo.png"] { border-radius: 22.5%; }
 .tema-escuro .border-gray-100, .tema-escuro .border-gray-200, .tema-escuro .border-gray-300 { border-color: rgb(var(--border-col)) !important; }
 .tema-escuro .divide-gray-100 > * + *, .tema-escuro .divide-gray-200 > * + * { border-color: rgb(var(--border-col)) !important; }
 
+/* Telas públicas de conta (Cadastro, Recuperar/Redefinir senha, Confirmar e-mail):
+   fundo em degradê claro e card translúcido também acompanham o tema escuro. */
+.tema-escuro .bg-gradient-to-br.from-gray-50 { background-image: none !important; background-color: rgb(var(--bg)) !important; }
+.tema-escuro .bg-white\/70 { background-color: rgb(var(--surface) / 0.85) !important; }
+@media (prefers-color-scheme: dark) {
+  .tema-automatico .bg-gradient-to-br.from-gray-50 { background-image: none !important; background-color: rgb(var(--bg)) !important; }
+  .tema-automatico .bg-white\/70 { background-color: rgb(var(--surface) / 0.85) !important; }
+}
+
 /* Modo automático escuro: reusar mesmas regras */
 @media (prefers-color-scheme: dark) {
   .tema-automatico body { background-color: rgb(var(--bg)); color: rgb(var(--text-pri)); }
