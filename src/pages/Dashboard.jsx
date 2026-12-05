@@ -30,7 +30,7 @@ import Modal from '../components/Modal'
 import ModalAnteciparPagamento from '../components/ModalAnteciparPagamento'
 import HorizonteFinanceiro from '../components/HorizonteFinanceiro'
 import { gerarHorizonte } from '../lib/horizonteFinanceiro'
-import { progressoMeta } from '../lib/regrasFinanceiras'
+import { progressoMeta, valorReservaEfetivo } from '../lib/regrasFinanceiras'
 import CalendarioFinanceiroHome from '../components/CalendarioFinanceiroHome'
 import AtalhosHome from '../components/AtalhosHome'
 
@@ -2114,7 +2114,10 @@ export default function Dashboard() {
   const modoLimite = perfil?.modo_limite === 'manual' ? 'manual' : 'auto' // padrão: automático
   const reservaPercentual = perfil?.reserva_percentual ?? 20 // padrão 20%
   // Valor JÁ guardado como reserva (patrimônio). NÃO entra em renda/disponível.
-  const reservaAtual = Number(perfil?.reserva_atual) || 0
+  // Mesma fonte do card de Metas: valor informado OU investimentos vinculados (nunca os dois).
+  // Só é exibido; o cálculo do "Quanto posso gastar" continua sem usar este valor.
+  const reservaManualHome = Number(perfil?.reserva_atual) || 0
+  const reservaAtual = valorReservaEfetivo({ modo: reservaModo, reservaManual: reservaManualHome, investimentos })
   // Meta TOTAL da reserva (objetivo). Também apenas informativa.
   const metaReserva = Number(perfil?.meta_reserva) || 0
   // ─── Saldo atual real (derivado no useProjecao) ───
@@ -3143,7 +3146,9 @@ const carregandoLimite = carregando
           reservaPercentual={reservaPercentual}
           reservaAtual={reservaAtual}
           metaReserva={metaReserva}
-          onEditarReservaAtual={() => setModalReservaAtual(true)}
+          onEditarReservaAtual={() => reservaModo === 'vinculada'
+            ? navigate('/metas#reserva-emergencia')
+            : setModalReservaAtual(true)}
           onTrocarReserva={handleTrocarReserva}
           saldoConfigurado={saldoConfigurado}
           previsaoFimMes={previsaoFimMes}
@@ -3339,7 +3344,7 @@ dataReferencia={hojeISO}
       <ModalReservaAtual
         aberto={modalReservaAtual}
         onFechar={() => setModalReservaAtual(false)}
-        valorAtual={reservaAtual}
+        valorAtual={reservaManualHome}
         metaAtual={metaReserva}
         onSalvar={handleSalvarReservaAtual}
         salvando={salvandoReservaAtual}
