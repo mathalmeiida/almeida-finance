@@ -1,190 +1,140 @@
-// Supabase Edge Function para criar sala e token Daily
-// Deploy: supabase functions deploy criar-sala-video --no-verify-jwt
-// Env: supabase secrets set DAILY_API_KEY=your_key
+// Edge Function: sala e token de vídeo (Daily) de uma consultoria.
+// Deploy: supabase functions deploy criar-sala-video
+// Segredos: DAILY_API_KEY (obrigatório) e AF_APP_ORIGINS (opcional, origens
+// permitidas separadas por vírgula). A chave do Daily nunca sai do servidor.
+//
+// Segurança: o usuário vem do JWT (Authorization), nunca do corpo. Só o
+// consultor (admin) cria a sala; o cliente do agendamento recebe token apenas
+// dentro da janela do atendimento e com a sala já aberta.
+import { createClient } from 'npm:@supabase/supabase-js@2.49.4'
 
-import { serve } from 'https://deno.land/std@0.168.0/http/server.ts'
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
+const DAILY = 'https://api.daily.co/v1'
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+const ANTES_ADMIN_MIN = 30   // consultor abre a sala até 30 min antes
+const ANTES_CLIENTE_MIN = 15 // cliente entra até 15 min antes
+const DEPOIS_MIN = 60        // sala vale até 60 min após o fim previsto
 
-const DAILY_API_KEY = Deno.env.get('DAILY_API_KEY')
-
-serve(async (req) => {
-  // CORS
-  if (req.method === 'OPTIONS') {
-    return new Response('ok', { headers: corsHeaders })
+function cors(req: Request) {
+  const permitidas = (Deno.env.get('AF_APP_ORIGINS') || '').split(',').map(s => s.trim()).filter(Boolean)
+  const origem = req.headers.get('origin') || ''
+  const permitida = !permitidas.length ? '*' : (permitidas.includes(origem) ? origem : permitidas[0])
+  return {
+    'Access-Control-Allow-Origin': permitida,
+    'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+    'Access-Control-Allow-Methods': 'POST, OPTIONS',
+    Vary: 'Origin',
   }
+}
 
-  try {
-    const { agendamentoId, usuarioId } = await req.json()
+function resposta(req: Request, corpo: unknown, status = 200) {
+  return new Response(JSON.stringify(corpo), { status, headers: { ...cors(req), 'Content-Type': 'application/json' } })
+}
 
-    if (!agendamentoId || !usuarioId) {
-      return new Response(
-        JSON.stringify({ error: 'agendamentoId e usuarioId são obrigatórios' }),
-        { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-      )
-    }
+// Início da consultoria (data/horário gravados no horário de Brasília, UTC-3).
+function inicioEmMs(data: string, horario: string) {
+  return Date.parse(`${data}T${horario.slice(0, 8).padEnd(8, ':00')}-03:00`)
+}
 
-    // Inicializa Supabase com service_role para validações
-    const supabaseUrl = Deno.env.get('SUPABASE_URL')!
-    const supabaseKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
-    const supabase = createClient(supabaseUrl, supabaseKey)
+async function daily(caminho: string, init: RequestInit = {}) {
+  const chave = Deno.env.get('DAILY_API_KEY')
+  if (!chave) throw new Error('video_nao_configurado')
+  return fetch(`${DAILY}${caminho}`, {
+    ...init,
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${chave}`, ...(init.headers || {}) },
+  })
+}
 
-    // Valida agendamento e permissões
-    const { data: agendamento, error: agendError } = await supabase
-      .from('agendamentos')
-      .select('*, cliente_id')
-      .eq('id', agendamentoId)
-      .single()
-
-    if (agendError || !agendamento) {
-      return new Response(
-        JSON.stringify({ error: 'Agendamento não encontrado' }),
-        { status: 404, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-      )
-    }
-
-    // Valida que usuário é admin ou cliente do agendamento
-    const { data: perfil } = await supabase
-      .from('perfis')
-      .select('papel')
-      .eq('id', usuarioId)
-      .single()
-
-    const ehAdmin = perfil?.papel === 'admin'
-    const ehCliente = agendamento.cliente_id === usuarioId
-
-    if (!ehAdmin && !ehCliente) {
-      return new Response(
-        JSON.stringify({ error: 'Acesso negado' }),
-        { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-      )
-    }
-
-    // Verifica se já existe sala
-    if (agendamento.sala_video_url) {
-      // Gera apenas token
-      const token = await gerarToken(agendamento.sala_video_url, usuarioId, ehAdmin)
-      
-      return new Response(
-        JSON.stringify({ 
-          url: agendamento.sala_video_url,
-          token,
-        }),
-        { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-      )
-    }
-
-    // Cria nova sala (somente admin)
-    if (!ehAdmin) {
-      return new Response(
-        JSON.stringify({ error: 'Apenas admin pode criar sala' }),
-        { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-      )
-    }
-
-    const sala = await criarSala(agendamentoId, agendamento.duracao_minutos || 90)
-    
-    if (!sala.url) {
-      return new Response(
-        JSON.stringify({ error: 'Erro ao criar sala' }),
-        { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-      )
-    }
-
-    // Salva URL da sala no agendamento
-    await supabase
-      .from('agendamentos')
-      .update({ 
-        sala_video_url: sala.url,
-        sala_criada_em: new Date().toISOString(),
-      })
-      .eq('id', agendamentoId)
-
-    // Gera token
-    const token = await gerarToken(sala.url, usuarioId, ehAdmin)
-
-    return new Response(
-      JSON.stringify({ 
-        url: sala.url,
-        token,
-      }),
-      { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-    )
-  } catch (error) {
-    console.error('Erro:', error)
-    return new Response(
-      JSON.stringify({ error: error.message }),
-      { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-    )
-  }
-})
-
-async function criarSala(agendamentoId: string, duracaoMinutos: number) {
-  if (!DAILY_API_KEY) {
-    throw new Error('DAILY_API_KEY não configurada')
-  }
-
-  const response = await fetch('https://api.daily.co/v1/rooms', {
+async function garantirSala(nome: string, nbf: number, exp: number) {
+  const criar = await daily('/rooms', {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'Authorization': `Bearer ${DAILY_API_KEY}`,
-    },
     body: JSON.stringify({
-      name: `consultoria-${agendamentoId}`,
+      name: nome,
       privacy: 'private',
       properties: {
-        enable_screenshare: true,
-        enable_chat: false,
-        enable_knocking: false,
-        enable_prejoin_ui: false,
-        exp: Math.floor(Date.now() / 1000) + (duracaoMinutos * 60),
-        max_participants: 2,
+        nbf, exp, eject_at_room_exp: true, max_participants: 2,
+        enable_prejoin_ui: true, enable_knocking: false, enable_screenshare: true,
+        enable_chat: true, enable_recording: false, lang: 'pt',
       },
     }),
   })
-
-  if (!response.ok) {
-    throw new Error('Erro ao criar sala Daily')
-  }
-
-  const data = await response.json()
-  return { url: data.url }
+  if (criar.ok) return (await criar.json()).url as string
+  // Já existe (ex.: segunda tentativa do consultor): reaproveita.
+  const existente = await daily(`/rooms/${encodeURIComponent(nome)}`)
+  if (existente.ok) return (await existente.json()).url as string
+  throw new Error('falha_sala')
 }
 
-async function gerarToken(salaUrl: string, usuarioId: string, ehAdmin: boolean) {
-  if (!DAILY_API_KEY) {
-    throw new Error('DAILY_API_KEY não configurada')
-  }
-
-  const nomeSala = salaUrl.split('/').pop()
-
-  const response = await fetch('https://api.daily.co/v1/meeting-tokens', {
+async function gerarToken(sala: string, usuarioId: string, nome: string, dono: boolean, exp: number) {
+  const r = await daily('/meeting-tokens', {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'Authorization': `Bearer ${DAILY_API_KEY}`,
-    },
     body: JSON.stringify({
       properties: {
-        room_name: nomeSala,
-        user_id: usuarioId,
-        user_name: ehAdmin ? 'Matheus Almeida' : 'Cliente',
-        is_owner: ehAdmin,
-        enable_screenshare: true,
-        enable_recording: false,
+        room_name: sala, user_id: usuarioId, user_name: nome.slice(0, 60), is_owner: dono,
+        exp, eject_at_token_exp: true, enable_recording: false, start_cloud_recording: false,
       },
     }),
   })
+  if (!r.ok) throw new Error('falha_token')
+  return (await r.json()).token as string
+}
 
-  if (!response.ok) {
-    throw new Error('Erro ao gerar token')
+Deno.serve(async req => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: cors(req) })
+  if (req.method !== 'POST') return resposta(req, { error: 'Método não permitido' }, 405)
+
+  const jwt = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '')
+  if (!jwt) return resposta(req, { error: 'Não autenticado' }, 401)
+
+  const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  })
+
+  try {
+    const { data: auth, error: authErro } = await db.auth.getUser(jwt)
+    if (authErro || !auth?.user) return resposta(req, { error: 'Sessão inválida' }, 401)
+    const usuarioId = auth.user.id
+
+    const corpo = await req.json().catch(() => ({}))
+    const agendamentoId = String(corpo?.agendamentoId || '')
+    if (!UUID.test(agendamentoId)) return resposta(req, { error: 'Agendamento inválido' }, 400)
+
+    const [{ data: ag }, { data: perfil }] = await Promise.all([
+      db.from('agendamentos').select('id, cliente_id, nome, data, horario, duracao_minutos, status, sala_video_url').eq('id', agendamentoId).maybeSingle(),
+      db.from('perfis').select('papel, nome, ativo').eq('id', usuarioId).maybeSingle(),
+    ])
+    if (!ag) return resposta(req, { error: 'Agendamento não encontrado' }, 404)
+    if (perfil?.ativo === false) return resposta(req, { error: 'Conta indisponível' }, 403)
+
+    const ehAdmin = perfil?.papel === 'admin'
+    const ehCliente = ag.cliente_id === usuarioId
+    if (!ehAdmin && !ehCliente) return resposta(req, { error: 'Agendamento não encontrado' }, 404)
+    if (!['confirmado', 'em_andamento'].includes(ag.status)) {
+      return resposta(req, { error: 'A sala só abre para consultorias confirmadas', codigo: 'status' }, 409)
+    }
+
+    const inicio = inicioEmMs(ag.data, ag.horario)
+    const fim = inicio + (ag.duracao_minutos || 60) * 60000
+    const agora = Date.now()
+    const antes = (ehAdmin ? ANTES_ADMIN_MIN : ANTES_CLIENTE_MIN) * 60000
+    if (agora < inicio - antes) return resposta(req, { error: 'A sala ainda não está aberta', codigo: 'cedo', abreEm: new Date(inicio - antes).toISOString() }, 409)
+    if (agora > fim + DEPOIS_MIN * 60000) return resposta(req, { error: 'O horário desta consultoria já terminou', codigo: 'encerrada' }, 409)
+
+    const exp = Math.floor((fim + DEPOIS_MIN * 60000) / 1000)
+    const nomeSala = `consultoria-${ag.id}`
+    let url = ag.sala_video_url as string | null
+
+    if (!url) {
+      if (!ehAdmin) return resposta(req, { error: 'Aguarde o consultor abrir a sala', codigo: 'aguardando' }, 409)
+      url = await garantirSala(nomeSala, Math.floor((inicio - ANTES_ADMIN_MIN * 60000) / 1000), exp)
+      await db.from('agendamentos').update({ sala_video_url: url, sala_criada_em: new Date().toISOString() }).eq('id', ag.id)
+    }
+
+    const nome = ehAdmin ? (perfil?.nome || 'Consultor') : (ag.nome || perfil?.nome || 'Cliente')
+    const token = await gerarToken(nomeSala, usuarioId, nome, ehAdmin, exp)
+    return resposta(req, { url, token })
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : ''
+    if (msg === 'video_nao_configurado') return resposta(req, { error: 'Videochamada ainda não configurada', codigo: 'nao_configurado' }, 503)
+    return resposta(req, { error: 'Não foi possível preparar a sala agora. Tente novamente.' }, 502)
   }
-
-  const data = await response.json()
-  return data.token
-}
-
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-}
+})

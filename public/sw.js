@@ -26,7 +26,8 @@ self.addEventListener('push', (event) => {
   let data = {}
   try { data = event.data.json() } catch { data = { title: APP_NAME, body: event.data.text() } }
 
-  if (!['af-diario-manha','af-diario-noite'].includes(data.tag)) return
+  const ehConsultoria = typeof data.tag === 'string' && /^af-consultoria-[a-z0-9_]{1,40}$/.test(data.tag)
+  if (!['af-diario-manha','af-diario-noite'].includes(data.tag) && !ehConsultoria) return
   const title = data.title || APP_NAME
   const options = {
     body:    data.body  || 'Você tem uma notificação financeira.',
@@ -54,7 +55,12 @@ self.addEventListener('notificationclick', (event) => {
 
   // A notificação é do ambiente pessoal: a marca de origem impede que a
   // abertura do app restaure outro ambiente (Família/Empresas).
-  const path = event.notification.data?.url === '/registrar' ? '/registrar' : '/?origem=notificacao'
+  // Consultoria: só rotas conhecidas (Central do Cliente, plano e agenda do consultor).
+  const ROTAS_CONSULTORIA = ['/consultoria/agendar', '/planos/meu', '/admin/agenda']
+  const destino = event.notification.data?.url
+  const path = destino === '/registrar' ? '/registrar'
+    : ROTAS_CONSULTORIA.includes(destino) ? `${destino}?origem=notificacao`
+    : '/?origem=notificacao'
   const url = new URL(path, APP_URL).href
 
   event.waitUntil(
