@@ -805,23 +805,37 @@ export function parseOFX(texto) {
 // IDENTIFICAÇÃO DA INSTITUIÇÃO
 // ============================================================
 
+// Somente identificação (rótulo). A leitura é genérica e não depende desta
+// lista: documentos de instituições ausentes seguem pelo interpretador geral.
+// Corretoras do mesmo grupo vêm antes da controladora (Rico/Clear antes de XP).
 const INSTITUICOES = [
   ['Bradesco', /bradesco/i],
   ['Nubank', /nubank|nu pagamentos/i],
-  ['Itaú', /ita[uú]/i],
+  ['Itaú', /\bita[uú]|\biti\b/i],
   ['Santander', /santander/i],
-  ['Banco do Brasil', /banco do brasil/i],
-  ['Caixa', /caixa econ[oô]mica/i],
-  ['Inter', /banco inter/i],
-  ['C6 Bank', /c6 bank/i],
-  ['XP Investimentos', /xp investimentos/i],
+  ['Banco do Brasil', /banco do brasil|ourocard/i],
+  ['Caixa', /caixa econ[oô]mica|\bcaixa\b.*cart[aã]o/i],
+  ['Inter', /banco inter\b|\binter&co\b|bancointer/i],
+  ['C6 Bank', /c6 ?bank|banco c6/i],
+  ['Rico', /\brico investimentos\b|\brico\.com/i],
+  ['Clear', /\bclear corretora\b|\bclear\.com/i],
+  ['Ágora Investimentos', /[aá]gora investimentos|[aá]gora corretora/i],
+  ['Genial Investimentos', /genial investimentos|genial corretora/i],
+  ['XP Investimentos', /xp investimentos|\bxp inc\b|banco xp/i],
   ['BTG Pactual', /btg pactual/i],
+  ['Banco Safra', /\bsafra\b/i],
   ['Mercado Pago', /mercado pago/i],
   ['PicPay', /picpay/i],
+  ['PagBank', /pagbank|pagseguro/i],
   ['Sicredi', /sicredi/i],
-  ['Sicoob', /sicoob/i],
+  ['Sicoob', /sicoob|bancoob/i],
+  ['Banco PAN', /banco pan\b|\bpan s\.?a\b/i],
+  ['Banco Daycoval', /daycoval/i],
+  ['Banco BMG', /\bbmg\b/i],
   ['Neon', /\bneon\b/i],
-  ['BS2', /\bbs2\b/i]
+  ['BS2', /\bbs2\b/i],
+  ['Porto Bank', /porto (seguro|bank)/i],
+  ['Will Bank', /will ?bank/i]
 ]
 
 export function detectarInstituicao(linhas) {
@@ -829,9 +843,14 @@ export function detectarInstituicao(linhas) {
     .slice(0, 80)
     .join(' ')
 
-  return INSTITUICOES.find(
-    ([, re]) => re.test(topo)
-  )?.[0] || null
+  // A instituição citada primeiro (cabeçalho) prevalece sobre menções no
+  // rodapé ou em instruções de pagamento ("pague no Banco do Brasil").
+  let melhor = null
+  for (const [nome, re] of INSTITUICOES) {
+    const m = topo.match(re)
+    if (m && (!melhor || m.index < melhor.indice)) melhor = { nome, indice: m.index }
+  }
+  return melhor?.nome || null
 }
 
 export function detectarTipoDocumento(linhas) {
@@ -840,7 +859,7 @@ export function detectarTipoDocumento(linhas) {
   )
 
   if (
-    /carteira de investimentos|extrato de investimentos|nota de negociacao|posicao consolidada/.test(t)
+    /carteira de investimentos|extrato de investimentos|nota de (negociacao|corretagem)|posicao consolidada|posicao (de|dos) investimentos|resumo (da|de) carteira|relatorio de (carteira|investimentos)|extrato consolidado de investimentos/.test(t)
   ) {
     return 'investimentos'
   }
@@ -1094,7 +1113,10 @@ function extrairMetadadosFatura(linhas) {
 
   const totalFatura =
     totalFinal ??
-    buscarValor('total da fatura')
+    buscarValor('total da fatura') ??
+    buscarValor('total desta fatura') ??
+    buscarValor('valor total da fatura') ??
+    buscarValor('total a pagar')
 
   const saldoAnterior =
     buscarValor('saldo anterior')
@@ -1476,26 +1498,186 @@ function interpretarFaturaBradesco(
 // INTERPRETADOR GENÉRICO DE PDF
 // ============================================================
 
+// Faturas em duas colunas chegam do PDF como uma única linha com dois
+// lançamentos ("10/03 LOJA A 50,00 11/03 LOJA B 30,00"). Separa sempre que
+// um valor monetário é seguido por uma nova data e outro valor.
+const RE_DIVISAO_COLUNAS = new RegExp(
+  String.raw`(\d[\d.]*,\d{2}-?)\s+(?=(?:\d{1,2}[/.]\d{1,2}(?:[/.]\d{2,4})?|\d{1,2}\s+(?:jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez)[a-zç]*\.?)\s+\S.*\d,\d{2})`,
+  'gi'
+)
+
+export function dividirColunas(linhas) {
+  const saida = []
+  for (const linha of linhas) {
+    if (!RE_DATA_INICIO.test(linha)) { saida.push(linha); continue }
+    saida.push(...linha.replace(RE_DIVISAO_COLUNAS, '$1\n').split('\n').map(s => s.trim()).filter(Boolean))
+  }
+  return saida
+}
+
+// Lançamento quebrado em duas linhas: a primeira tem data e descrição, a
+// segunda (sem data) traz o restante da descrição e o valor.
+export function juntarContinuacoes(linhas) {
+  const saida = []
+  for (let i = 0; i < linhas.length; i++) {
+    const atual = linhas[i]
+    const proxima = linhas[i + 1]
+    if (
+      proxima &&
+      RE_DATA_INICIO.test(atual) &&
+      !RE_VALOR_FINAL.test(` ${atual}`) &&
+      !RE_DATA_INICIO.test(proxima) &&
+      RE_VALOR_FINAL.test(` ${proxima}`) &&
+      proxima.length <= 80 &&
+      !linhaIgnoravel(proxima)
+    ) {
+      saida.push(`${atual} ${proxima}`)
+      i++
+      continue
+    }
+    saida.push(atual)
+  }
+  return saida
+}
+
+// ============================================================
+// POSIÇÕES DE INVESTIMENTO (extratos, carteiras e posições consolidadas)
+// ============================================================
+// Uma posição NÃO é movimentação: serve só para atualizar/reconciliar um
+// investimento existente mediante confirmação. Nada é inventado: campos
+// ausentes no documento ficam nulos.
+
+const TIPOS_ATIVO = [
+  ['tesouro', 'Tesouro Direto', /tesouro (selic|ipca|prefixado|renda|educa)|\bntn-?[bfc]\b|\blft\b|\bltn\b/i],
+  ['cdb', 'CDB', /\bcdb\b/i],
+  ['rdb', 'RDB', /\brdb\b/i],
+  ['lci', 'LCI', /\blci\b/i],
+  ['lca', 'LCA', /\blca\b/i],
+  ['cri', 'CRI', /\bcri\b/i],
+  ['cra', 'CRA', /\bcra\b/i],
+  ['debenture', 'Debênture', /deb[eê]nture/i],
+  ['poupanca', 'Poupança', /poupan[cç]a/i],
+  ['previdencia', 'Previdência privada', /\b(pgbl|vgbl)\b|previd[eê]ncia/i],
+  ['fii', 'Fundo imobiliário', /fundo (de investimento )?imobili[aá]rio|\bfii\b/i],
+  ['fundo', 'Fundo de investimento', /\bfundo\b|\bfic\b|\bfim\b|\bfia\b|multimercado/i],
+  ['etf', 'ETF', /\betf\b/i],
+  ['bdr', 'BDR', /\bbdr\b|\b[A-Z]{4}3[2-5]\b/],
+  ['acoes', 'Ações', /\b[aA][cçCÇ](?:ão|ao|ões|oes|ÃO|AO|ÕES|OES)\b|\b[A-Z]{4}[3-8]\b/],
+  ['fii', 'Fundo imobiliário ou ETF', /\b[A-Z]{4}11\b/],
+]
+
+// Categoria correspondente na estrutura atual de investimentos.
+const CATEGORIA_POR_TIPO = {
+  tesouro: 'tesouro', cdb: 'cdb', lci: 'lci', lca: 'lca', fii: 'fii', fundo: 'fundo',
+  etf: 'etf', acoes: 'acoes', bdr: 'acoes', previdencia: 'previdencia',
+  rdb: 'outro', cri: 'outro', cra: 'outro', debenture: 'outro', poupanca: 'outro',
+}
+
+const RE_TICKER = /\b([A-Z]{4}(?:3[2-5]|11|[3-8]))\b/
+const RE_TOTAL_POSICAO = /^(total|saldo total|patrimonio|subtotal|valor total|total geral|total investido|total da carteira)\b/
+
+function valoresMonetarios(linha) {
+  return [...String(linha).matchAll(/(?:R\$\s*)?(-?\d{1,3}(?:\.\d{3})*,\d{2})(?!\d|\s*%)/g)].map(m => numeroBR(m[1]))
+}
+
+export function extrairPosicoesInvestimento(linhas) {
+  const posicoes = []
+  for (let i = 0; i < linhas.length; i++) {
+    const linha = limparTexto(linhas[i])
+    const n = norm(linha)
+    if (!linha || RE_TOTAL_POSICAO.test(n) || linhaIgnoravel(linha)) continue
+    // Movimentações datadas (compra, venda, resgate...) não são posição.
+    if (RE_DATA_INICIO.test(linha) && /\b(compras?|vendas?|resgates?|aplicac(ao|oes)|aportes?|rendimentos?|dividendos?|proventos?|jcp|juros|amortizac(ao|oes)|liquidac(ao|oes))\b/.test(n)) continue
+    const tipo = TIPOS_ATIVO.find(([, , re]) => re.test(linha))
+    if (!tipo) continue
+    const valores = valoresMonetarios(linha).filter(v => v != null && v > 0)
+    if (!valores.length) continue
+
+    const ticker = linha.match(RE_TICKER)?.[1] || null
+    const taxa = linha.match(/(\d{1,3}(?:,\d{1,2})?\s*%\s*(?:do\s+)?(?:cdi|di|selic|ipca)|(?:ipca|cdi|selic)\s*\+\s*\d{1,2}(?:,\d{1,2})?\s*%|\d{1,2}(?:,\d{1,2})?\s*%\s*a\.?\s*a\.?)/i)?.[0] || null
+    const indexador = taxa ? (/ipca/i.test(taxa) ? 'IPCA' : /selic/i.test(taxa) ? 'SELIC' : /cdi|di/i.test(taxa) ? 'CDI' : 'PREFIXADO') : null
+    const datas = [...linha.matchAll(/\b(\d{2}\/\d{2}\/\d{4})\b/g)].map(m => dataBR(m[1])).filter(Boolean)
+    const vencimento = /venc/i.test(linha) || ['tesouro', 'cdb', 'rdb', 'lci', 'lca', 'cri', 'cra', 'debenture'].includes(tipo[0])
+      ? (datas.length ? datas[datas.length - 1] : null)
+      : null
+    // Quantidade: inteiro (ou com casas decimais por ponto) logo após o ticker.
+    let quantidade = null
+    if (ticker) {
+      const q = linha.slice(linha.indexOf(ticker) + ticker.length).match(/^\s+(\d{1,3}(?:\.\d{3})*|\d+)(?:\s|$)/)
+      if (q) quantidade = Number(q[1].replace(/\./g, ''))
+    }
+    // Rótulos explícitos têm prioridade; sem rótulo, o último valor da linha
+    // é o valor atual (posição) e um eventual valor anterior é o aplicado.
+    const rotulado = rotulo => {
+      const m = n.match(new RegExp(rotulo + String.raw`\s*:?\s*(?:r\$\s*)?(\d{1,3}(?:\.\d{3})*,\d{2})`))
+      return m ? numeroBR(m[1]) : null
+    }
+    const valorAtual = rotulado('(?:valor atual|saldo bruto|saldo atual|valor bruto|posicao|valor de mercado)') ?? valores[valores.length - 1]
+    const valorAplicado = rotulado('(?:valor aplicado|aplicado|investido|custo)') ?? (valores.length >= 2 && valores[0] !== valorAtual ? valores[0] : null)
+
+    let nome = linha
+      .replace(/(?:R\$\s*)?-?\d{1,3}(?:\.\d{3})*,\d{2}%?/g, ' ')
+      .replace(/\b\d{2}\/\d{2}\/\d{4}\b/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 80)
+    if (!/[a-zA-ZÀ-ÿ]/.test(nome)) nome = tipo[1]
+
+    const avisos = []
+    let confianca = 'alta'
+    if (valores.length >= 3 && !rotulado('(?:valor atual|saldo bruto|saldo atual|valor bruto|posicao|valor de mercado)')) {
+      confianca = 'baixa'
+      avisos.push('Vários valores na linha: confira qual é o valor atual')
+    }
+    if (valorAplicado == null) avisos.push('Valor aplicado não consta no documento')
+    if (CATEGORIA_POR_TIPO[tipo[0]] === 'outro') avisos.push(`${tipo[1]} será registrado na categoria Outros`)
+    if (/ ou /.test(tipo[1])) { confianca = 'baixa'; avisos.push('Confirme se o ativo é FII, ETF ou unit') }
+
+    posicoes.push({
+      linha: i + 1,
+      nome,
+      tipoAtivo: tipo[0],
+      tipoAtivoRotulo: tipo[1],
+      categoria: CATEGORIA_POR_TIPO[tipo[0]] || 'outro',
+      ticker,
+      quantidade,
+      valorAtual,
+      valorAplicado,
+      taxa,
+      indexador,
+      vencimento,
+      confianca,
+      avisos,
+    })
+  }
+  return posicoes
+}
+
 export function textoPDFParaTransacoes(
   linhasTexto,
   {
     anoPadrao = null,
-    ocr = false
+    ocr = false,
+    contexto = null
   } = {}
 ) {
-  const linhas = (
+  const linhas = juntarContinuacoes(dividirColunas((
     Array.isArray(linhasTexto)
       ? linhasTexto
       : []
   )
     .map(limparTexto)
-    .filter(Boolean)
+    .filter(Boolean)))
 
   const instituicao =
     detectarInstituicao(linhas)
 
+  // O tipo escolhido pelo usuário vale quando o documento não traz título
+  // reconhecível (antes, uma fatura sem a palavra "fatura" era lida como
+  // extrato: dois valores por linha e sinais incertos, sem nada a salvar).
   const tipoDocumento =
-    detectarTipoDocumento(linhas)
+    detectarTipoDocumento(linhas) ||
+    (['fatura', 'investimentos'].includes(contexto) ? contexto : null)
 
   const info = {
     instituicao,
@@ -1789,13 +1971,55 @@ export function textoPDFParaTransacoes(
     })
   }
 
+  // Fatura genérica: total informado x total identificado (compras menos
+  // créditos; pagamentos e saldo anterior não entram).
+  let metadados = null
+  if (tipoDocumento === 'fatura') {
+    const m = extrairMetadadosFatura(linhas)
+    const centavosLidos = transacoes
+      .filter(t => !t.ehPagamentoFatura)
+      .reduce((s, t) => s + Math.round(t.valor * 100), 0)
+    const totalMovimentacoes = centavosLidos / 100
+    const base = m.saldoAnterior != null && m.creditos != null
+      ? Math.round((m.saldoAnterior - m.creditos) * 100) : 0
+    const totalCalculado = (base + centavosLidos) / 100
+    const diferenca = m.totalFatura != null
+      ? Math.round((totalCalculado - m.totalFatura) * 100) / 100
+      : null
+    metadados = {
+      ...m,
+      totalMovimentacoes,
+      totalCalculado,
+      diferenca,
+      conciliado: diferenca != null && Math.abs(diferenca) < 0.01,
+      quantidadeLancamentos: transacoes.length,
+    }
+  }
+
+  const posicoes = tipoDocumento === 'investimentos'
+    ? extrairPosicoesInvestimento(linhas)
+    : []
+
+  // Linhas de posição não viram movimentação (posição ≠ aplicação).
+  if (posicoes.length) {
+    const linhasPosicao = new Set(posicoes.map(p => p.linha))
+    for (let k = transacoes.length - 1; k >= 0; k--) {
+      if (linhasPosicao.has(transacoes[k].linha)) transacoes.splice(k, 1)
+    }
+  }
+
+  const algo = transacoes.length || posicoes.length
+
   return {
     ...info,
+    tipoDocumento,
 
     transacoes,
+    posicoes,
+    metadados,
     descartadas: descartadas.slice(0, 200),
 
-    erro: transacoes.length
+    erro: algo
       ? null
       : 'Nenhum lançamento com data, descrição e valor foi reconhecido neste PDF. Você pode cadastrar os lançamentos manualmente.'
   }

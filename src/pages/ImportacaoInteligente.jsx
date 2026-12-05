@@ -18,6 +18,7 @@ import { useImportacoes } from '../hooks/useImportacoes'
 import InputMoeda from '../components/InputMoeda'
 import Modal from '../components/Modal'
 import ResumoConciliacao from '../components/ResumoConciliacao'
+import ConciliarPosicoes from '../components/ConciliarPosicoes'
 import SelectCustomizado from '../components/SelectCustomizado'
 
 import { formatCurrency, hojeISO } from '../lib/utils'
@@ -418,6 +419,7 @@ export default function ImportacaoInteligente({
   const [editando, setEditando] = useState(null)
   const [resultado, setResultado] = useState(null)
 
+  const [posicoesLidas, setPosicoesLidas] = useState(null)
   const [pendenteSenha, setPendenteSenha] = useState(null)
   const [senhaPdf, setSenhaPdf] = useState('')
   const [progressoLeitura, setProgressoLeitura] = useState('')
@@ -532,6 +534,7 @@ export default function ImportacaoInteligente({
     try {
       const dados = await lerArquivoImportacao(file, {
         senha,
+        contexto,
         aoProgresso: progressoOcr,
         cancelado: () => canceladoRef.current,
       })
@@ -555,6 +558,14 @@ export default function ImportacaoInteligente({
       }
 
       if (dados.erro) throw new Error(dados.erro)
+
+      // Posição consolidada / carteira: reconciliação dos investimentos,
+      // sem criar movimentações nem alterar o saldo disponível.
+      if (dados.posicoes?.length && !dados.transacoes?.length) {
+        setPosicoesLidas({ posicoes: dados.posicoes, instituicao: dados.instituicao || null, nome: file.name })
+        setEtapa('posicoes')
+        return
+      }
 
       if (!dados.transacoes?.length) {
         throw new Error('Nenhum lançamento válido encontrado.')
@@ -620,6 +631,7 @@ export default function ImportacaoInteligente({
         )
 
         const dados = await lerArquivoImportacao(file, {
+          contexto,
           aoProgresso: progressoOcr,
           cancelado: () => canceladoRef.current,
         })
@@ -1543,6 +1555,17 @@ export default function ImportacaoInteligente({
         </div>
       )}
 
+      {/* POSIÇÃO CONSOLIDADA — reconciliação de investimentos */}
+      {etapa === 'posicoes' && posicoesLidas && (
+        <ConciliarPosicoes
+          leitura={posicoesLidas}
+          investimentos={investimentos}
+          somenteLeitura={somenteLeitura}
+          onConcluir={() => { setPosicoesLidas(null); onConcluir?.() ; if (!onConcluir) setEtapa('configurar') }}
+          onCancelar={() => { setPosicoesLidas(null); setEtapa('configurar') }}
+        />
+      )}
+
       {/* ETAPA 2 — REVISÃO */}
 
       {(etapa === 'previa' || etapa === 'gravando') && (
@@ -1703,6 +1726,14 @@ export default function ImportacaoInteligente({
                 <p>Compras selecionadas: {formatCurrency(itens.filter(i => i.incluir && i.tipo === 'compra').reduce((s,i) => s + Number(i.valor),0))}</p>
                 <p>Créditos selecionados: {formatCurrency(itens.filter(i => i.incluir && i.tipo === 'credito_fatura').reduce((s,i) => s + Number(i.valor),0))}</p>
                 {leitura?.metadados?.totalFatura != null && <p>Total informado no PDF: {formatCurrency(leitura.metadados.totalFatura)}. Confira também saldos anteriores e itens já cadastrados.</p>}
+                {leitura?.metadados?.totalFatura != null && (() => {
+                  const selecionado = itens.filter(i => i.incluir && i.tipo === 'compra').reduce((s, i) => s + Number(i.valor), 0)
+                    - itens.filter(i => i.incluir && i.tipo === 'credito_fatura').reduce((s, i) => s + Number(i.valor), 0)
+                  const dif = Math.round((selecionado - leitura.metadados.totalFatura) * 100) / 100
+                  return Math.abs(dif) < 0.01
+                    ? <p className="text-emerald-700" data-testid="fatura-conciliada">Os lançamentos selecionados fecham com o total da fatura.</p>
+                    : <p className="font-semibold text-amber-800" data-testid="fatura-diferenca">Diferença de {formatCurrency(Math.abs(dif))} {dif > 0 ? 'acima' : 'abaixo'} do total da fatura. Pode haver saldo anterior, encargos ou compras já cadastradas; revise antes de confirmar.</p>
+                })()}
                 <p className="text-amber-800">Se esta fatura já foi paga, registre ou confira a quitação no módulo de faturas para não gerar uma dívida em aberto.</p>
               </div>}
               {!cartaoId && (

@@ -204,7 +204,7 @@ function normalizarLinhaPDF(texto) {
     .trim()
 }
 
-function juntarPartes(partes) {
+export function juntarPartes(partes) {
   return normalizarLinhaPDF(
     partes
       .slice()
@@ -232,7 +232,7 @@ function normalizarValorFinal(linha) {
 // ORGANIZAÇÃO DAS LINHAS DO PDF
 // ============================================================
 
-function agruparLinhasPDF(items) {
+export function agruparLinhasPDF(items) {
   const grupos = []
 
   const textos = items
@@ -610,6 +610,7 @@ export async function lerArquivoImportacao(
     senha,
     aoProgresso,
     cancelado,
+    contexto = null,
   } = {}
 ) {
   if (!arquivo) {
@@ -642,6 +643,7 @@ export async function lerArquivoImportacao(
     senha,
     aoProgresso,
     cancelado,
+    contexto,
   }
 
   let formato = null

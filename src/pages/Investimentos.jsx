@@ -548,6 +548,8 @@ export default function Investimentos() {
 
     proventosDeInvestimento, rentabilidadeDeInvestimento, proventosNoMes,
 
+    recarregar: recarregarInvestimentos,
+
   } = useInvestimentos()
 
   // Retorno ao onboarding
@@ -1149,7 +1151,7 @@ export default function Investimentos() {
 
       <Modal aberto={modalImportacao} onFechar={() => setModalImportacao(false)} titulo="Importar Documentos Financeiros" tamanho="lg">
 
-        <ImportacaoInteligente embutido onConcluir={() => setModalImportacao(false)} onCancelar={() => setModalImportacao(false)} />
+        <ImportacaoInteligente embutido onConcluir={() => { setModalImportacao(false); recarregarInvestimentos().catch(() => {}) }} onCancelar={() => setModalImportacao(false)} />
 
       </Modal>
 
