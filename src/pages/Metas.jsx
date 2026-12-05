@@ -1,4 +1,6 @@
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
+import { useLocation } from 'react-router-dom'
+import CardReservaEmergencia from '../components/CardReservaEmergencia'
 import {
   Target, Plus, Minus, Calendar, TrendingUp, Trash2, Loader2, Pencil, CheckCircle2,
   PiggyBank, Eye, Wallet, Home, Plane, Car, GraduationCap, Heart, Smartphone, Gift,
@@ -17,7 +19,6 @@ import { BarraDesfazer } from '../hooks/useDesfazer'
 import BotaoOcultarValores from '../components/BotaoOcultarValores'
 import { SkeletonLista } from '../components/Skeleton'
 import { progressoMeta } from '../lib/regrasFinanceiras'
-import { ReservaEmergencia } from './ReservaEmergenciaPage'
 
 const CORES_PRESET = ['#059669', '#2563eb', '#7c3aed', '#d97706', '#dc2626', '#0891b2', '#be185d']
 const numero = value => Number(value) || 0
@@ -312,8 +313,16 @@ export default function Metas() {
   const { tratarErro } = useErroAmigavel()
   
   const { metas, carregando, criar, atualizar, remover, ajustarValor } = useMetas()
-  const { investimentos } = useInvestimentos()
+  const { investimentos, atualizar: atualizarInvestimento } = useInvestimentos()
   const inv = useMetaInvestimentos()
+  // Links antigos (/reserva-emergencia) chegam com #reserva-emergencia.
+  const { hash } = useLocation()
+  const focoReserva = hash === '#reserva-emergencia'
+  useEffect(() => {
+    if (!focoReserva) return
+    const t = setTimeout(() => document.getElementById('reserva-emergencia')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 150)
+    return () => clearTimeout(t)
+  }, [focoReserva])
   const [modal, setModal] = useState(null)
   const [salvando, setSalvando] = useState(false)
   const [removendo, setRemovendo] = useState(null)
@@ -409,6 +418,15 @@ export default function Metas() {
 
       {erroAcao && <p role="alert" className="text-sm text-red-700 bg-red-50 rounded-xl p-3">{erroAcao}</p>}
 
+      {/* ── Reserva de emergência: card prioritário (antiga tela própria) ── */}
+      <CardReservaEmergencia
+        investimentos={investimentos}
+        atualizarInvestimento={atualizarInvestimento}
+        alocadoEmMetas={inv.totalAlocadoInvestimento}
+        metas={metas}
+        abertoInicial={focoReserva}
+      />
+
       {/* ── Resumo superior (3 cards, dados reais) ── */}
       {metas.length > 0 && <div className="grid grid-cols-3 gap-2 sm:gap-4">
         <Indicador titulo="Metas ativas" valor={String(metasAtivas)} icone={Target} cor="text-marca" />
@@ -422,9 +440,9 @@ export default function Metas() {
         <div className="card py-12 text-center">
           <Target size={38} className="text-marca mx-auto mb-3" />
           <h2 className="text-gray-900 font-semibold">Comece a planejar seus sonhos</h2>
-          <p className="text-gray-600 text-sm mt-1 max-w-md mx-auto">Crie sua primeira meta e acompanhe o progresso. Alguns exemplos: reserva de emergência, uma viagem, a entrada de um carro ou um novo celular.</p>
+          <p className="text-gray-600 text-sm mt-1 max-w-md mx-auto">Crie sua primeira meta e acompanhe o progresso. Alguns exemplos: uma viagem, a entrada de um carro, a casa própria ou um novo celular. A reserva de emergência já tem o card acima.</p>
           <div className="flex flex-wrap justify-center gap-2 mt-4">
-            {[{t:'Reserva de emergência',I:Wallet},{t:'Viagem',I:Plane},{t:'Carro',I:Car},{t:'Eletrônicos',I:Smartphone}].map(({t,I}) => (
+            {[{t:'Casa própria',I:Home},{t:'Viagem',I:Plane},{t:'Carro',I:Car},{t:'Eletrônicos',I:Smartphone}].map(({t,I}) => (
               <span key={t} className="inline-flex items-center gap-1.5 text-xs text-gray-600 bg-gray-50 border border-gray-100 rounded-full px-3 py-1.5"><I size={13} className="text-marca" />{t}</span>
             ))}
           </div>
@@ -517,9 +535,6 @@ export default function Metas() {
           )}
         </>
       )}
-
-      {/* Reserva de emergência (antes uma página própria no menu): mesmos cálculos */}
-      <ReservaEmergencia embutido metas={metas} onCriarMeta={() => setModal('nova')} />
 
       <p className="text-xs text-gray-500">Os valores das metas representam objetivos registrados e não são descontados automaticamente do saldo bancário, reserva ou investimentos.</p>
 

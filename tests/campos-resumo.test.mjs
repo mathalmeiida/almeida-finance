@@ -34,13 +34,13 @@ for (const [campo, fs] of usados) {
 }
 // Colunas da tabela metas (pessoal): valor_desejado. valor_alvo é de family_goals.
 const semComentarios = f => readFileSync(join(raiz, f), 'utf8').split(/\r?\n/).map(l => l.replace(/\/\/.*$/, '')).join('\n')
-for (const f of ['src/pages/Dashboard.jsx', 'src/pages/ReservaEmergenciaPage.jsx', 'src/pages/Metas.jsx']) {
+for (const f of ['src/pages/Dashboard.jsx', 'src/components/CardReservaEmergencia.jsx', 'src/pages/Metas.jsx']) {
   const ok = !/\bm\.valor_alvo\b|metaReservaExistente\.valor_alvo|\.atingida\b/.test(semComentarios(f))
   if (!ok) falhas++
   console.log(`${ok ? 'PASS' : 'FALHA'} — ${f} não lê valor_alvo/atingida da tabela metas`)
 }
 {
-  const ok = !/data_vencimento/.test(semComentarios('src/pages/ReservaEmergenciaPage.jsx'))
+  const ok = !/data_vencimento/.test(semComentarios('src/components/CardReservaEmergencia.jsx'))
   if (!ok) falhas++
   console.log(`${ok ? 'PASS' : 'FALHA'} — Reserva de Emergência não filtra por despesas.data_vencimento (coluna inexistente)`)
 }

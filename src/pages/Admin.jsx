@@ -525,8 +525,9 @@ export default function Admin() {
     }
 
   }
-  // Entra no modo "Visualizar como cliente" (somente leitura) e vai à Home.
-  async function visualizarComoCliente(usuario) {
+  // Entra no modo "Visualizar como cliente" (somente leitura) e vai à Home
+  // (ou a uma tela interna, ex.: o diagnóstico financeiro do Custo de vida).
+  async function visualizarComoCliente(usuario, destino) {
 
     setErroAcao('')
 
@@ -534,7 +535,7 @@ export default function Admin() {
 
       await entrarModoConsultoria({ id: usuario.id, nome: usuario.nome, email: usuario.email })
 
-      navigate('/')
+      navigate(typeof destino === 'string' && destino.startsWith('/') ? destino : '/')
 
     } catch (e) {
 

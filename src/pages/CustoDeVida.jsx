@@ -1,14 +1,27 @@
-import React, { useState } from 'react'
-import { Link } from 'react-router-dom'
+import React, { useEffect, useState } from 'react'
+import { Link, useLocation } from 'react-router-dom'
 import { 
   TrendingUp, TrendingDown, Calendar, ChevronLeft, ChevronRight, 
-  Loader2, AlertCircle, BarChart2, PieChart, Info, ArrowLeft
+  Loader2, AlertCircle, BarChart2, Info,
+  Home, Building2, Lightbulb, UtensilsCrossed, Car, HeartPulse, Smartphone, Tv,
+  GraduationCap, ShieldCheck, CreditCard, Gamepad2, Package,
 } from 'lucide-react'
 import { useCustoDeVida } from '../hooks/useCustoDeVida'
 import { formatCurrency, partesHojeBrasil } from '../lib/utils'
-import SaudeFinanceira from './SaudeFinanceira'
+import CardDiagnosticoFinanceiro from '../components/CardDiagnosticoFinanceiro'
 
 const { ano: anoAtual, mes: mesAtual } = partesHojeBrasil()
+
+// Ícones padronizados (lucide) por categoria do custo de vida, no lugar de emojis.
+const ICONE_CATEGORIA = {
+  moradia: Home, condominio: Building2, utilidades: Lightbulb, alimentacao: UtensilsCrossed,
+  transporte: Car, saude: HeartPulse, internet: Smartphone, assinaturas: Tv, educacao: GraduationCap,
+  seguros: ShieldCheck, dividas: CreditCard, lazer: Gamepad2, outros: Package,
+}
+function IconeCategoria({ id, size = 20 }) {
+  const Icone = ICONE_CATEGORIA[id] || Package
+  return <Icone size={size} className="text-marca" aria-hidden="true" />
+}
 
 // Cores para o gráfico de pizza
 const CORES_CATEGORIAS = [
@@ -33,8 +46,8 @@ function CardCategoria({ categoria, onClick }) {
       className="card text-left hover:ring-2 hover:ring-marca/30 transition-all"
     >
       <div className="flex items-center gap-3">
-        <div className="w-12 h-12 rounded-xl bg-gray-100 flex items-center justify-center text-2xl flex-shrink-0">
-          {categoria.icone}
+        <div className="w-10 h-10 rounded-xl bg-marca-100 flex items-center justify-center flex-shrink-0">
+          <IconeCategoria id={categoria.id} />
         </div>
         <div className="flex-1 min-w-0">
           <p className="text-sm font-medium text-gray-900 truncate">
@@ -82,7 +95,7 @@ function ModalDetalhesCategoria({ categoria, onFechar }) {
         {/* Header */}
         <div className="p-6 border-b border-gray-100">
           <div className="flex items-center gap-3 mb-2">
-            <span className="text-3xl">{categoria.icone}</span>
+            <IconeCategoria id={categoria.id} size={26} />
             <h2 className="text-xl font-bold text-gray-900">{categoria.nome}</h2>
           </div>
           <div className="flex items-center justify-between gap-3 mt-3">
@@ -162,6 +175,15 @@ export default function CustoDeVida() {
   const [categoriaAberta, setCategoriaAberta] = useState(null)
   const [periodoComparacao, setPeriodoComparacao] = useState(3) // 3, 6 ou 12 meses
 
+  // Links antigos (/saude-financeira) chegam com #diagnostico: abre e rola até o card.
+  const { hash } = useLocation()
+  const abrirDiagnostico = hash === '#diagnostico'
+  useEffect(() => {
+    if (!abrirDiagnostico) return
+    const t = setTimeout(() => document.getElementById('diagnostico')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 150)
+    return () => clearTimeout(t)
+  }, [abrirDiagnostico])
+
   const {
     custoMesAtual,
     porCategoria,
@@ -222,21 +244,17 @@ export default function CustoDeVida() {
   const ehMesAtual = anoSelecionado === anoAtual && mesSelecionado === mesAtual
 
   return (
-    <div className="space-y-6 pb-20">
-      {/* Header */}
+    <div className="space-y-4 pb-20">
+      {/* Header (o "Voltar" fica no Layout; sem botão duplicado aqui) */}
       <div>
-        <Link
-          to="/"
-          className="inline-flex items-center gap-1.5 text-sm text-gray-500 hover:text-gray-700 mb-3"
-        >
-          <ArrowLeft size={16} />
-          Voltar ao início
-        </Link>
         <h1 className="text-2xl font-bold text-gray-900">Custo de Vida</h1>
         <p className="text-sm text-gray-500 mt-1">
           Quanto custa a sua vida por mês, com tudo o que você já cadastrou
         </p>
       </div>
+
+      {/* Diagnóstico financeiro (antiga tela Saúde financeira), sempre do mês atual */}
+      <CardDiagnosticoFinanceiro abertoInicial={abrirDiagnostico} />
 
       {/* Navegação de mês */}
       <div className="flex items-center justify-between gap-3">
@@ -455,9 +473,6 @@ export default function CustoDeVida() {
           </div>
         </>
       )}
-
-      {/* Saúde financeira (antes uma página própria no menu): mesmos cálculos */}
-      <SaudeFinanceira embutido />
 
       {/* Modal de detalhes da categoria */}
       {categoriaAberta && (

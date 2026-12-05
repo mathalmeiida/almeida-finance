@@ -124,7 +124,8 @@ const MeuPlanoFinanceiro = carregar(() => import('./pages/MeuPlanoFinanceiro'))
   ['/mais/ajuda', AjudaFeedbackPage], ['/mais/sobre', SobreAppPage],
   ['/consultoria', Consultoria], ['/consultoria/agendar', ConsultoriaCliente], ['/planos/meu', MeuPlanoFinanceiro], ['/configuracoes', Configuracoes],
   ['/investimentos', Investimentos], ['/custo-de-vida', CustoDeVida],
-  ['/alertas', AlertasFinanceiros], ['/assinaturas', AssinaturasPage],
+  ['/alertas', AlertasFinanceiros],
+  ['/assinaturas', AssinaturasPage],
   ['/fechamento', FechamentoMensal], ['/planejador-dividas', PlanejadorDividas],
   ['/familia', AlmeidaFamilia], ['/planos', Planos], ['/acessos', Acessos],
   ['/ambientes', Ambientes], ['/admin/planos', AdminPlanos],
@@ -548,10 +549,11 @@ function Rotas() {
                 <Route path="/planos/meu" element={<MeuPlanoFinanceiro />} />
 
                 {/* Novas funcionalidades */}
-                {/* Saúde Financeira agora é seção do Custo de Vida; Reserva, seção de Metas */}
-                <Route path="/saude-financeira" element={<Navigate to="/custo-de-vida#saude-financeira" replace />} />
+                {/* Saúde financeira agora é o diagnóstico do Custo de vida (link antigo preservado) */}
+                <Route path="/saude-financeira" element={<Navigate to="/custo-de-vida#diagnostico" replace />} />
                 <Route path="/alertas" element={<AlertasFinanceiros />} />
                 <Route path="/assinaturas" element={<AssinaturasPage />} />
+                {/* Reserva de emergência agora é o card prioritário de Metas (link antigo preservado) */}
                 <Route path="/reserva-emergencia" element={<Navigate to="/metas#reserva-emergencia" replace />} />
                 <Route path="/fechamento" element={<FechamentoMensal />} />
                 <Route path="/planejador-dividas" element={<PlanejadorDividas />} />
