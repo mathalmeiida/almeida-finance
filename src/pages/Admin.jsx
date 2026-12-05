@@ -37,7 +37,8 @@ import './admin/AdminPro.css'
 import FichaCliente, { MeusClientes } from './admin/FichaCliente'
 import AdminFeedbacks from './admin/AdminFeedbacks'
 import { progressoConfiguracao, situacaoTeste, planoEfetivo, indicadoresUsuarios } from '../lib/adminUsuarios'
-import AdminPlanosFinanceiros from './admin/AdminPlanosFinanceiros'
+import { AbaPlanos } from './admin/AdminAgenda'
+import PerfilCliente from './admin/PerfilCliente'
   // Rótulo do status de acesso de consultoria de um cliente (visão do consultor).
 function BadgeAcessoConsultoria({ status }) {
 
@@ -449,7 +450,7 @@ export default function Admin() {
 
   const { usuarios, carregando, erro, metricas, desativar, reativar, reiniciarOnboarding, prorrogarTeste, encerrarTeste, concederPermanente } = useAdminUsuarios()
   // Interesses de consultoria — FONTE ÚNICA, compartilhada com a aba  // Consultorias (via props). Assim o badge e a lista usam o MESMO array:  // mudar o status atualiza o indicador na hora, sem precisar recarregar.
-  const { interesses, carregando: carregandoInteresses, erro: erroInteresses, atualizarStatus } = useConsultoriaInteresses()
+  const { interesses, carregando: carregandoInteresses, erro: erroInteresses, atualizarStatus, recarregar: recarregarInteresses } = useConsultoriaInteresses()
 
   const novasSolicitacoes = interesses.filter(i => i.status === 'novo').length
   // Feedbacks — fonte única compartilhada com a aba Feedbacks (badge + lista).
@@ -768,24 +769,29 @@ export default function Admin() {
         {aba === 'visao' && <VisaoAdmin usuarios={usuarios} metricas={metricas} carregando={carregando} erro={erro} statusPorCliente={statusPorCliente} carregandoAcessos={carregandoAcessos} erroAcessos={erroAcessos} novasSolicitacoes={(carregandoInteresses || erroInteresses) ? null : novasSolicitacoes} novosFeedbacks={(carregandoFeedbacks || erroFeedbacks) ? null : novosFeedbacks} setAba={setAba} analisar={u => {setErroAcao('');setFichaAlvo(u);setAba('ficha')}} erroAcao={erroAcao}/>}
 
         {aba === 'clientes' && <MeusClientes usuarios={usuarios} statusPorCliente={statusPorCliente} carregando={carregando || carregandoAcessos} erro={erro || erroAcessos} analisar={u=>{setErroAcao('');setFichaAlvo(u);setAba('ficha')}} solicitar={()=>setAba('usuarios')}/> }
-        {aba === 'planos_financeiros' && <AdminPlanosFinanceiros usuarios={usuarios} abrirCliente={u => { setErroAcao(''); setFichaAlvo(u); setAba('ficha') }} />}
+        {aba === 'planos_financeiros' && <section className="card"><AbaPlanos onAbrirCliente={id => { const u = usuarios.find(x => x.id === id); if (u) { setErroAcao(''); setFichaAlvo(u); setAba('ficha') } }} /></section>}
         {aba === 'ficha' && erroAcao && <p role="alert" className="card text-red-700">{erroAcao}</p>}
-        {aba === 'ficha' && fichaAlvo && <FichaCliente key={fichaAlvo.id} cliente={fichaAlvo} voltar={()=>setAba('clientes')} visualizar={visualizarComoCliente}/> }
+        {aba === 'ficha' && fichaAlvo && (
+          <PerfilCliente key={fichaAlvo.id} cliente={fichaAlvo} acesso={statusPorCliente[fichaAlvo.id]}
+            interesses={interesses.filter(i => i.usuario_id === fichaAlvo.id)}
+            voltar={() => setAba('clientes')} visualizar={visualizarComoCliente}
+            agendar={() => { const i = interesses.find(x => x.usuario_id === fichaAlvo.id); agendarInteresse(i || { usuario_id: fichaAlvo.id, nome: fichaAlvo.nome || fichaAlvo.email, whatsapp: '' }) }}
+            solicitarAcesso={() => abrirConsultoria(fichaAlvo, statusPorCliente[fichaAlvo.id])}
+            abrirAgenda={() => setAba('agenda')} />
+        )}
 
       {/* ── Aba: Consultorias ── (recebe a FONTE ÚNICA de interesses) */}
 
       {aba === 'consultorias' && (
 
         <AdminConsultorias
-
           interesses={interesses}
-
           carregando={carregandoInteresses}
-
           atualizarStatus={atualizarStatus}
-
           onAgendar={agendarInteresse}
-
+          usuarios={usuarios}
+          recarregar={recarregarInteresses}
+          onAbrirPerfil={u => { setErroAcao(''); setFichaAlvo(usuarios.find(x => x.id === u.id) || u); setAba('ficha') }}
         />
 
       )}

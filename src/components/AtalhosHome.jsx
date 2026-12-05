@@ -78,7 +78,7 @@ export default function AtalhosHome({ onAbrirModal, somenteLeitura = false, sang
   }
   function executar(a) { if (a.modal) onAbrirModal?.(a.modal); else if (a.rota) navigate(a.rota) }
   return (
-    <section aria-label="Atalhos" className={`relative ${sangria ? '-mx-4' : ''}`} data-testid="atalhos-home">
+    <section aria-label="Atalhos" className={`relative min-w-0 ${sangria ? '-mx-4 md:mx-0' : ''}`} data-testid="atalhos-home">
       <div className="relative">
         <div ref={trilhoRef}
           onPointerDown={iniciar} onPointerMove={mover} onPointerUp={finalizar}
@@ -86,7 +86,7 @@ export default function AtalhosHome({ onAbrirModal, somenteLeitura = false, sang
           onPointerLeave={e => { if (!gesto.current?.ativo) finalizar(e) }}
           onClickCapture={e => { if (bloquearClique.current && e.detail !== 0) { e.preventDefault(); e.stopPropagation(); bloquearClique.current = false } }}
           onDragStart={e => e.preventDefault()}
-          className={`flex ${grade ? 'gap-3' : 'gap-2'} overflow-x-auto py-1 snap-x snap-mandatory scrollbar-hide overscroll-x-contain select-none ${sangria ? 'px-4 scroll-px-4' : ''}`}
+          className={`flex ${grade ? 'gap-3' : 'gap-2'} overflow-x-auto py-1 snap-x snap-mandatory scrollbar-hide overscroll-x-contain select-none ${sangria ? 'px-4 scroll-px-4 md:px-0 md:scroll-px-0' : ''}`}
           style={{ scrollbarWidth: 'none', msOverflowStyle: 'none', WebkitOverflowScrolling: 'touch', touchAction: 'manipulation', cursor: arrastando ? 'grabbing' : estado.transborda ? 'grab' : undefined }} data-testid="atalhos-trilho">
           {itens.map(a => {
             const principal = a.id === 'gastar-hoje'
@@ -121,7 +121,7 @@ export default function AtalhosHome({ onAbrirModal, somenteLeitura = false, sang
         {estado.esquerda && <button type="button" onClick={() => rolar(-1)} aria-label="Ver atalhos anteriores" className="af-shortcut-seta hidden md:flex left-0" data-testid="atalhos-seta-esquerda"><ChevronLeft size={16} /></button>}
         {estado.direita && <button type="button" onClick={() => rolar(1)} aria-label="Ver mais atalhos" className="af-shortcut-seta hidden md:flex right-0" data-testid="atalhos-seta-direita"><ChevronRight size={16} /></button>}
       </div>
-      <div className={`flex items-center justify-between gap-3 mt-1 min-h-[20px] ${sangria ? 'px-4' : ''}`}>
+      <div className={`flex items-center justify-between gap-3 mt-1 min-h-[20px] ${sangria ? 'px-4 md:px-0' : ''}`}>
         <div className="flex items-center gap-2 min-w-0">
           {estado.transborda && <div className="flex items-center gap-1" aria-hidden="true" data-testid="atalhos-indicadores">{Array.from({ length: estado.paginas }).map((_,i) => <span key={i} className="af-shortcut-dot" data-ativo={i === estado.ativa ? 'true' : 'false'} />)}</div>}
           {estado.transborda && <span className="text-[10px] text-text-sec truncate" data-testid="atalhos-dica">Arraste para ver mais</span>}

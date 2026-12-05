@@ -2471,7 +2471,7 @@ const carregandoLimite = carregando
   }
 
   return (
-    <div className="af-home-premium w-full max-w-none min-w-0 flex flex-col gap-0 md:pb-0" style={variaveisHome}>
+    <div className="af-home-premium w-full max-w-none min-w-0 flex flex-col gap-0 md:pb-0 md:max-w-5xl md:mx-auto" style={variaveisHome}>
       <FundoCorpoHome cor={variaveisHome['--af-home-bg']} />
       <style>{`
         /* Home instalada: distribuir o conteúdo até a navegação, sem alterar o Safari. */
@@ -2511,25 +2511,12 @@ const carregandoLimite = carregando
           .af-home-premium .af-home-hero::before { content: ''; position: absolute; z-index: -1; pointer-events: none; inset: 0; border-radius: inherit; background: radial-gradient(ellipse at 100% -110%, var(--af-home-primary) 0%, transparent 57%); }
           .af-home-premium .af-home-greeting { font-size: 21px; color: var(--af-home-text) !important; }
           .af-home-premium .af-home-welcome { color: var(--af-home-muted); margin-top: 3px; }
-          .af-home-premium .af-home-desktop { gap: 16px !important; width: 100%; max-width: none !important; padding: 0 !important; margin: 0 !important; }
-          .af-home-premium .af-home-desktop .af-section-spacing { margin-top: 0 !important; margin-bottom: 0 !important; padding-top: 0 !important; padding-bottom: 0 !important; }
-          .af-home-premium .af-home-desktop .af-summary-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 14px !important; }
-          .af-home-premium .af-home-desktop .af-grid-2col { display: grid; grid-template-columns: minmax(0,1fr); gap: 16px !important; align-items: start; }
-          .af-home-premium .af-home-desktop .af-hcard, .af-home-premium .af-home-desktop .af-hcard-accent, .af-home-premium .af-home-desktop .af-side-section, .af-home-premium .af-home-desktop .af-cal-home { border-radius: 16px; padding: 16px; box-shadow: 0 5px 18px rgba(60,10,25,.07); min-width: 0; }
-          .af-home-premium .af-home-desktop .af-hcard, .af-home-premium .af-home-desktop .af-hcard-accent { min-height: 112px; }
-          .af-home-premium .af-home-desktop .af-hcard p.text-xl, .af-home-premium .af-home-desktop .af-hcard-accent p.text-xl { font-size: clamp(18px,1.6vw,26px); line-height: 1.25; overflow-wrap: anywhere; }
-          .af-home-premium .af-home-desktop .af-hcard.af-home-balance { background: linear-gradient(135deg,var(--af-home-primary),var(--af-home-dark)) !important; border-color: transparent !important; color: white !important; }
-          .af-home-premium .af-home-desktop .af-home-balance .af-ht2, .af-home-premium .af-home-desktop .af-home-balance p, .af-home-premium .af-home-desktop .af-home-balance button { color: white !important; }
-          .af-home-premium .af-home-desktop .af-side-section span[class*="D4A8B6"], .af-home-premium .af-home-desktop .af-side-section p[class*="D4A8B6"] { color: var(--af-home-muted) !important; }
-          .af-home-premium .af-home-desktop .af-home-month-balance { background: linear-gradient(135deg,var(--af-home-primary),var(--af-home-dark)); border-radius: 10px; padding: 10px 12px; margin-top: 8px; }
-          .af-home-premium .af-home-desktop .af-home-month-balance span, .af-home-premium .af-home-desktop .af-home-month-balance strong { color: #fff !important; }
-          .af-home-premium .af-home-desktop .af-home-goal-cta { display: inline-block; background: var(--af-home-primary); color: white !important; padding: 9px 15px; border-radius: 10px; font-weight: 600; }
-          .af-home-premium .af-home-desktop .af-home-shortcuts { margin: 0 !important; min-width: 0; }
-          .af-home-premium .af-home-desktop .af-cal-home .af-cal-day { border-radius: 9px; }
         }
-        @media (min-width: 1200px) {
-          .af-home-premium .af-home-desktop .af-summary-grid { grid-template-columns: repeat(4,minmax(0,1fr)); }
-          .af-home-premium .af-home-desktop .af-grid-2col { grid-template-columns: minmax(0,2fr) minmax(0,1fr); }
+        /* Computador: mesmo layout do app, com o calendário em destaque. */
+        @media (min-width: 768px) {
+          .af-home-premium .af-home-calendar-mobile button.af-home-calendar-day { min-height: 52px; }
+          .af-home-premium .af-home-calendar-mobile button.af-home-calendar-day span { font-size: 14px; }
+          .af-home-premium .af-home-decisoes > .af-home-decision-row { padding-left: 0; padding-right: 0; }
         }
       `}</style>
 
@@ -2592,11 +2579,11 @@ const carregandoLimite = carregando
       )}
 
       {/* ══════════════════════════════════════════════════════════════════════
-          LAYOUT MOBILE — Preservado (design aprovado)
+          LAYOUT ÚNICO — app, PWA e computador (no computador: 2 colunas, calendário em destaque)
           ══════════════════════════════════════════════════════════════════════ */}
-      <div className="af-home-mobile md:hidden flex flex-col gap-2.5 px-4">
+      <div className="af-home-mobile flex flex-col gap-2.5 px-4 md:px-0 md:grid md:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] md:gap-4 md:items-start">
         {/* Card vinho único - Saldo disponível + Limite diário */}
-        <div className="rounded-2xl p-4" style={{background: 'linear-gradient(135deg, #8B1538 0%, #6B0F2A 100%)'}}>
+        <div className="rounded-2xl p-4 md:col-span-2 md:p-5" style={{background: 'linear-gradient(135deg, #8B1538 0%, #6B0F2A 100%)'}}>
           <div className="grid grid-cols-[1fr_auto_1fr] gap-3 items-center">
             <div>
               <div className="flex items-center justify-between mb-1.5">
@@ -2661,7 +2648,7 @@ const carregandoLimite = carregando
           for(let i=1;i<=totalDias;i++) cels.push({dia:i,outro:false,iso:`${String(ano).padStart(4,'0')}-${String(mes+1).padStart(2,'0')}-${String(i).padStart(2,'0')}`})
           const resto=(7-(cels.length%7))%7; for(let i=1;i<=resto;i++) cels.push({dia:i,outro:true,iso:isoLocal(new Date(ano,mes+1,i))})
           return (
-            <div className="af-home-calendar-mobile bg-white rounded-2xl p-3 shadow-sm">
+            <div className="af-home-calendar-mobile bg-white rounded-2xl p-3 shadow-sm md:row-span-2 md:p-4">
               <div className="flex items-center justify-between mb-2">
                 <div className="flex items-center gap-2">
                   <CalendarDays size={18} style={{color: '#801D39'}} />
@@ -2726,10 +2713,10 @@ const carregandoLimite = carregando
         })()}
 
         {/* Atalhos — carrossel horizontal */}
-        <AtalhosHome onAbrirModal={abrirModalAtalho} somenteLeitura={somenteLeitura} sangria />
+        <div className="min-w-0"><AtalhosHome onAbrirModal={abrirModalAtalho} somenteLeitura={somenteLeitura} sangria /></div>
         
         {/* PLANEJE SUAS DECISÕES */}
-        <div className="af-home-decisoes py-2 pb-4">
+        <div className="af-home-decisoes py-2 pb-4 md:py-0 min-w-0">
           <div className="af-home-decision-row flex items-center justify-between mb-2 px-4">
             <h2 className="text-base font-bold text-gray-900">Planeje suas decisões</h2>
             <button 
@@ -2790,151 +2777,6 @@ const carregandoLimite = carregando
           <div className="flex items-center justify-center gap-1.5 mt-4">
             <div className="w-2 h-2 rounded-full" style={{background: '#801D39'}}></div>
             <div className="w-2 h-2 rounded-full bg-gray-300"></div>
-          </div>
-        </div>
-      </div>
-
-      {/* DESKTOP */}
-      {/* ══════════════════════════════════════════════════════════════════════
-          LAYOUT DESKTOP — Melhorado para telas grandes
-          Grid responsivo: 4 cols summary, 2 cols calendário+resumo, sidebar info
-          ══════════════════════════════════════════════════════════════════════ */}
-      <div className="hidden md:flex md:flex-col gap-3 af-container af-home-desktop">
-        {/* Atalhos — mesma faixa do mobile, com setas quando houver conteúdo oculto */}
-        <div className="af-home-shortcuts"><AtalhosHome onAbrirModal={abrirModalAtalho} somenteLeitura={somenteLeitura} modo="grade" /></div>
-        
-        {/* 4 cards responsivos de resumo — usa novo grid system */}
-        <div className="af-summary-grid af-section-spacing">
-          <div className="af-hcard af-home-balance">
-            <div className="flex items-center justify-between mb-2"><span className="af-ht2 flex items-center gap-2"><Wallet size={18}/> Saldo disponível</span>
-              <div className="flex items-center gap-2"><button type="button" aria-label="Mostrar ou ocultar valores" onClick={alternar} className="text-[#D4A8B6]">{ocultar?<EyeOff size={14}/>:<Eye size={14}/>}</button>{!somenteLeitura&&<button type="button" aria-label="Editar saldo" onClick={()=>setModalSaldo(true)} className="text-[#C4507A]"><Pencil size={13}/></button>}</div>
-            </div>
-            <p className="text-xl font-bold text-white">{carregando?'...':saldoConfigurado?exibirMoeda(saldoDisponivelAgora,ocultar):'Não configurado'}</p>
-          </div>
-          <div className="af-hcard">
-            <div className="flex items-center justify-between mb-2"><span className="af-ht2">Receitas (mês)</span><TrendingUp size={16} className="text-emerald-400"/></div>
-            <p className="text-xl font-bold text-white">{exibirMoeda(receitaMes,ocultar)}</p>
-            <button type="button" onClick={()=>navigate('/receitas')} className="af-hlink mt-2 block">Ver receitas →</button>
-          </div>
-          <div className="af-hcard">
-            <div className="flex items-center justify-between mb-2"><span className="af-ht2">Compromissos (mês)</span><TrendingDown size={16} className="text-rose-400"/></div>
-            <p className="text-xl font-bold text-white">{exibirMoeda(compromissosMes,ocultar)}</p>
-            <button type="button" onClick={()=>navigate('/despesas')} className="af-hlink mt-2 block">Ver despesas →</button>
-          </div>
-          {(() => {
-            const pct=limiteHoje>0?Math.min(100,Math.max(0,(gastosDeHoje/limiteHoje)*100)):0
-            const corPct=pct>=100?'#fca5a5':pct>=70?'#fdba74':'#F3C1D0'
-            return (
-              <button type="button" onClick={()=>setModalPlanejamento(true)} className="af-hcard-accent flex items-center justify-between gap-3 w-full text-left">
-                <div className="min-w-0"><span className="af-ht2 block mb-1">Limite diário recomendado</span><p className="text-xl font-bold text-white">{exibirMoeda(Math.max(0,limiteHoje),ocultar)}</p></div>
-                <div className="flex-shrink-0 text-right">
-                  <span className="block font-bold text-lg leading-none tabular-nums" style={{color:corPct}}>{Math.round(pct)}%</span>
-                  <span className="text-[11px] text-[#D4A8B6] leading-tight">utilizado hoje</span>
-                </div>
-              </button>
-            )
-          })()}
-        </div>
-
-        {/* Grid 2 colunas: Calendário (esquerda, maior) + Resumo lateral (direita) */}
-        <div className="af-grid-2col af-section-spacing">
-          {/* Calendário */}
-          {(() => {
-            const ano=mesCalendarioHome.getFullYear(),mes=mesCalendarioHome.getMonth()
-            const hoje2=new Date();hoje2.setHours(0,0,0,0)
-            const nomeMes=mesCalendarioHome.toLocaleDateString('pt-BR',{month:'long',year:'numeric'})
-            const offset=(new Date(ano,mes,1).getDay()+6)%7,totalDias=new Date(ano,mes+1,0).getDate()
-            const dotsMapa={}; const addDot=(iso,cor)=>{if(!dotsMapa[iso])dotsMapa[iso]=new Set();dotsMapa[iso].add(cor)}
-            ;(receitasCalendario||[]).forEach(r=>r.data&&addDot(r.data,'#22c55e'))
-            ;(despesasCalendario||[]).forEach(d=>d.data&&addDot(d.data,'#ef4444'))
-            ;(cartoes||[]).forEach(c=>{if(!c.dia_vencimento)return;addDot(isoLocal(dataNoMes(ano,mes,c.dia_vencimento)),'#eab308')})
-            ;(proximos7Dias||[]).forEach(p=>{if(p.diffDias>=1){const d=new Date(hoje2);d.setDate(d.getDate()+p.diffDias);addDot(isoLocal(d),'#a855f7')}})
-            const hojeISO2=isoLocal(hoje2),prev=new Date(ano,mes,0).getDate()
-            const cels=[];for(let i=offset-1;i>=0;i--)cels.push({dia:prev-i,outro:true,iso:isoLocal(new Date(ano,mes-1,prev-i))})
-            for(let i=1;i<=totalDias;i++)cels.push({dia:i,outro:false,iso:`${String(ano).padStart(4,'0')}-${String(mes+1).padStart(2,'0')}-${String(i).padStart(2,'0')}`})
-            const resto=(7-(cels.length%7))%7;for(let i=1;i<=resto;i++)cels.push({dia:i,outro:true,iso:isoLocal(new Date(ano,mes+1,i))})
-            return (
-              <div className="af-cal-home af-calendar-wrapper flex flex-col" style={{minHeight:'clamp(340px, 46vh, 460px)',...(calEscuro ? {'--af-home-light':'#21121F','--af-home-panel':'#2B171F','--af-home-border':'#502838'} : {'--af-home-light':'#FFFFFF','--af-home-panel':'#FFF5F7','--af-home-border':'#E5BAC4'})}}>
-                <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-                  <div className="flex items-center gap-2"><CalendarDays size={18} className="text-[#C4507A]"/><span className={`font-semibold ${calEscuro ? 'text-white' : 'text-[#25141B]'}`}>Calendário financeiro</span></div>
-                  <div className="flex items-center gap-2">
-                    <button type="button" aria-label="Mês anterior" onClick={()=>setMesCalendarioHome(new Date(ano,mes-1,1,12))} className={`w-7 h-7 rounded-lg flex items-center justify-center hover:bg-[#3d1528] ${calEscuro?'text-[#D4A8B6]':'text-[#643F4F]'}`}><ChevronLeft size={16}/></button>
-                    <span className={`text-sm capitalize min-w-[140px] text-center ${calEscuro?'text-[#D4A8B6]':'text-[#643F4F]'}`}>{nomeMes}</span>
-                    <button type="button" aria-label="Próximo mês" onClick={()=>setMesCalendarioHome(new Date(ano,mes+1,1,12))} className={`w-7 h-7 rounded-lg flex items-center justify-center hover:bg-[#3d1528] ${calEscuro?'text-[#D4A8B6]':'text-[#643F4F]'}`}><ChevronRight size={16}/></button>
-                    {!somenteLeitura&&<button type="button" onClick={()=>{setDataGastoCalendario(null);setModalGasto(true)}} className="ml-2 flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-sm font-semibold text-white" style={{background:'#C4507A'}}><Plus size={14}/> Adicionar</button>}
-                  </div>
-                </div>
-                <div className="grid grid-cols-7 gap-1 mb-1">{['Seg','Ter','Qua','Qui','Sex','Sáb','Dom'].map(d=><span key={d} className={`text-center text-xs ${calEscuro?'text-[#D4A8B6]':'text-[#643F4F]'}`}>{d}</span>)}</div>
-                <div className="grid grid-cols-7 gap-1 flex-1">
-                  {cels.map((c,i)=>{
-                    const isHoje=c.iso===hojeISO2,dots=dotsMapa[c.iso]?[...dotsMapa[c.iso]]:[]
-                    return <button key={i} type="button" onClick={()=>!c.outro&&setModalCalendario(true)} className={`af-cal-day${isHoje?' hoje':''}${c.outro?' outro-mes':''}`} style={{minHeight:52}}>
-                      <span className={`text-sm font-semibold ${isHoje?'text-white':c.outro?'text-[#6b3050]':calEscuro?'text-[#FAF7F8]':'text-[#25141B]'}`}>{c.dia}</span>
-                      {dots.length>0&&<div className="af-cal-dots mt-1">{dots.slice(0,4).map((cor,di)=><span key={di} className="af-cal-dot" style={{background:cor}}/>)}</div>}
-                    </button>
-                  })}
-                </div>
-                <div className={`flex flex-wrap items-center gap-x-4 gap-y-1 mt-3 pt-3 border-t ${calEscuro?'border-[#3d1528]':'border-[#E5BAC4]'}`}>
-                  {[['#22c55e','Receita'],['#ef4444','Despesa'],['#eab308','Fatura'],['#a855f7','Planejado']].map(([cor,label])=>(
-                    <span key={label} className={`flex items-center gap-1.5 text-xs ${calEscuro?'text-[#D4A8B6]':'text-[#643F4F]'}`}><span className="w-2.5 h-2.5 rounded-full" style={{background:cor}}/>{label}</span>
-                  ))}
-                </div>
-              </div>
-            )
-          })()}
-
-          {/* Coluna lateral */}
-          <div className="flex flex-col gap-3">
-            <div className="af-side-section">
-              <div className="flex items-center gap-2 mb-3"><BarChart2 size={16} className="text-[#C4507A]"/><span className="font-semibold text-white text-sm">Resumo do mês</span></div>
-              <div className="af-side-item"><span className="flex items-center gap-2 text-sm text-[#D4A8B6]"><TrendingUp size={13} className="text-emerald-400"/> Receitas</span><strong className="text-sm text-emerald-400">{exibirMoeda(receitaMes,ocultar)}</strong></div>
-              <div className="af-side-item"><span className="flex items-center gap-2 text-sm text-[#D4A8B6]"><TrendingDown size={13} className="text-rose-400"/> Despesas</span><strong className="text-sm text-rose-400">{exibirMoeda(compromissosMes,ocultar)}</strong></div>
-              <div className="af-side-item af-home-month-balance"><span className="text-sm text-[#D4A8B6]">Saldo do mês</span><strong className={`text-sm ${(receitaMes-compromissosMes)>=0?'text-white':'text-rose-400'}`}>{exibirMoeda(receitaMes-compromissosMes,ocultar)}</strong></div>
-            </div>
-            <div className="af-side-section">
-              <div className="flex items-center justify-between mb-3">
-                <div className="flex items-center gap-2"><CalendarClock size={16} className="text-[#C4507A]"/><span className="font-semibold text-white text-sm">Próximos lançamentos</span></div>
-                <button type="button" onClick={()=>navigate('/projecao')} className="af-hlink">Ver todos →</button>
-              </div>
-              {proximos7Dias.length===0?<p className="text-xs text-[#D4A8B6]">Nenhum lançamento nos próximos 7 dias.</p>
-                :proximos7Dias.slice(0,4).map(item=>(
-                  <div key={item.id} className="af-side-item">
-                    <div className="min-w-0"><p className="text-sm text-white truncate">{item.descricao}</p><p className="text-xs text-[#D4A8B6]">{item.dataVencimento}</p></div>
-                    <strong className="text-sm text-white shrink-0">{exibirMoeda(item.valor,ocultar)}</strong>
-                  </div>
-                ))}
-            </div>
-            {/* Metas financeiras — até 2 prioritárias com barras de progresso */}
-            <div className="af-side-section">
-              <div className="flex items-center justify-between mb-3">
-                <div className="flex items-center gap-2"><Target size={16} className="text-[#C4507A]"/><span className="font-semibold text-white text-sm">Minhas metas</span></div>
-                <button type="button" onClick={()=>navigate('/metas')} className="af-hlink">Ver metas →</button>
-              </div>
-              {metasUsuario && metasUsuario.length > 0 ? (
-                <div className="space-y-3">
-                  {metasUsuario.slice(0, 2).map(m => {
-                    // Coluna real da tabela metas é valor_desejado (valor_alvo é das
-                    // metas da família); antes o card mostrava sempre 0%.
-                    const progresso = Math.round(progressoMeta(m.valor_atual, m.valor_desejado).percentual)
-                    return (
-                      <div key={m.id}>
-                        <div className="flex items-center justify-between mb-1">
-                          <span className="text-sm text-[#D4A8B6]">{m.nome}</span>
-                          <strong className="text-sm text-white">{exibirMoeda(m.valor_atual, ocultar)}</strong>
-                        </div>
-                        <div className="af-progress-bar"><div className="af-progress-fill" style={{width:`${progresso}%`}}/></div>
-                        <p className="text-xs text-[#D4A8B6] mt-1">{progresso}% de {exibirMoeda(m.valor_desejado, ocultar)}</p>
-                      </div>
-                    )
-                  })}
-                </div>
-              ) : (
-                <div className="text-center py-2">
-                  <p className="text-xs text-[#D4A8B6] mb-2">Nenhuma meta configurada.</p>
-                  <button type="button" onClick={()=>navigate('/metas')} className="text-xs af-hlink af-home-goal-cta">Criar minha primeira meta</button>
-                </div>
-              )}
-            </div>
           </div>
         </div>
       </div>

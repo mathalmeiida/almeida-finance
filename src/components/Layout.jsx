@@ -435,7 +435,7 @@ export default function Layout({ children }) {
         {/* Conteúdo da página. No mobile reserva espaço para a barra inferior.
             IMPORTANTE: usa flex-1 para esticar até o fim disponível sem forçar altura
             adicional. O padding pb-mobilenav já garante o espaço para o menu. */}
-        <main className="flex-1 min-w-0 w-full max-w-none px-4 pt-1 pb-mobilenav md:px-6 md:pt-5 md:pb-8 xl:px-8">
+        <main className="flex-1 min-w-0 w-full max-w-none px-4 pt-1 pb-mobilenav md:px-6 md:pt-5 md:pb-8 xl:px-8 2xl:max-w-7xl 2xl:mx-auto">
           <Suspense fallback={<RotaFallback />}>
             {restaurando ? <RotaFallback /> : children}
           </Suspense>

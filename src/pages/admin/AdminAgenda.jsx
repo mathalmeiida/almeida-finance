@@ -25,14 +25,14 @@ import { supabase } from '../../lib/supabase'
 const DIAS_SEMANA = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado']
 const ABAS = [
   { id: 'agenda', label: 'Agenda', icone: CalendarDays },
-  { id: 'planos', label: 'Planos financeiros', icone: ClipboardList },
   { id: 'disponibilidade', label: 'Disponibilidade', icone: Clock },
   { id: 'bloqueios', label: 'Bloqueios', icone: CalendarClock },
   { id: 'avisos', label: 'Avisos', icone: Bell },
 ]
 const FILTROS = [
   { id: 'proximos', label: 'Próximos' }, { id: 'pendentes', label: 'A confirmar' },
-  { id: 'hoje', label: 'Hoje' }, { id: 'historico', label: 'Histórico' },
+  { id: 'hoje', label: 'Hoje' }, { id: 'concluidos', label: 'Concluídos' },
+  { id: 'cancelados', label: 'Cancelados' }, { id: 'historico', label: 'Histórico' },
 ]
 // Rota declarada em App.jsx: /admin/planos/editar/:id
 const rotaEditarPlano = id => `/admin/planos/editar/${encodeURIComponent(id)}`
@@ -218,6 +218,8 @@ function AbaAgenda({ ag, onAbrir, onNovo }) {
     const futuro = a => (inicioAgendamento(a)?.getTime() || 0) + ((a.duracao_minutos || 60) + 60) * 60000 >= agora
     if (filtro === 'pendentes') return ativos.filter(a => a.status === 'pendente' && futuro(a))
     if (filtro === 'hoje') return ag.agendamentos.filter(a => a.data === hoje && a.status !== 'reagendado')
+    if (filtro === 'concluidos') return ag.agendamentos.filter(a => a.status === 'concluido').reverse()
+    if (filtro === 'cancelados') return ag.agendamentos.filter(a => a.status === 'cancelado').reverse()
     if (filtro === 'historico') return ag.agendamentos.filter(a => a.status !== 'reagendado' && (!STATUS_ATIVOS.includes(a.status) || !futuro(a))).reverse()
     return ativos.filter(futuro)
   }, [ag.agendamentos, filtro, hoje, agora])
@@ -227,13 +229,14 @@ function AbaAgenda({ ag, onAbrir, onNovo }) {
     hoje: ag.agendamentos.filter(a => a.data === hoje && STATUS_ATIVOS.includes(a.status)).length,
     confirmadas: ag.agendamentos.filter(a => a.status === 'confirmado' && a.data >= hoje).length,
     concluidas: ag.agendamentos.filter(a => a.status === 'concluido').length,
+    canceladas: ag.agendamentos.filter(a => a.status === 'cancelado').length,
   }
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {[['A confirmar', contagem.pendentes], ['Hoje', contagem.hoje], ['Confirmadas', contagem.confirmadas], ['Concluídas', contagem.concluidas]].map(([r, v]) => (
-          <div key={r} className="rounded-xl border border-gray-100 bg-white p-3"><p className="text-xs text-gray-500">{r}</p><p className="text-xl font-extrabold text-gray-900">{v}</p></div>
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+        {[['Hoje', contagem.hoje, 'hoje'], ['A confirmar', contagem.pendentes, 'pendentes'], ['Próximos confirmados', contagem.confirmadas, 'proximos'], ['Concluídos', contagem.concluidas, 'concluidos'], ['Cancelados', contagem.canceladas, 'cancelados']].map(([r, v, id]) => (
+          <button type="button" key={r} onClick={() => setFiltro(id)} className={`rounded-xl border bg-white p-3 text-left ${filtro === id ? 'border-marca/40' : 'border-gray-100'}`}><p className="text-xs text-gray-500">{r}</p><p className="text-xl font-extrabold text-gray-900 tabular-nums">{v}</p></button>
         ))}
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -348,9 +351,13 @@ function AbaBloqueios() {
   )
 }
 
-function AbaPlanos() {
+// Área única de planos financeiros (menu "Planos financeiros" da Central e
+// perfil do cliente). clienteId: restringe a um cliente.
+export function AbaPlanos({ clienteId = null, onAbrirCliente }) {
   const navigate = useNavigate()
   const gestao = useGestaoPlanos()
+  const [busca, setBusca] = useState('')
+  const [filtroStatus, setFiltroStatus] = useState('todos')
   const [planos, setPlanos] = useState([])
   const [nomes, setNomes] = useState({})
   const [carregando, setCarregando] = useState(true)
@@ -359,7 +366,7 @@ function AbaPlanos() {
   async function carregar() {
     setCarregando(true); setErro('')
     try {
-      const lista = await gestao.listar()
+      const lista = await gestao.listar(clienteId ? { clienteId } : {})
       setPlanos(lista)
       const ids = [...new Set(lista.map(p => p.cliente_id))]
       if (ids.length) {
@@ -372,29 +379,55 @@ function AbaPlanos() {
 
   async function acao(fn) { setErro(''); try { await fn(); await carregar() } catch (e) { setErro(traduzirErro(e)) } }
 
+  const contar = s => planos.filter(p => p.status === s).length
+  const tarefasPendentes = planos.filter(p => p.status === 'ativo')
+    .reduce((s, p) => s + (p.plano_objetivos || []).filter(o => o.tipo === 'tarefa' && !o.concluido_em).length, 0)
+  const termo = busca.trim().toLocaleLowerCase('pt-BR')
+  const visiveis = planos.filter(p => (filtroStatus === 'todos' || p.status === filtroStatus)
+    && (!termo || `${p.titulo || ''} ${nomes[p.cliente_id] || ''}`.toLocaleLowerCase('pt-BR').includes(termo)))
+  const novoPlano = clienteId ? `/admin/planos/criar?cliente=${encodeURIComponent(clienteId)}` : '/admin/planos/criar'
+
   return (
-    <div className="space-y-4">
+    <div className="space-y-4" data-testid="planos-financeiros">
+      {!clienteId && (
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          {[['Ativos', contar('ativo')], ['Em elaboração', contar('rascunho')], ['Concluídos', contar('concluido')], ['Tarefas pendentes', tarefasPendentes]].map(([r, v]) => (
+            <div key={r} className="rounded-xl border border-gray-100 bg-white p-3"><p className="text-xs text-gray-500">{r}</p><p className="text-xl font-extrabold text-gray-900 tabular-nums">{v}</p></div>
+          ))}
+        </div>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm text-gray-600">Planos personalizados publicados para os clientes. Cada cliente tem um plano ativo por vez.</p>
-        <button type="button" className="btn-primary inline-flex items-center gap-1.5" onClick={() => navigate('/admin/planos/criar')}><Plus size={16} /> Novo plano</button>
+        {clienteId ? <p className="text-sm text-gray-600">Planos deste cliente. Um plano ativo por vez.</p> : (
+          <div className="flex flex-1 flex-wrap gap-2">
+            <input className="input min-w-0 flex-1 sm:max-w-xs" placeholder="Buscar cliente ou título" aria-label="Buscar plano" value={busca} onChange={e => setBusca(e.target.value)} />
+            <select className="input w-auto" aria-label="Filtrar status do plano" value={filtroStatus} onChange={e => setFiltroStatus(e.target.value)}>
+              <option value="todos">Todos</option><option value="ativo">Ativos</option><option value="rascunho">Em elaboração</option><option value="concluido">Concluídos</option>
+            </select>
+          </div>
+        )}
+        <button type="button" className="btn-primary inline-flex items-center gap-1.5" onClick={() => navigate(novoPlano)}><Plus size={16} /> Novo plano</button>
       </div>
       {erro && <Aviso>{erro}</Aviso>}
-      {carregando ? <Carregando /> : !planos.length ? <EstadoVazio icone={ClipboardList} titulo="Nenhum plano criado" texto="Crie um plano a partir de uma consultoria concluída." /> : (
+      {carregando ? <Carregando /> : !visiveis.length ? <EstadoVazio icone={ClipboardList} titulo="Nenhum plano encontrado" texto="Crie um plano a partir de uma consultoria concluída." /> : (
         <ul className="space-y-2">
-          {planos.map(p => {
+          {visiveis.map(p => {
             const st = STATUS_PLANO[p.status] || STATUS_PLANO.rascunho
             const tarefas = (p.plano_objetivos || []).filter(o => o.tipo === 'tarefa')
+            const objetivos = p.plano_objetivos || []
+            const feitos = objetivos.filter(o => o.concluido_em).length
             return (
               <li key={p.id} className="rounded-xl border border-gray-100 bg-white p-4">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div className="min-w-0">
                     <p className="text-sm font-semibold text-gray-900">{p.titulo}</p>
-                    <p className="text-xs text-gray-500">{nomes[p.cliente_id] || 'Cliente'} · {(p.plano_objetivos || []).length} objetivos · {tarefas.filter(t => t.concluido_em).length}/{tarefas.length} tarefas concluídas</p>
+                    <p className="text-xs text-gray-500">{nomes[p.cliente_id] || 'Cliente'} · {objetivos.length} objetivos · {tarefas.filter(t => t.concluido_em).length}/{tarefas.length} tarefas concluídas{p.data_fim ? ` · revisão ${formatarDataCurta(p.data_fim)}` : ''}</p>
+                    {objetivos.length > 0 && <span className="mt-2 block h-1.5 w-32 overflow-hidden rounded-full bg-gray-100"><span className="block h-full rounded-full bg-marca" style={{ width: `${Math.round((feitos / objetivos.length) * 100)}%` }} /></span>}
                   </div>
                   <Chip classe={st.classe}>{st.label}</Chip>
                 </div>
                 <div className="mt-3 flex flex-wrap gap-2">
                   <Link to={rotaEditarPlano(p.id)} className="btn-secondary">Editar</Link>
+                  {onAbrirCliente && !clienteId && <button type="button" className="btn-secondary" onClick={() => onAbrirCliente(p.cliente_id)}>Perfil do cliente</button>}
                   {p.status === 'rascunho' && <button type="button" className="btn-primary" onClick={() => acao(() => gestao.publicar(p.id))}>Publicar</button>}
                   {p.status === 'ativo' && <button type="button" className="btn-secondary" onClick={() => acao(() => gestao.alterarStatus(p.id, 'concluido'))}>Marcar concluído</button>}
                   {p.status === 'rascunho' && <button type="button" className="rounded-xl px-3 py-2 text-sm font-semibold text-red-700 hover:bg-red-50" onClick={() => { if (window.confirm('Excluir este rascunho?')) acao(() => gestao.excluirRascunho(p.id)) }}>Excluir</button>}
@@ -412,6 +445,7 @@ function AbaPlanos() {
 export default function AdminAgenda({ interesseParaAgendar = null, onConsumido }) {
   const { ehAdmin } = useAuth()
   const { pathname } = useLocation()
+  const navigate = useNavigate()
   const paginaPropria = pathname === '/admin/agenda'
   const ag = useAgendamentos({ todos: true })
   const avisos = useNotificacoesConsultoria()
@@ -450,14 +484,13 @@ export default function AdminAgenda({ interesseParaAgendar = null, onConsumido }
 
       <section className={`${painel} p-4 sm:p-5`}>
         {aba === 'agenda' && <AbaAgenda ag={ag} onAbrir={a => setAbertoId(a.id)} onNovo={() => setNovo({ interesse: null })} />}
-        {aba === 'planos' && <AbaPlanos />}
         {aba === 'disponibilidade' && <AbaDisponibilidade />}
         {aba === 'bloqueios' && <AbaBloqueios />}
         {aba === 'avisos' && (
           <div className="space-y-2">
             {avisos.naoLidas > 0 && <div className="flex justify-end"><button type="button" className="btn-secondary" onClick={() => avisos.marcarLidas()}>Marcar todos como lidos</button></div>}
             <ListaNotificacoes notificacoes={avisos.notificacoes} onMarcarLidas={avisos.marcarLidas}
-              onAbrir={n => { if (n.agendamento_id) { setAba('agenda'); setAbertoId(n.agendamento_id) } else if (n.plano_id) setAba('planos') }} />
+              onAbrir={n => { if (n.agendamento_id) { setAba('agenda'); setAbertoId(n.agendamento_id) } else if (n.plano_id) navigate(rotaEditarPlano(n.plano_id)) }} />
           </div>
         )}
       </section>
