@@ -18,7 +18,7 @@
     "test:familia": "node tests/familia-organizacao.test.mjs && node tests/familia-compartilhamento.test.mjs && node supabase/tests/familia-dev.mjs",
     "test:custo-de-vida": "node tests/custo-de-vida.test.mjs",
     "test:financeiro": "node tests/cenarios-financeiros.test.mjs",
-    "test:migrations": "node supabase/tests/simular-migrations.mjs && node supabase/tests/compras-cartao-producao.mjs && node supabase/tests/ambientes-notificacoes.mjs && node supabase/tests/consultoria-central.mjs && node supabase/tests/rollback-consultoria-preserva.mjs",
+    "test:migrations": "node supabase/tests/simular-migrations.mjs && node supabase/tests/compras-cartao-producao.mjs && node supabase/tests/ambientes-notificacoes.mjs && node supabase/tests/consultoria-central.mjs && node supabase/tests/rollback-consultoria-preserva.mjs && node supabase/tests/consultoria-complementares.mjs",
     "test:migrations:auditoria": "node supabase/tests/auditoria-migrations.mjs",
     "test:rls:estatico": "node supabase/tests/analisar-rls-estatico.mjs",
     "verificar:codigo": "node tests/ferramentas/verificar-codigo.mjs",

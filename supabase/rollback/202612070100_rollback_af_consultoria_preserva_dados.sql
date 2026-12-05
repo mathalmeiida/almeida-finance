@@ -7,8 +7,8 @@
 --     planos, objetivos, notas, notificações, disponibilidade e bloqueios;
 --   • MANTÉM a validação de conflito de horário (protege a agenda do consultor).
 -- O consultor (admin) continua lendo e editando tudo pelas policies existentes.
--- Para reativar: reaplicar 202612070101 e 202612070102 (idempotentes; os GRANTs
--- e gatilhos voltam). Para remoção definitiva (só DEV, com backup):
+-- Para reativar: reaplicar 202612070101, 0102, 0103 e 0104, nessa ordem
+-- (idempotentes; os GRANTs, gatilhos e o horário de silêncio voltam). Para remoção definitiva (só DEV, com backup):
 -- 202612070101_rollback_af_consultoria_DESTRUTIVO_DEV.sql.
 -- Idempotente: pode rodar mais de uma vez.
 BEGIN;
