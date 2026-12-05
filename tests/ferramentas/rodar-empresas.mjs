@@ -14,7 +14,7 @@ const npx = process.platform === 'win32' ? 'npx.cmd' : 'npx'
 const GRUPOS = {
   codigo: [['verificar-codigo', node, ['tests/ferramentas/verificar-codigo.mjs']], ['verificar-rotas', node, ['tests/ferramentas/verificar-rotas.mjs']]],
   unit: ['empresa-financeiro', 'empresa-inteligencia', 'financas-compartilhadas', 'sem-graficos', 'sem-segredos', 'rls-estatico', 'campos-resumo', 'erros-amigaveis', 'motor-financeiro'].map(t => [t, node, [`tests/${t}.test.mjs`]]),
-  banco: [['empresas-completo (PGlite)', node, ['supabase/tests/empresas-completo.mjs']], ['ambientes-notificacoes (PGlite)', node, ['supabase/tests/ambientes-notificacoes.mjs']]],
+  banco: [['empresas-completo (PGlite)', node, ['supabase/tests/empresas-completo.mjs']], ['empresas-v4 (PGlite)', node, ['supabase/tests/empresas-v4.mjs']], ['ambientes-notificacoes (PGlite)', node, ['supabase/tests/ambientes-notificacoes.mjs']]],
   build: [['vite build', npx, ['vite', 'build', '--outDir', '.build-empresas', '--emptyOutDir'], { VITE_SUPABASE_URL: 'https://gxfcfpdwyjqcrfssxgbi.supabase.co', VITE_SUPABASE_ANON_KEY: 'chave-simulada-sem-acesso' }]],
   e2e: [['playwright empresas', npx, ['playwright', 'test', '-c', 'playwright.empresas.config.js', '--reporter=line']]],
 }
