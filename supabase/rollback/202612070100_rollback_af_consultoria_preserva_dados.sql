@@ -63,6 +63,18 @@ BEGIN
   END LOOP;
 END $$;
 
+-- 4. Front anterior: volta a aceitar o status legado 'agendado' (nenhuma linha é
+--    regravada). Ao reativar, 202612070101 converte 'agendado' em 'confirmado'
+--    e restaura a CHECK estrita.
+DO $$
+BEGIN
+  IF to_regclass('public.agendamentos') IS NOT NULL THEN
+    ALTER TABLE public.agendamentos DROP CONSTRAINT IF EXISTS agendamentos_status_check;
+    ALTER TABLE public.agendamentos ADD CONSTRAINT agendamentos_status_check CHECK (status IN
+      ('agendado','pendente','confirmado','em_andamento','concluido','cancelado','reagendado'));
+  END IF;
+END $$;
+
 COMMIT;
 NOTIFY pgrst, 'reload schema';
 

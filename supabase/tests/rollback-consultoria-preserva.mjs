@@ -81,10 +81,9 @@ r = await como(A, `SELECT count(*)::int n FROM public.agendamentos`)
 ok('cliente continua vendo só os próprios agendamentos', !r.erro && r.rows[0].n === antes.ag, r.erro || JSON.stringify(r.rows))
 r = await como(ADM, `INSERT INTO public.agendamentos (nome, data, horario, status) VALUES ('Pelo consultor', $1, '09:00', 'confirmado') RETURNING id`, [dia(6)])
 ok('consultor continua gravando com os status novos', !r.erro, r.erro)
-// Front da main (antes da Consultoria) grava status 'agendado': a CHECK nova recusa.
+// Front da main (antes da Consultoria) grava status 'agendado': o rollback volta a aceitá-lo (C12).
 r = await como(ADM, `INSERT INTO public.agendamentos (nome, data, horario, status) VALUES ('Front antigo', $1, '10:00', 'agendado')`, [dia(6)])
-if (r.erro) achado('front anterior (status "agendado") é recusado depois do rollback: voltar o front exige também relaxar a CHECK (ver C6)', `→ ${r.erro.split('\n')[0]}`)
-else console.log('INFO — status "agendado" aceito depois do rollback')
+ok('front anterior grava status "agendado" depois do rollback (C12)', !r.erro, r.erro)
 
 console.log('\n# reativação')
 for (const m of NOVAS) {
@@ -92,6 +91,7 @@ for (const m of NOVAS) {
 }
 r = await como(A, `SELECT public.af_cons_agendar('outros', $1, '09:00', NULL) AS id`, [dia(7)])
 ok('RPC volta a funcionar', !r.erro, r.erro)
+ok('reativação converte "agendado" em "confirmado"', (await db.query(`SELECT status FROM public.agendamentos WHERE nome = 'Front antigo'`)).rows[0]?.status === 'confirmado')
 const fim = await contar()
 ok('dados anteriores preservados depois da reativação', fim.pl === antes.pl && fim.ob === antes.ob && fim.nt === antes.nt && fim.ag >= antes.ag + 2, JSON.stringify(fim))
 
