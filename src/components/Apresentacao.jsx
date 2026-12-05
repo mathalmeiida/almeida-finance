@@ -1,114 +1,246 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowRight, ChevronLeft, ChevronRight, CalendarDays, Wallet, CreditCard, Target, TrendingUp, ShieldCheck, ShoppingCart, Sparkles, CheckCircle2, PiggyBank } from 'lucide-react'
+import { ArrowRight, ChevronLeft, ChevronRight, Pause, Play } from 'lucide-react'
+
+// Apresentação comercial do Almeida Finance: carrossel automático de seis telas.
+// - Tempo de cada tela em DURACOES (a última fica aberta, sem avanço automático).
+// - Qualquer navegação manual (gesto, setas, indicadores, teclado) pausa a reprodução;
+//   o botão Pausar/Reproduzir alterna a qualquer momento.
+// - Com "reduzir movimento" no sistema, a reprodução começa pausada e as transições
+//   viram troca simples de opacidade.
+// - Capturas: telas reais do app com contas demonstrativas (ver public/branding/apresentacao/LEIA-ME.md).
+//
+// Props (mesmas da versão anterior):
+//   onComecar + onEntrar → modo público (antes do login): "Criar minha conta" e "Já tenho uma conta".
+//   aoConcluir           → modo interno (onboarding / rever apresentação).
+//   rodapeCustom         → substitui o botão final no modo interno.
+
+const LOGO = '/branding/almeida-finance-logo.png?v=3'
+const LEGENDA = 'Tela real do app • dados de demonstração'
 
 const TELAS = [
-  { id: 'capa', titulo: 'Seu dinheiro. Seu controle.', destaque: 'Seu futuro.', texto: 'Organize suas finanças, acompanhe seu patrimônio e planeje suas próximas conquistas em um só lugar.', beneficios: [[Wallet,'Controle completo','Receitas, despesas, cartões e investimentos.'],[Target,'Planejamento inteligente','Calendário, metas e orçamento.'],[ShieldCheck,'Mais tranquilidade','Acompanhe suas decisões com clareza.']] },
-  { id: 'quanto-posso', titulo: 'Saiba quanto você', destaque: 'pode gastar hoje.', texto: 'Conheça seu limite diário considerando seu saldo e compromissos financeiros.', imagem: 'limite.webp', beneficios: [[Wallet,'Limite diário','Acompanhe o orçamento disponível.'],[CalendarDays,'Agenda financeira','Consulte seus próximos vencimentos.'],[Target,'Planejamento','Organize seus gastos e objetivos.']] },
-  { id: 'simular-compra', titulo: 'Compre com consciência,', destaque: 'planeje seu futuro.', texto: 'Simule uma compra e avalie o impacto de cada opção de pagamento no orçamento.', imagem: 'compra.webp', beneficios: [[ShoppingCart,'Simulação de compra','Compare opções à vista e parceladas.'],[TrendingUp,'Impacto no orçamento','Entenda os compromissos futuros.'],[CheckCircle2,'Decisões conscientes','Avalie antes de comprar.']] },
-  { id: 'controle', titulo: 'Organize suas contas e', destaque: 'acompanhe seu patrimônio.', texto: 'Cartões, investimentos, metas e gastos em um só lugar.', imagem: 'patrimonio.webp', beneficios: [[CreditCard,'Cartões e faturas','Acompanhe limites e vencimentos.'],[PiggyBank,'Investimentos e metas','Organize suas aplicações e objetivos.'],[CalendarDays,'Visão completa','Consulte compromissos e projeções.']] },
-  { id: 'inicio', titulo: 'Comece a transformar', destaque: 'sua vida financeira.', texto: 'Monte seu plano, acompanhe seus resultados e tome decisões com mais confiança.', beneficios: [[Sparkles,'Mais clareza','Entenda suas finanças.'],[Wallet,'Mais controle','Organize seus gastos e investimentos.'],[Target,'Mais evolução','Acompanhe suas conquistas.']] }
+  { id: 'boas-vindas', rotulo: 'Boas-vindas', duracao: 4000, marca: true,
+    titulo: 'Sua vida financeira, em um só lugar.',
+    texto: 'Pessoal, família, empresa e consultoria no mesmo aplicativo.' },
+  { id: 'individual', rotulo: 'Individual', duracao: 6000, imagem: 'individual.webp',
+    titulo: 'Saiba quanto pode gastar hoje.',
+    texto: 'Seu saldo e seus compromissos viram um limite claro para o dia.',
+    alt: 'Tela inicial do Almeida Pessoal com o valor de quanto posso gastar hoje e o calendário financeiro' },
+  { id: 'familia', rotulo: 'Família', duracao: 6000, imagem: 'familia.webp',
+    titulo: 'Prosperem juntos.',
+    texto: 'Despesas, metas e calendário da família, com login individual para cada pessoa.',
+    alt: 'Tela inicial do Almeida Família com saldo familiar, quanto podem gastar hoje e receitas e despesas do mês' },
+  { id: 'empresas', rotulo: 'Empresas', duracao: 6000, imagem: 'empresas.webp',
+    titulo: 'Seu negócio sob controle.',
+    texto: 'Caixa, contas a pagar e a receber e calendário da empresa, separados das finanças pessoais.',
+    alt: 'Tela inicial do Almeida Empresas com saldo em caixa, faturamento, contas a receber e a pagar' },
+  { id: 'consultoria', rotulo: 'Consultoria', duracao: 6000, imagem: 'consultoria.webp',
+    titulo: 'Um plano para o seu futuro.',
+    texto: 'Agende uma consultoria e acompanhe seu plano financeiro no próprio app.',
+    alt: 'Central do Cliente da Almeida Consultoria com o botão para agendar consultoria' },
+  { id: 'encerramento', rotulo: 'Encerramento', duracao: null, marca: true, final: true,
+    titulo: 'Quem se antecipa Governa',
+    texto: 'Assuma o controle da sua vida financeira hoje.' },
 ]
+export const DURACOES = TELAS.map(t => t.duracao)
 
-function Demonstracao({ final }) {
-  return <div className="af-tour-scene" aria-hidden="true">
-    <div className="af-tour-orbit" />
-    <div className="af-tour-phone af-tour-phone-back">
-      <div className="af-tour-phone-top">12:30 <span>•••</span></div>
-      <div className="af-tour-phone-label">{final ? 'Minhas metas' : 'Calendário financeiro'}</div>
-      {final ? <>{[['Reserva de emergência','62%'],['Viagem','38%'],['Casa própria','24%']].map(([nome,pct]) => <div className="af-tour-mini" key={nome}>{nome}<strong>{pct}</strong><div className="af-tour-bar"><i style={{width:pct}} /></div></div>)}</> : <><div className="af-tour-days">{Array.from({length:28},(_,i)=><span key={i} className={[2,8,15,21].includes(i)?'marked':''}>{i+1}</span>)}</div><div className="af-tour-mini">Próximos compromissos<strong>R$ 850,00</strong></div></>}
-    </div>
-    <div className="af-tour-phone af-tour-phone-front">
-      <div className="af-tour-phone-top">12:30 <span>•••</span></div>
-      <div className="af-tour-phone-brand"><img src="/branding/almeida-finance-logo.png?v=3" alt="" width="24" height="24" decoding="async" /> Almeida Finance</div>
-      <div className="af-tour-phone-label">{final ? 'Seu planejamento' : 'Olá! Bem-vindo'}</div>
-      <div className="af-tour-balance"><small>Saldo em contas</small><strong>R$ 8.450,00</strong></div>
-      <div className="af-tour-mini-grid"><div className="af-tour-mini"><small>Receitas</small><strong style={{color:'#86efac'}}>R$ 6.000</strong></div><div className="af-tour-mini"><small>Despesas</small><strong style={{color:'#fda4af'}}>R$ 3.250</strong></div></div>
-      <div className="af-tour-mini">Cartões <strong>R$ 1.200,00</strong><small>Fatura do ciclo</small></div>
-      <div className="af-tour-mini">Meta: reserva<strong>62%</strong><div className="af-tour-bar"><i style={{width:'62%'}} /></div></div>
-      <div className="af-tour-phone-nav"><Wallet size={17}/><CreditCard size={17}/><CalendarDays size={17}/><Target size={17}/></div>
-    </div>
-    <div className="af-tour-glow" />
-  </div>
-}
+const prefereReduzir = () => typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches
 
-function Visual({ tela }) {
-  const [falhou,setFalhou] = useState(false)
-  return <figure className="af-tour-figure">
-    {tela.imagem && !falhou ? <img className="af-tour-art" src={`/branding/apresentacao/${tela.imagem}`} alt="Ilustração demonstrativa do aplicativo" onError={()=>setFalhou(true)} loading="lazy" decoding="async" /> : <Demonstracao final={tela.id==='inicio'} />}
-    <figcaption>Interface ilustrativa • valores de exemplo</figcaption>
+function Celular({ tela, ativa }) {
+  const [falhou, setFalhou] = useState(false)
+  return <figure className="af-ap-figura">
+    <div className="af-ap-celular">
+      {!falhou
+        ? <img src={`/branding/apresentacao/${tela.imagem}`} alt={tela.alt} width="780" height="1688" decoding="async" loading={ativa ? 'eager' : 'lazy'} draggable="false" onError={() => setFalhou(true)} />
+        : <div className="af-ap-celular-vazio" role="img" aria-label={tela.alt} />}
+    </div>
+    <figcaption>{LEGENDA}</figcaption>
   </figure>
 }
 
 export default function Apresentacao({ aoConcluir, rodapeCustom = null, onComecar, onEntrar }) {
   const publico = typeof onComecar === 'function' && typeof onEntrar === 'function'
-  const [idx,setIdx] = useState(0)
-  const trilhoRef = useRef(null)
-  const alvoRef = useRef(null)
-  const [reduz,setReduz] = useState(()=>typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches)
   const total = TELAS.length
+  const [idx, setIdx] = useState(0)
+  const [reduz, setReduz] = useState(prefereReduzir)
+  const [pausado, setPausado] = useState(prefereReduzir)
+  const [oculto, setOculto] = useState(false)
+  const barraRef = useRef([])
+  const decorridoRef = useRef(0)
+  const toqueRef = useRef(null)
   const ehUltimo = idx === total - 1
-  useEffect(()=>{
+  const tela = TELAS[idx]
+
+  useEffect(() => {
     const mq = window.matchMedia?.('(prefers-reduced-motion: reduce)')
-    if(!mq) return
-    const atualizar=()=>setReduz(mq.matches)
-    mq.addEventListener?.('change',atualizar)
-    return ()=>mq.removeEventListener?.('change',atualizar)
-  },[])
-  const irPara = useCallback(i=>{
-    const el=trilhoRef.current
-    if(!el) return
-    const destino=Math.max(0,Math.min(total-1,i))
-    alvoRef.current=destino
-    el.scrollTo({left:destino*el.clientWidth,behavior:reduz?'auto':'smooth'})
-  },[total,reduz])
-  const passo = useCallback(delta=>{
-    const el=trilhoRef.current
-    if(el) irPara((alvoRef.current ?? Math.round(el.scrollLeft/Math.max(1,el.clientWidth)))+delta)
-  },[irPara])
-  useEffect(()=>{
-    const el=trilhoRef.current
-    if(!el) return
-    let fim
-    const ler=()=>{
-      setIdx(Math.max(0,Math.min(total-1,Math.round(el.scrollLeft/Math.max(1,el.clientWidth)))))
-      clearTimeout(fim)
-      fim=setTimeout(()=>{alvoRef.current=null},160)
+    if (!mq) return
+    const atualizar = () => { setReduz(mq.matches); if (mq.matches) setPausado(true) }
+    mq.addEventListener?.('change', atualizar)
+    return () => mq.removeEventListener?.('change', atualizar)
+  }, [])
+  useEffect(() => {
+    const vis = () => setOculto(document.hidden)
+    document.addEventListener('visibilitychange', vis)
+    return () => document.removeEventListener('visibilitychange', vis)
+  }, [])
+
+  const irPara = useCallback(i => {
+    const destino = Math.max(0, Math.min(total - 1, i))
+    decorridoRef.current = 0
+    setIdx(destino)
+  }, [total])
+  // Navegação manual: o usuário assumiu o controle, a reprodução para.
+  const manual = useCallback(i => { setPausado(true); irPara(i) }, [irPara])
+
+  // Relógio da reprodução automática. O progresso é escrito direto no estilo da barra
+  // (sem re-render a cada quadro) e retomado de onde parou após a pausa.
+  useEffect(() => {
+    const barra = barraRef.current[idx]
+    const duracao = TELAS[idx].duracao
+    barraRef.current.forEach((b, i) => { if (b && i !== idx) b.style.transform = `scaleX(${i < idx ? 1 : 0})` })
+    if (barra) barra.style.transform = `scaleX(${duracao ? Math.min(1, decorridoRef.current / duracao) : 1})`
+    if (!duracao || pausado || oculto) return
+    let quadro
+    const inicio = performance.now() - decorridoRef.current
+    const passo = agora => {
+      decorridoRef.current = agora - inicio
+      const p = Math.min(1, decorridoRef.current / duracao)
+      if (barra) barra.style.transform = `scaleX(${p})`
+      if (p >= 1) { irPara(idx + 1); return }
+      quadro = requestAnimationFrame(passo)
     }
-    el.addEventListener('scroll',ler,{passive:true})
-    return ()=>{el.removeEventListener('scroll',ler);clearTimeout(fim)}
-  },[total])
-  useEffect(()=>{
-    const ajustar=()=>{ const el=trilhoRef.current; if(el){alvoRef.current=null;el.scrollTo({left:idx*el.clientWidth,behavior:'auto'})} }
-    window.addEventListener('resize',ajustar)
-    return ()=>window.removeEventListener('resize',ajustar)
-  },[idx])
-  useEffect(()=>{
-    const tecla=e=>{
-      if(e.altKey||e.ctrlKey||e.metaKey||e.shiftKey||/INPUT|TEXTAREA|SELECT/.test(e.target?.tagName)||e.target?.isContentEditable) return
-      if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();passo(e.key==='ArrowRight'?1:-1)}
+    quadro = requestAnimationFrame(passo)
+    return () => cancelAnimationFrame(quadro)
+  }, [idx, pausado, oculto, irPara])
+
+  useEffect(() => {
+    const tecla = e => {
+      if (e.altKey || e.ctrlKey || e.metaKey || /INPUT|TEXTAREA|SELECT/.test(e.target?.tagName) || e.target?.isContentEditable) return
+      if (e.key === 'ArrowRight') { e.preventDefault(); manual(idx + 1) }
+      else if (e.key === 'ArrowLeft') { e.preventDefault(); manual(idx - 1) }
     }
-    window.addEventListener('keydown',tecla)
-    return ()=>window.removeEventListener('keydown',tecla)
-  },[passo])
-  const pular=()=>publico?onEntrar():aoConcluir?.()
-  return <div className="af-tour" data-testid="apresentacao">
+    window.addEventListener('keydown', tecla)
+    return () => window.removeEventListener('keydown', tecla)
+  }, [idx, manual])
+
+  // Gestos: deslizar na horizontal troca de tela; a rolagem vertical continua livre.
+  const aoTocar = e => { if (e.pointerType !== 'mouse' || e.button === 0) toqueRef.current = { x: e.clientX, y: e.clientY } }
+  const aoSoltar = e => {
+    const t = toqueRef.current
+    toqueRef.current = null
+    if (!t) return
+    const dx = e.clientX - t.x, dy = e.clientY - t.y
+    if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.2) manual(idx + (dx < 0 ? 1 : -1))
+  }
+
+  // Mesmo destino da versão anterior: no modo público vai para o login; no interno, conclui.
+  const pular = () => (publico ? onEntrar() : aoConcluir?.())
+  const concluir = () => aoConcluir?.()
+  const alternar = () => {
+    if (!pausado && ehUltimo) return
+    if (pausado && TELAS[idx].duracao && decorridoRef.current >= TELAS[idx].duracao) decorridoRef.current = 0
+    setPausado(p => !p)
+  }
+  const tocando = !pausado && !ehUltimo
+
+  return <div className={`af-ap${reduz ? ' af-ap-reduz' : ''}`} data-testid="apresentacao" data-tela-atual={tela.id} data-pausado={pausado ? 'sim' : 'nao'}>
     <style>{CSS}</style>
-    <header className="af-tour-header"><div className="af-tour-brand"><img src="/branding/almeida-finance-logo.png?v=3" alt="" width="36" height="36" decoding="async"/><span>Almeida Finance</span></div>{!ehUltimo&&<button type="button" className="af-tour-skip" onClick={pular} data-testid="apresentacao-pular">Pular</button>}</header>
-    <div ref={trilhoRef} className="af-tour-track" aria-roledescription="carrossel" aria-label="Apresentação do Almeida Finance" data-testid="apresentacao-trilho" onPointerDown={()=>{alvoRef.current=null}}>
-      {TELAS.map((t,i)=><section key={t.id} className="af-tour-slide" aria-roledescription="slide" aria-label={`${i+1} de ${total}`} data-tela={t.id}>
-        <div className="af-tour-layout"><div className="af-tour-copy"><span className="af-tour-kicker">{String(i+1).padStart(2,'0')} / {String(total).padStart(2,'0')}</span><h2>{t.titulo} <span>{t.destaque}</span></h2><p className="af-tour-subtitle">{t.texto}</p><div className="af-tour-benefits">{t.beneficios.map(([Icone,titulo,texto])=><div key={titulo} className="af-tour-benefit"><span className="af-tour-icon"><Icone size={23}/></span><div><strong>{titulo}</strong><p>{texto}</p></div></div>)}</div></div><Visual tela={t}/></div>
-      </section>)}
+    <header className="af-ap-topo">
+      <div className="af-ap-marca"><img src={LOGO} alt="" width="36" height="36" decoding="async" /><span>Almeida Finance</span></div>
+      <div className="af-ap-topo-acoes">
+        {!ehUltimo && <button type="button" className="af-ap-icone" onClick={alternar} aria-pressed={pausado} aria-label={pausado ? 'Reproduzir apresentação' : 'Pausar apresentação'} data-testid="apresentacao-pausar">{pausado ? <Play size={17} /> : <Pause size={17} />}</button>}
+        {!ehUltimo && <button type="button" className="af-ap-pular" onClick={pular} data-testid="apresentacao-pular">Pular</button>}
+      </div>
+    </header>
+
+    <div className="af-ap-progresso" role="group" aria-label="Progresso da apresentação">
+      {TELAS.map((t, i) => <button type="button" key={t.id} onClick={() => manual(i)} aria-label={`Ir para a tela ${i + 1} de ${total}: ${t.rotulo}`} aria-current={i === idx ? 'step' : undefined} data-testid="apresentacao-indicador">
+        <span className="af-ap-trilha"><i ref={el => { barraRef.current[i] = el }} /></span>
+      </button>)}
     </div>
-    <footer className="af-tour-footer">
-      <div className="af-tour-navigation"><button type="button" disabled={idx===0} onClick={()=>passo(-1)} aria-label="Tela anterior" data-testid="apresentacao-voltar"><ChevronLeft size={22}/></button><div className="af-tour-dots" aria-label="Progresso da apresentação">{TELAS.map((t,i)=><button type="button" key={t.id} aria-label={`Ir para a tela ${i+1} de ${total}`} aria-current={i===idx?'step':undefined} data-testid="apresentacao-indicador" onClick={()=>irPara(i)}><span className={i===idx?'current':''}/></button>)}</div><button type="button" disabled={ehUltimo} onClick={()=>passo(1)} aria-label="Próxima tela" data-testid="apresentacao-avancar"><ChevronRight size={22}/></button></div>
-      {publico ? <div className="af-tour-actions"><button type="button" className="af-tour-primary" onClick={onComecar} data-testid="apresentacao-comecar">Começar agora <ArrowRight size={18}/></button><button type="button" className="af-tour-secondary" onClick={onEntrar} data-testid="apresentacao-entrar">Já tenho uma conta</button></div> : ehUltimo ? (rodapeCustom || <button type="button" className="af-tour-primary" onClick={()=>aoConcluir?.()}>Começar agora <ArrowRight size={18}/></button>) : <button type="button" className="af-tour-primary" onClick={()=>passo(1)}>Próximo <ChevronRight size={18}/></button>}
+
+    <main className="af-ap-palco" aria-roledescription="carrossel" aria-label="Apresentação do Almeida Finance" data-testid="apresentacao-trilho"
+      onPointerDown={aoTocar} onPointerUp={aoSoltar} onPointerCancel={() => { toqueRef.current = null }}>
+      <p className="af-ap-sr" aria-live={tocando ? 'off' : 'polite'} aria-atomic="true">{`Tela ${idx + 1} de ${total}: ${tela.titulo}`}</p>
+      {TELAS.map((t, i) => {
+        const ativa = i === idx
+        return <section key={t.id} className={`af-ap-tela${ativa ? ' ativa' : ''}${i < idx ? ' antes' : ''}${t.marca ? ' af-ap-tela-marca' : ''}`} aria-roledescription="slide" aria-label={`${i + 1} de ${total}: ${t.rotulo}`} aria-hidden={!ativa} inert={ativa ? undefined : ''} data-tela={t.id}>
+          <div className="af-ap-layout">
+            <div className="af-ap-texto">
+              {t.marca && <img className="af-ap-logo" src={LOGO} alt="Almeida Finance" width="512" height="512" decoding="async" />}
+              {!t.marca && <span className="af-ap-rotulo">{t.rotulo}</span>}
+              {t.final ? <h1>{t.titulo}</h1> : <h2>{t.titulo}</h2>}
+              <p>{t.texto}</p>
+            </div>
+            {t.imagem && <Celular tela={t} ativa={ativa || i === idx + 1} />}
+          </div>
+        </section>
+      })}
+    </main>
+
+    <footer className="af-ap-rodape">
+      <div className="af-ap-linha">
+        <button type="button" className="af-ap-icone af-ap-seta" disabled={idx === 0} onClick={() => manual(idx - 1)} aria-label="Tela anterior" data-testid="apresentacao-voltar"><ChevronLeft size={22} /></button>
+        {publico
+          ? <button type="button" className="af-ap-primario" onClick={onComecar} data-testid="apresentacao-comecar">Criar minha conta <ArrowRight size={18} /></button>
+          : ehUltimo
+            ? (rodapeCustom || <button type="button" className="af-ap-primario" onClick={concluir} data-testid="apresentacao-concluir">Começar agora <ArrowRight size={18} /></button>)
+            : <button type="button" className="af-ap-secundario" onClick={() => manual(idx + 1)}>Próximo</button>}
+        <button type="button" className="af-ap-icone af-ap-seta" disabled={ehUltimo} onClick={() => manual(idx + 1)} aria-label="Próxima tela" data-testid="apresentacao-avancar"><ChevronRight size={22} /></button>
+      </div>
+      {publico && <button type="button" className="af-ap-secundario af-ap-entrar" onClick={onEntrar} data-testid="apresentacao-entrar">Já tenho uma conta</button>}
     </footer>
   </div>
 }
 
 const CSS = `
-.af-tour{height:100vh;height:100dvh;min-height:0;display:flex;flex-direction:column;overflow:hidden;color:#fff;background:radial-gradient(ellipse at 78% 62%,#76102e 0%,transparent 46%),linear-gradient(145deg,#43091b,#20050d 72%);font-family:inherit;color-scheme:dark}
-.af-tour *{box-sizing:border-box}.af-tour button{font:inherit;cursor:pointer}.af-tour button:focus-visible{outline:2px solid #fda4af;outline-offset:3px}.af-tour-header{flex:none;display:flex;align-items:center;justify-content:space-between;width:100%;max-width:1440px;margin:0 auto;padding: max(12px,env(safe-area-inset-top)) 5% 8px;min-height:60px}.af-tour-brand{display:flex;gap:10px;align-items:center;font-weight:700;font-size:14px}.af-tour-brand img{width:40px;height:40px;object-fit:contain;border-radius:10px}.af-tour-skip{border:0;background:transparent;color:#f4dce4;padding:12px}.af-tour-track{display:flex;flex:1;min-height:0;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior-x:contain}.af-tour-track::-webkit-scrollbar{display:none}.af-tour-slide{flex:0 0 100%;width:100%;min-width:0;scroll-snap-align:center;scroll-snap-stop:always;overflow-y:auto;scrollbar-width:thin}.af-tour-layout{min-height:100%;max-width:1320px;margin:auto;padding:24px 5%;display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:clamp(24px,5vw,80px)}.af-tour-copy{min-width:0}.af-tour-kicker{font-size:12px;letter-spacing:.18em;color:#f7a9bf;font-weight:700}.af-tour h2{font-size:clamp(30px,4vw,61px);line-height:1.08;letter-spacing:-.035em;margin:14px 0;color:#fff;font-weight:800}.af-tour h2 span{color:#f58ba9;display:block}.af-tour-subtitle{font-size:clamp(15px,1.5vw,21px);line-height:1.5;color:#efd1db;margin:0 0 24px}.af-tour-benefits{display:grid;gap:16px}.af-tour-benefit{display:flex;align-items:center;gap:13px}.af-tour-icon{display:grid;place-items:center;width:48px;height:48px;flex:none;border-radius:14px;color:#fda4bf;background:linear-gradient(145deg,#a51b49aa,#3a071c);border:1px solid #ed71935c}.af-tour-benefit strong{font-size:16px;color:#fff}.af-tour-benefit p{margin:3px 0 0;font-size:13px;color:#e7bdca;line-height:1.4}.af-tour-figure{margin:0;min-width:0;text-align:center;display:flex;flex-direction:column;align-items:center;gap:8px}.af-tour-figure figcaption{font-size:11px;color:#e8b8c8}.af-tour-art{display:block;width:auto;max-width:100%;max-height:min(54vh,530px);object-fit:contain;border-radius:24px;box-shadow:0 18px 55px #15020a66}.af-tour-footer{flex:none;width:min(100%,530px);margin:0 auto;padding:4px 20px max(14px,env(safe-area-inset-bottom))}.af-tour-navigation{display:flex;justify-content:space-between;align-items:center;margin-bottom:9px}.af-tour-navigation>button{display:grid;place-items:center;border:1px solid #f5b6ca55;background:#ffffff08;border-radius:50%;color:#fff;width:40px;height:40px}.af-tour-navigation>button:disabled{opacity:.25;cursor:default}.af-tour-dots{display:flex;align-items:center;gap:2px}.af-tour-dots button{background:none;border:0;padding:10px 5px;min-height:32px}.af-tour-dots span{display:block;border-radius:99px;background:#ffffff55;width:8px;height:8px}.af-tour-dots .current{width:24px;background:#fff}.af-tour-actions{display:grid;gap:8px}.af-tour-primary,.af-tour-secondary{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:47px;border-radius:16px;font-weight:700!important;color:#fff}.af-tour-primary{background:linear-gradient(120deg,#cb2356,#87082c);border:1px solid #f078a0;box-shadow:0 8px 24px #14020a55}.af-tour-secondary{background:#ffffff0d;border:1px solid #ffffff32}.af-tour-scene{position:relative;width:min(100%,510px);aspect-ratio:1.05;isolation:isolate;display:flex;align-items:center;justify-content:center}.af-tour-orbit{position:absolute;inset:18% 6% 7%;border-radius:50%;background:radial-gradient(ellipse,#e3316f38,transparent 70%)}.af-tour-phone{position:absolute;width:46%;height:88%;border-radius:12%/6%;padding:5% 3% 3%;border:3px solid #ae7c8f;background:linear-gradient(150deg,#3b0c1e,#210711);box-shadow:0 16px 30px #120007b3;display:flex;flex-direction:column;gap:3%;overflow:hidden;text-align:left;font-size:clamp(8px,1vw,13px)}.af-tour-phone-front{left:16%;top:3%;transform:rotate(-8deg);z-index:2}.af-tour-phone-back{right:5%;top:10%;transform:rotate(10deg);height:79%;z-index:1}.af-tour-phone-top{display:flex;justify-content:space-between;font-size:10px;color:#e9c7d2}.af-tour-phone-brand{display:flex;gap:5px;align-items:center;font-weight:700;font-size:.9em}.af-tour-phone-brand img{width:22px;height:22px;border-radius:5px}.af-tour-phone-label{font-size:1.15em;font-weight:700}.af-tour-balance{background:linear-gradient(135deg,#c51950,#820c2d);padding:9%;border-radius:12px;display:grid;gap:4px}.af-tour-balance strong{font-size:1.65em;white-space:nowrap}.af-tour-mini-grid{display:grid;grid-template-columns:1fr 1fr;gap:5px}.af-tour-mini{display:grid;gap:4px;background:#ffffff0e;border:1px solid #ffffff1d;border-radius:10px;padding:8%;font-size:.88em;min-width:0}.af-tour-mini strong{font-size:1.1em;white-space:nowrap}.af-tour-mini small,.af-tour-balance small{color:#f0c7d4;font-size:.85em}.af-tour-bar{height:5px;background:#ffffff20;border-radius:10px;overflow:hidden}.af-tour-bar i{height:100%;display:block;background:#61d99b;border-radius:10px}.af-tour-phone-nav{margin-top:auto;display:flex;justify-content:space-around;color:#f8a0bb}.af-tour-days{display:grid;grid-template-columns:repeat(7,1fr);gap:3px}.af-tour-days span{padding:5px 0;text-align:center;border-radius:4px;background:#ffffff0d;font-size:.75em}.af-tour-days .marked{background:#b92b58}.af-tour-glow{position:absolute;z-index:-1;bottom:4%;left:4%;right:3%;height:13%;border:2px solid #ff91b4;border-radius:50%;box-shadow:0 0 24px #fa4481,inset 0 0 25px #fa4481}
-@media(max-width:767px){.af-tour-header{padding-left:20px;padding-right:20px}.af-tour-layout{display:flex;flex-direction:column;justify-content:center;gap:16px;padding:10px 20px 18px}.af-tour-copy{text-align:center;width:100%}.af-tour h2{font-size:clamp(25px,7vw,38px);margin:8px 0}.af-tour-subtitle{font-size:14px;margin:0 auto;max-width:480px}.af-tour-benefits{display:none}.af-tour-figure{width:100%;gap:4px}.af-tour-art{max-height:38vh;max-height:38dvh;border-radius:15px}.af-tour-scene{width:min(100%,310px,38vh);width:min(100%,310px,38dvh)}.af-tour-phone{font-size:8px;gap:2%;border-width:2px}.af-tour-phone-brand img{width:15px;height:15px}.af-tour-phone-nav svg{width:13px;height:13px}.af-tour-mini{padding:5%}.af-tour-balance{padding:6%}.af-tour-footer{padding-top:0}.af-tour-primary,.af-tour-secondary{min-height:44px}}
-@media(prefers-reduced-motion:reduce){.af-tour *{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
+.af-ap{--af-bordo:#550119;--af-ouro:#f3c15a;position:fixed;inset:0;z-index:60;display:flex;flex-direction:column;overflow:hidden;color:#fff;background-color:#550119;background-image:radial-gradient(120% 70% at 50% -10%,rgba(255,255,255,.10),transparent 60%),radial-gradient(90% 60% at 50% 115%,rgba(0,0,0,.28),transparent 70%);color-scheme:dark;-webkit-font-smoothing:antialiased;font-family:inherit}
+.af-ap *{box-sizing:border-box}.af-ap button{font:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}.af-ap button:focus-visible{outline:2px solid #fff;outline-offset:3px}
+.af-ap-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.af-ap-topo{flex:none;display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;max-width:1240px;margin:0 auto;padding:max(10px,env(safe-area-inset-top)) max(20px,env(safe-area-inset-right)) 6px max(20px,env(safe-area-inset-left))}
+.af-ap-marca{display:flex;align-items:center;gap:10px;font-weight:600;font-size:15px;letter-spacing:-.01em;min-width:0}.af-ap-marca img{width:34px;height:34px;border-radius:9px;flex:none}
+.af-ap-topo-acoes{display:flex;align-items:center;gap:6px}
+.af-ap-icone{display:grid;place-items:center;width:40px;height:40px;border-radius:50%;border:0;color:#fff;background:rgba(255,255,255,.12);transition:background .2s}.af-ap-icone:hover{background:rgba(255,255,255,.2)}.af-ap-icone:disabled{opacity:.3;cursor:default}
+.af-ap-pular{border:0;background:transparent;color:rgba(255,255,255,.85);font-size:15px;font-weight:500;padding:10px 6px;min-height:40px}.af-ap-pular:hover{color:#fff}
+.af-ap-progresso{flex:none;display:flex;gap:6px;width:100%;max-width:1240px;margin:0 auto;padding:4px max(20px,env(safe-area-inset-right)) 0 max(20px,env(safe-area-inset-left))}
+.af-ap-progresso button{flex:1;border:0;background:none;padding:10px 0;min-height:24px}
+.af-ap-trilha{display:block;height:3px;border-radius:3px;background:rgba(255,255,255,.25);overflow:hidden}.af-ap-trilha i{display:block;height:100%;background:#fff;border-radius:3px;transform:scaleX(0);transform-origin:left center;will-change:transform}
+.af-ap-palco{position:relative;flex:1;min-height:0;touch-action:pan-y;user-select:none;-webkit-user-select:none}
+.af-ap-tela{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;opacity:0;visibility:hidden;transform:translateX(36px);transition:opacity .6s ease,transform .7s cubic-bezier(.22,.61,.36,1),visibility 0s linear .7s;scrollbar-width:none}.af-ap-tela::-webkit-scrollbar{display:none}
+.af-ap-tela.antes{transform:translateX(-36px)}.af-ap-tela.ativa{opacity:1;visibility:visible;transform:none;transition:opacity .6s ease,transform .7s cubic-bezier(.22,.61,.36,1),visibility 0s}
+.af-ap-layout{height:100%;width:100%;max-width:1240px;margin:0 auto;padding:12px 24px 8px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;text-align:center}
+.af-ap-texto{max-width:620px;min-width:0}
+.af-ap-texto>*{opacity:0;transform:translateY(14px);transition:opacity .7s ease,transform .8s cubic-bezier(.22,.61,.36,1)}
+.af-ap-tela.ativa .af-ap-texto>*{opacity:1;transform:none}
+.af-ap-tela.ativa .af-ap-texto>:nth-child(2){transition-delay:.08s}.af-ap-tela.ativa .af-ap-texto>:nth-child(3){transition-delay:.16s}
+.af-ap-rotulo{display:inline-block;font-size:13px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--af-ouro);margin-bottom:10px}
+.af-ap h2,.af-ap h1{margin:0;font-weight:700;letter-spacing:-.035em;line-height:1.06;font-size:clamp(30px,8.4vw,64px);text-wrap:balance}
+.af-ap-texto p{margin:12px auto 0;max-width:30em;font-size:clamp(15px,4vw,21px);line-height:1.45;color:rgba(255,255,255,.82);text-wrap:pretty}
+.af-ap-logo{display:block;width:clamp(96px,26vw,168px);height:auto;margin:0 auto 26px;border-radius:22%;box-shadow:0 0 0 1px rgba(255,255,255,.14),0 24px 60px rgba(0,0,0,.35)}
+.af-ap-tela-marca .af-ap-texto p{font-size:clamp(16px,4.4vw,23px)}
+.af-ap-tela[data-tela="encerramento"] h1{font-size:clamp(34px,9.6vw,76px)}
+.af-ap-figura{margin:0;flex:1 1 0;min-height:0;width:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;opacity:0;transform:translateY(28px) scale(.97);transition:opacity .8s ease .12s,transform .9s cubic-bezier(.22,.61,.36,1) .12s}
+.af-ap-tela.ativa .af-ap-figura{opacity:1;transform:none}
+.af-ap-celular{position:relative;flex:none;height:calc(100% - 36px);max-height:640px;min-height:0;aspect-ratio:390/844;max-width:100%;padding:2.4%;border-radius:15%/7%;background:linear-gradient(155deg,#2a0a14,#0d0306);box-shadow:0 0 0 1.5px rgba(255,255,255,.18),0 30px 70px rgba(0,0,0,.45),inset 0 0 0 1px rgba(255,255,255,.06)}
+.af-ap-celular img,.af-ap-celular-vazio{display:block;width:100%;height:100%;object-fit:cover;object-position:top;border-radius:13%/6.1%;background:#140509;-webkit-user-drag:none}
+.af-ap-figura figcaption{flex:none;font-size:12px;color:rgba(255,255,255,.62)}
+.af-ap-rodape{flex:none;width:min(100%,520px);margin:0 auto;padding:6px max(16px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));display:grid;gap:8px}
+.af-ap-linha{display:flex;align-items:center;gap:10px}.af-ap-linha>:not(.af-ap-seta){flex:1;min-width:0}.af-ap-seta{flex:none;width:46px;height:46px}
+.af-ap-entrar{min-height:46px!important;margin:0 56px;width:auto!important}
+.af-ap-primario,.af-ap-secundario{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:50px;border-radius:999px;font-size:16px!important;font-weight:600!important;transition:transform .15s,background .2s,opacity .2s}
+.af-ap-primario{border:0;background:#fff;color:#550119}.af-ap-primario:hover{background:#f6eef0}.af-ap-primario:active,.af-ap-secundario:active{transform:scale(.98)}
+.af-ap-secundario{border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.08);color:#fff}.af-ap-secundario:hover{background:rgba(255,255,255,.14)}
+@media (max-height:700px){.af-ap-layout{gap:12px;padding-top:6px}.af-ap h2{font-size:clamp(26px,7.2vw,44px)}.af-ap-texto p{font-size:15px;margin-top:8px}.af-ap-rotulo{margin-bottom:6px;font-size:12px}.af-ap-primario,.af-ap-secundario,.af-ap-seta{min-height:44px;height:44px}.af-ap-figura figcaption{display:none}.af-ap-celular{height:100%}}
+@media (max-height:560px){.af-ap-figura{display:none}}
+@media (min-width:900px){
+  .af-ap-layout{flex-direction:row;text-align:left;gap:clamp(40px,6vw,110px);padding:16px 48px}
+  .af-ap-tela-marca .af-ap-layout{text-align:center}
+  .af-ap-texto{flex:1 1 0;max-width:560px}.af-ap-tela-marca .af-ap-texto{max-width:760px}
+  .af-ap-texto p{margin-left:0}.af-ap-tela-marca .af-ap-texto p{margin-left:auto}
+  .af-ap-figura{flex:0 1 auto;align-self:stretch;height:auto;width:auto;max-height:720px}
+  .af-ap h2{font-size:clamp(44px,4.6vw,68px)}
+  .af-ap-rodape{width:min(100%,560px)}
+}
+.af-ap-reduz .af-ap-tela,.af-ap-reduz .af-ap-tela.ativa,.af-ap-reduz .af-ap-tela.antes{transform:none;transition:opacity .2s linear,visibility 0s}
+.af-ap-reduz .af-ap-texto>*,.af-ap-reduz .af-ap-figura{transform:none!important;transition:opacity .2s linear!important}
+@media (prefers-reduced-motion:reduce){.af-ap *{scroll-behavior:auto!important;animation:none!important}.af-ap-tela,.af-ap-texto>*,.af-ap-figura{transform:none!important;transition:opacity .2s linear!important}}
 `
