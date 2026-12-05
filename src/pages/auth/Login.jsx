@@ -20,10 +20,10 @@ const campo = 'w-full rounded-xl border border-[#dac9cd] bg-white/75 text-[#3210
 
 function Marca({ mobile = false }) {
   return <div className={`flex items-center gap-4 ${mobile ? 'justify-center' : ''}`}>
-    <img src="/branding/af-icone.png" alt="" width={mobile ? 64 : 96} height={mobile ? 64 : 96} decoding="async" className={`${mobile ? 'w-16' : 'w-24'} h-auto object-contain shrink-0`} />
+    <img src="/branding/almeida-finance-logo.png?v=3" alt="" width={mobile ? 64 : 96} height={mobile ? 64 : 96} decoding="async" className={`${mobile ? 'w-16' : 'w-24'} h-auto object-contain shrink-0`} />
     <div className="border-l border-white/25 pl-4">
-      <p className="text-lg sm:text-2xl tracking-tight text-white leading-tight"><strong>ALMEIDA</strong> <span className="font-light">FINANCE</span></p>
-      <p className="text-[9px] sm:text-[10px] tracking-[0.16em] uppercase text-[#f2cbd0] mt-2">Controle · Planejamento · Liberdade</p>
+      <p className="text-lg sm:text-2xl tracking-tight text-white leading-tight"><strong>Almeida</strong> <span className="font-light">Finance</span></p>
+      <p className="text-[11px] sm:text-xs text-[#f2cbd0] mt-2 leading-snug" data-testid="login-slogan">Sabedoria para administrar.<br/>Visão para prosperar.</p>
     </div>
   </div>
 }

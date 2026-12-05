@@ -20,9 +20,9 @@ const DESTAQUES = [
 export default function SobreApp() {
   return (
     <PaginaInterna largo titulo="Sobre o Almeida Finance">
-      {/* Identidade — logo AF original (af-icone.png, fundo vinho) */}
+      {/* Identidade — logo oficial (carteira + espiga sobre bordô) */}
       <div className="flex flex-col items-center gap-4 text-center py-2 md:flex-row md:text-left md:card md:gap-6" data-testid="sobre-cabecalho">
-        <img src="/branding/af-icone.png" alt="Almeida Finance" width="96" height="96" decoding="async" className="w-24 h-auto md:w-20 md:flex-shrink-0" />
+        <img src="/branding/almeida-finance-logo.png?v=3" alt="Almeida Finance" width="96" height="96" decoding="async" className="w-24 h-auto md:w-20 md:flex-shrink-0" />
         <div className="md:flex-1 md:min-w-0">
           <h2 className="text-lg font-bold text-gray-900">Almeida Finance</h2>
           <p className="text-sm text-gray-500 mt-1 max-w-xs mx-auto md:max-w-none md:mx-0">

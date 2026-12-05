@@ -6,7 +6,7 @@ html, body { margin: 0; background-color: #f8f9fa; }
   background-color: #f8f9fa;
 }
 #splash-inicial img {
-  width: 130px; height: auto;
+  width: 130px; height: auto; border-radius: 22.5%;
   animation: splash-pulse 1.2s ease-in-out infinite alternate;
 }
 @keyframes splash-pulse {

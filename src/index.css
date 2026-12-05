@@ -2,6 +2,10 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Logo oficial dentro do app: o arquivo é quadrado e sem arredondamento
+   (exigência dos ícones PWA); o canto arredondado da marca é só visual. */
+img[src^="/branding/almeida-finance-logo.png"] { border-radius: 22.5%; }
+
 /* ─── Animação de entrada da apresentação ─── */
 @keyframes af-apres-entrada {
   from {
