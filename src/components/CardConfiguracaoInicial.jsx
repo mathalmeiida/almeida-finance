@@ -33,7 +33,7 @@ function lerJSON(armazenamento, chave) {
 }
 
 export default function CardConfiguracaoInicial({ onInformarSaldo }) {
-  const { usuario, perfil } = useAuth()
+  const { usuario, perfil, atualizarPreferenciasLimite, somenteLeitura } = useAuth()
   const navigate = useNavigate()
   const uid = usuario?.id
   const aparelho = useEtapasAparelho(uid)
@@ -89,6 +89,18 @@ export default function CardConfiguracaoInicial({ onInformarSaldo }) {
     return { atual, percentual: Math.round((resolvidas / todas.length) * 100), pendentes: todas.length - resolvidas }
   }, [contagens, perfil, naoPossui, aparelho.etapas, adiadasSessao])
 
+  // Progresso real gravado no perfil: preservado entre aparelhos e lido pela
+  // Gestão de usuários (no lugar do antigo onboarding_concluido).
+  const percentualAtual = estado?.percentual
+  useEffect(() => {
+    if (percentualAtual == null || somenteLeitura || !perfil || !atualizarPreferenciasLimite) return
+    const cfg = perfil.preferencias?.configuracao_inicial || {}
+    if (cfg.progresso === percentualAtual) return
+    const preferencias = { ...(perfil.preferencias || {}), configuracao_inicial: { ...cfg, progresso: percentualAtual, progresso_em: new Date().toISOString() } }
+    atualizarPreferenciasLimite({ preferencias }).catch(() => { /* tenta de novo na próxima visita */ })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [percentualAtual])
+
   if (!uid || !perfil || cfgBanco.completado || !estado || estado.pendentes === 0 || !estado.atual) return null
   const etapa = estado.atual
 
@@ -99,8 +111,20 @@ export default function CardConfiguracaoInicial({ onInformarSaldo }) {
     try { sessionStorage.setItem(chaveSessao(uid), JSON.stringify(novo)) } catch { /* ignora */ }
     setAdiadasSessao(novo)
   }
-  function naoPossuo() {
-    const novo = { ...naoPossuiLocal, [etapa.id]: true }
+  async function naoPossuo() {
+    setErro('')
+    const id = etapa.id
+    // Grava no perfil (vale em qualquer aparelho e após novo login) e mantém
+    // a cópia local como reserva quando estiver sem conexão.
+    if (!somenteLeitura && atualizarPreferenciasLimite) {
+      setOcupado(true)
+      try {
+        const cfg = perfil.preferencias?.configuracao_inicial || {}
+        const preferencias = { ...(perfil.preferencias || {}), configuracao_inicial: { ...cfg, nao_possui: { ...(cfg.nao_possui || {}), [id]: true } } }
+        await atualizarPreferenciasLimite({ preferencias })
+      } catch { /* decisão continua registrada neste aparelho */ } finally { setOcupado(false) }
+    }
+    const novo = { ...naoPossuiLocal, [id]: true }
     try { localStorage.setItem(chaveNaoPossui(uid), JSON.stringify(novo)) } catch { /* ignora */ }
     setNaoPossuiLocal(novo)
   }

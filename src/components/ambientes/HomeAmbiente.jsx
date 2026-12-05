@@ -7,6 +7,8 @@ import SeletorFotoPerfil from '../SeletorFotoPerfil'
 import SeletorAmbiente from '../SeletorAmbiente'
 import Modal from '../Modal'
 import { useAuth } from '../../contexts/AuthContext'
+import { useIdentidadeAmbiente } from '../../hooks/useIdentidadeAmbiente'
+import { AvatarAmbiente, EditorImagemAmbiente } from './IdentidadeAmbiente'
 
 // Blocos visuais das Homes de Família e Empresas. Usam as mesmas classes e
 // componentes da Home Pessoal (FotoPerfil, SeletorAmbiente, af-shortcut-*),
@@ -19,31 +21,43 @@ function saudacaoBrasilia(nome) {
 }
 
 // Cabeçalho igual ao da Home Pessoal: foto (abre o seletor), saudação e seletor de ambiente.
-export function CabecalhoHome({ subtitulo, direita }) {
+// identidade: { tipo: 'familia' | 'empresa', id } mostra a foto/logo e o nome
+// do próprio ambiente (independentes da foto pessoal). Sem ela, foto pessoal.
+export function CabecalhoHome({ subtitulo, direita, identidade: amb = null }) {
   const { usuario, perfil, somenteLeitura, recarregarPerfil } = useAuth()
   const [editando, setEditando] = useState(false)
+  const { identidade } = useIdentidadeAmbiente(amb?.tipo, amb?.id)
   const primeiroNome = perfil?.nome ? perfil.nome.split(' ')[0] : usuario?.email?.split('@')[0] || ''
+  const ehAmbiente = Boolean(amb?.id)
+  const podeEditar = !somenteLeitura && (!ehAmbiente || identidade?.pode_editar === true)
+  const titulo = (ehAmbiente && (identidade?.nome || amb.nome)) || saudacaoBrasilia(primeiroNome)
   return (
     <>
       <div className="af-home-hero px-1 pt-3 pb-2 flex items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 min-w-0">
           <div className="relative w-14 h-14 flex-shrink-0">
-            <button onClick={() => !somenteLeitura && setEditando(true)} disabled={somenteLeitura} aria-label="Editar foto de perfil"
-              className={`w-full h-full ${!somenteLeitura ? 'cursor-pointer hover:opacity-80 transition-opacity' : ''}`}>
-              <FotoPerfil perfil={perfil} usuario={usuario} tamanho="md" className="!w-14 !h-14 !text-xl" />
+            <button onClick={() => podeEditar && setEditando(true)} disabled={!podeEditar}
+              aria-label={ehAmbiente ? (amb.tipo === 'empresa' ? 'Alterar logo da empresa' : 'Alterar foto da família') : 'Editar foto de perfil'}
+              className={`w-full h-full ${podeEditar ? 'cursor-pointer hover:opacity-80 transition-opacity' : ''}`}>
+              {ehAmbiente
+                ? <AvatarAmbiente tipo={amb.tipo} id={amb.id} className="!w-14 !h-14" />
+                : <FotoPerfil perfil={perfil} usuario={usuario} tamanho="md" className="!w-14 !h-14 !text-xl" />}
             </button>
           </div>
           <div className="min-w-0">
-            <p className="af-home-greeting text-base font-semibold text-gray-900 truncate">{saudacaoBrasilia(primeiroNome)}</p>
+            <p className="af-home-greeting text-base font-semibold text-gray-900 truncate">{titulo}</p>
             {subtitulo && <p className="text-xs text-gray-500 truncate">{subtitulo}</p>}
             <SeletorAmbiente compacto />
           </div>
         </div>
         {direita}
       </div>
-      {editando && !somenteLeitura && createPortal(
+      {editando && podeEditar && !ehAmbiente && createPortal(
         <SeletorFotoPerfil usuario={usuario} perfil={perfil} onAtualizar={async () => { if (recarregarPerfil) await recarregarPerfil() }} onFechar={() => setEditando(false)} />,
         document.body
+      )}
+      {editando && podeEditar && ehAmbiente && (
+        <EditorImagemAmbiente tipo={amb.tipo} id={amb.id} nome={identidade?.nome} onFechar={() => setEditando(false)} />
       )}
     </>
   )

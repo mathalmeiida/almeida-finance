@@ -1162,3 +1162,13 @@ html:has(.af-login-page), html:has(.af-login-page) body,
     padding-top: calc(env(safe-area-inset-top, 0px) + 32px);
   }
 }
+
+/* Aviso do período experimental: superfície neutra com detalhe dourado. */
+.af-aviso-teste { background: rgb(var(--surface, 255 255 255)); border-color: rgba(212, 168, 83, 0.35); }
+.af-aviso-teste-icone { color: #8A6620; }
+.tema-escuro .af-aviso-teste { border-color: rgba(212, 168, 83, 0.3); }
+.tema-escuro .af-aviso-teste-icone { color: #E2BD6D; }
+@media (prefers-color-scheme: dark) {
+  .tema-automatico .af-aviso-teste { border-color: rgba(212, 168, 83, 0.3); }
+  .tema-automatico .af-aviso-teste-icone { color: #E2BD6D; }
+}

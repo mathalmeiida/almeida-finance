@@ -37,6 +37,7 @@ import { useMetas } from '../hooks/useMetas'
 import FotoPerfil from '../components/FotoPerfil'
 import SeletorFotoPerfil from '../components/SeletorFotoPerfil'
 import CardConfiguracaoInicial from '../components/CardConfiguracaoInicial'
+import AvisoPeriodoExperimental from '../components/AvisoPeriodoExperimental'
 import CardMeuPlano from '../components/plano/CardMeuPlano'
 
 // ─── Modal de Gasto rápido ────────────────────────────────────────────────────
@@ -2576,6 +2577,7 @@ const carregandoLimite = carregando
       </div>
 
       {/* Card único "Configure seu Almeida Finance" (inclui notificações e instalação) */}
+      {!somenteLeitura && <div className="px-4 mb-2"><AvisoPeriodoExperimental /></div>}
       {!somenteLeitura && <div className="px-4 mb-2"><CardConfiguracaoInicial onInformarSaldo={() => setModalSaldo(true)} /></div>}
       
       {/* Card Meu Plano Financeiro */}

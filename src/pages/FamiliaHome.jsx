@@ -45,7 +45,7 @@ export default function FamiliaHome() {
   if (somenteLeitura) return <div className="card">O Almeida Família é independente do modo Consultoria.</div>
   return (
     <div className="space-y-3 max-w-5xl mx-auto pb-4">
-      <CabecalhoHome subtitulo="Finanças compartilhadas da família" />
+      <CabecalhoHome subtitulo="Finanças compartilhadas da família" identidade={grupoId ? { tipo: 'familia', id: grupoId, nome: grupos.find(g => g.id === grupoId)?.nome } : null} />
 
 
       {grupos.length > 1 && (

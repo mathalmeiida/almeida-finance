@@ -3,6 +3,20 @@ import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
 import { UserRound, Users, Building2, ChevronDown, Check } from 'lucide-react'
 import { useAmbiente, AMBIENTES } from '../contexts/AmbienteContext'
+import { useAuth } from '../contexts/AuthContext'
+import FotoPerfil from './FotoPerfil'
+import { AvatarAmbiente } from './ambientes/IdentidadeAmbiente'
+
+// Imagem de cada ambiente no seletor: foto pessoal, foto da família e logo da
+// empresa selecionadas (cada uma independente); ícone padrão quando não há.
+function ImagemAmbiente({ id, familiaId, empresaId, size }) {
+  const { usuario, perfil } = useAuth()
+  if (id === 'pessoal') return <span className="w-5 h-5 rounded-full overflow-hidden shrink-0 inline-flex"><FotoPerfil perfil={perfil} usuario={usuario} tamanho="sm" className="!w-5 !h-5 !text-[9px]" /></span>
+  const tipo = id === 'familia' ? 'familia' : 'empresa'
+  const alvo = id === 'familia' ? familiaId : empresaId
+  if (!alvo) { const I = ICONES[id]; return <I size={size} className="shrink-0" /> }
+  return <AvatarAmbiente tipo={tipo} id={alvo} tamanho="sm" />
+}
 
 const ICONES = { pessoal: UserRound, familia: Users, empresas: Building2 }
 const LARGURA = 240
@@ -12,7 +26,7 @@ const LARGURA = 240
 // portal no <body> (position: fixed), acima de cards, calendários e carrosséis,
 // sem ser cortado por overflow nem preso a contextos de empilhamento.
 export default function SeletorAmbiente({ compacto = false, recolhido = false, className = '' }) {
-  const { ambiente, disponiveis, definirAmbiente } = useAmbiente()
+  const { ambiente, disponiveis, definirAmbiente, familiaId, empresaId } = useAmbiente()
   const navigate = useNavigate()
   const [aberto, setAberto] = useState(false)
   const [pos, setPos] = useState(null)
@@ -70,7 +84,7 @@ export default function SeletorAmbiente({ compacto = false, recolhido = false, c
         aria-label={`Ambiente atual: ${AMBIENTES[ambiente].nome}. Trocar ambiente`}
         title={recolhido ? AMBIENTES[ambiente].nome : undefined}
         className={`flex items-center gap-2 rounded-xl border border-marca/20 bg-marca-100/40 text-marca font-semibold transition-colors hover:bg-marca-100 ${compacto ? 'px-2.5 py-1 text-xs' : recolhido ? 'justify-center w-full py-2' : 'w-full px-3 py-2 text-sm'}`}>
-        <Atual size={compacto ? 14 : 17} className="shrink-0" />
+        {Atual && <ImagemAmbiente id={ambiente} familiaId={familiaId} empresaId={empresaId} size={compacto ? 14 : 17} />}
         {!recolhido && <span className="flex-1 truncate text-left">{AMBIENTES[ambiente].nome}</span>}
         {!recolhido && <ChevronDown size={compacto ? 13 : 15} className={`shrink-0 transition-transform ${aberto ? 'rotate-180' : ''}`} />}
       </button>
@@ -84,7 +98,7 @@ export default function SeletorAmbiente({ compacto = false, recolhido = false, c
               <li key={id} role="option" aria-selected={sel}>
                 <button type="button" onClick={() => escolher(id)}
                   className={`w-full flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-left transition-colors ${sel ? 'bg-marca text-white' : 'text-gray-700 hover:bg-gray-100'}`}>
-                  <I size={18} className={sel ? '' : 'text-marca'} />
+                  {I && <span className={sel ? '' : 'text-marca'}><ImagemAmbiente id={id} familiaId={familiaId} empresaId={empresaId} size={18} /></span>}
                   <span className="flex-1">{AMBIENTES[id].nome}</span>
                   {sel && <Check size={16} />}
                 </button>

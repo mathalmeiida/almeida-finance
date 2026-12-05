@@ -36,6 +36,8 @@ import { hojeISO } from '../lib/utils'
 import './admin/AdminPro.css'
 import FichaCliente, { MeusClientes } from './admin/FichaCliente'
 import AdminFeedbacks from './admin/AdminFeedbacks'
+import { progressoConfiguracao, situacaoTeste, planoEfetivo, indicadoresUsuarios } from '../lib/adminUsuarios'
+import AdminPlanosFinanceiros from './admin/AdminPlanosFinanceiros'
   // Rótulo do status de acesso de consultoria de um cliente (visão do consultor).
 function BadgeAcessoConsultoria({ status }) {
 
@@ -368,6 +370,58 @@ function MenuAcoes({
   )
 
 }
+// Progresso real da configuração progressiva (barra fina, sem gráfico).
+function ProgressoConfig({ valor }) {
+  if (valor == null) return <span className="text-xs text-gray-400">Sem registro</span>
+  return (
+    <span className="inline-flex items-center gap-2" title={`${valor}% configurado`}>
+      <span className="h-1.5 w-14 rounded-full bg-gray-100 overflow-hidden"><span className="block h-full rounded-full bg-marca" style={{ width: `${valor}%` }} /></span>
+      <span className="text-xs text-gray-600 tabular-nums">{valor}%</span>
+    </span>
+  )
+}
+
+function CelulaTeste({ u }) {
+  const t = situacaoTeste(u)
+  if (t.emTeste) return <span className={`text-xs px-2 py-0.5 rounded-full whitespace-nowrap ${t.vencendo ? 'bg-amber-50 text-amber-800' : 'bg-gray-100 text-gray-700'}`}>{t.dias} dia(s) · até {fmtData(t.fim)}</span>
+  if (t.status === 'expirado' || t.status === 'encerrado') return <span className="text-xs text-gray-500">Encerrado em {fmtData(u.trial_fim)}</span>
+  if (t.status === 'convertido') return <span className="text-xs text-gray-500">Convertido</span>
+  return <span className="text-xs text-gray-400">—</span>
+}
+
+// Ações do período experimental (validadas no banco: somente admin real).
+function AcoesTesteAdmin({ u, prorrogar, encerrar, permanente, onConcluido }) {
+  const [ocupado, setOcupado] = useState(false)
+  const [msg, setMsg] = useState('')
+  if (u.papel === 'admin') return null
+  const t = situacaoTeste(u)
+  async function executar(fn, confirmacao) {
+    if (confirmacao && !window.confirm(confirmacao)) return
+    setOcupado(true); setMsg('')
+    try { await fn(); onConcluido?.() } catch (e) { setMsg(e?.message || 'Não foi possível concluir.') } finally { setOcupado(false) }
+  }
+  return (
+    <div className="pt-3 space-y-2">
+      <p className="text-xs font-semibold text-gray-500">Período experimental e acesso</p>
+      <div className="flex flex-wrap gap-2">
+        {u.trial_status && u.trial_status !== 'convertido' && !u.plano_override && (
+          <button type="button" disabled={ocupado} className="btn-secondary text-xs px-3 py-1.5"
+            onClick={() => executar(() => prorrogar(u.id, 15), `Prorrogar o período experimental de ${u.nome || u.email} em 15 dias?`)}>Prorrogar 15 dias</button>
+        )}
+        {t.emTeste && (
+          <button type="button" disabled={ocupado} className="btn-secondary text-xs px-3 py-1.5"
+            onClick={() => executar(() => encerrar(u.id), 'Encerrar agora o período experimental? Os dados do usuário são preservados.')}>Encerrar teste</button>
+        )}
+        {!u.plano_override && (
+          <button type="button" disabled={ocupado} className="btn-secondary text-xs px-3 py-1.5"
+            onClick={() => executar(() => permanente(u.id), `Conceder acesso permanente completo a ${u.nome || u.email}?`)}>Conceder acesso permanente</button>
+        )}
+      </div>
+      {msg && <p role="alert" className="text-xs text-red-600">{msg}</p>}
+    </div>
+  )
+}
+
   // Linha de detalhe no modal "Ver detalhes".
 function LinhaDetalhe({ rotulo, valor }) {
 
@@ -393,7 +447,7 @@ export default function Admin() {
 
   const navigate = useNavigate()
 
-  const { usuarios, carregando, erro, metricas, desativar, reativar, reiniciarOnboarding } = useAdminUsuarios()
+  const { usuarios, carregando, erro, metricas, desativar, reativar, reiniciarOnboarding, prorrogarTeste, encerrarTeste, concederPermanente } = useAdminUsuarios()
   // Interesses de consultoria — FONTE ÚNICA, compartilhada com a aba  // Consultorias (via props). Assim o badge e a lista usam o MESMO array:  // mudar o status atualiza o indicador na hora, sem precisar recarregar.
   const { interesses, carregando: carregandoInteresses, erro: erroInteresses, atualizarStatus } = useConsultoriaInteresses()
 
@@ -428,8 +482,15 @@ export default function Admin() {
       if (termo && !`${u.nome || ''} ${u.email || ''}`.toLocaleLowerCase('pt-BR').includes(termo)) return false
       if (filtroStatus === 'ativos' && u.ativo === false) return false
       if (filtroStatus === 'desativados' && u.ativo !== false) return false
-      if (filtroOnboarding === 'concluidos' && !u.onboarding_concluido) return false
-      if (filtroOnboarding === 'pendentes' && u.onboarding_concluido) return false
+      // Progresso real da configuração progressiva (não usa onboarding_concluido).
+      const prog = progressoConfiguracao(u)
+      if (filtroOnboarding === 'concluidos' && prog !== 100) return false
+      if (filtroOnboarding === 'pendentes' && prog === 100) return false
+      const teste = situacaoTeste(u)
+      if (filtroOnboarding === 'teste' && !teste.emTeste) return false
+      if (filtroOnboarding === 'teste_vencendo' && !teste.vencendo) return false
+      if (filtroOnboarding === 'assinantes' && (teste.emTeste || !u.subscription_plan || u.subscription_plan === 'free')) return false
+      if (filtroOnboarding === 'gratuito' && (teste.emTeste || (u.subscription_plan && u.subscription_plan !== 'free'))) return false
       return true
     }).sort((a,b) => {
       if (ordenacao === 'nome') return (a.nome || '').localeCompare(b.nome || '', 'pt-BR')
@@ -452,12 +513,13 @@ export default function Admin() {
   }, [usuarios])
   const maiorCrescimento = Math.max(1, ...crescimentoMensal.map(m => m.total))
   const semAcesso = (usuarios || []).filter(u => !u.ultimo_acesso).length
-  const pendentesOnboarding = (usuarios || []).filter(u => !u.onboarding_concluido).length
+  const pendentesOnboarding = (usuarios || []).filter(u => progressoConfiguracao(u) !== 100).length
+  const indicadores = useMemo(() => indicadoresUsuarios(usuarios || []), [usuarios])
 
   function exportarUsuariosFiltrados() {
     // Exportação somente após ação explícita do administrador: contém dados pessoais.
-    const dados = [['Nome','E-mail','Cadastro','Ultimo acesso','Onboarding','Status'],
-      ...usuariosFiltrados.map(u => [u.nome || '',u.email || '',fmtData(u.criado_em),fmtDataHora(u.ultimo_acesso),u.onboarding_concluido ? 'Concluido':'Pendente',u.ativo === false ? 'Desativado':'Ativo'])]
+    const dados = [['Nome','E-mail','Plano efetivo','Cadastro','Ultimo acesso','Configuracao (%)','Teste ate','Status'],
+      ...usuariosFiltrados.map(u => [u.nome || '',u.email || '',planoEfetivo(u),fmtData(u.criado_em),fmtDataHora(u.ultimo_acesso),progressoConfiguracao(u) ?? '',u.trial_fim ? fmtData(u.trial_fim) : '',u.ativo === false ? 'Desativado':'Ativo'])]
     const escapar = v => `"${String(v).replace(/"/g,'""')}"`
     const csv = '\uFEFF' + dados.map(linha => linha.map(escapar).join(';')).join('\r\n')
     const url = URL.createObjectURL(new Blob([csv], {type:'text/csv;charset=utf-8'}))
@@ -568,9 +630,11 @@ export default function Admin() {
 
     { id: 'agenda',       label: 'Agenda',       icon: CalendarClock },
 
+    { id: 'planos_financeiros', label: 'Planos financeiros', icon: BriefcaseBusiness },
+
     { id: 'feedbacks',    label: 'Feedbacks',    icon: MessageSquarePlus, badge: novosFeedbacks },
 
-    { id: 'whatsapp',     label: 'WhatsApp Financeiro',     icon: MessageSquare },
+    // WhatsApp Financeiro: oculto temporariamente (estrutura preservada abaixo).
 
   ]
 
@@ -699,12 +763,12 @@ export default function Admin() {
       <main className="af-admin-main space-y-5 min-w-0">
         <header className="af-admin-heading">
           <div><h1>Central administrativa</h1><p>Gerencie seus clientes, consultorias e resultados.</p></div>
-          <button className="btn-secondary" onClick={() => navigate('/admin/planos')}>Gerenciar planos</button>
-          <button className="btn-primary inline-flex items-center gap-2" onClick={() => setAba('consultorias')}><BriefcaseBusiness size={17}/> Consultorias</button>
+          <button className="btn-secondary" onClick={() => navigate('/admin/planos')}>Planos de assinatura</button>
         </header>
         {aba === 'visao' && <VisaoAdmin usuarios={usuarios} metricas={metricas} carregando={carregando} erro={erro} statusPorCliente={statusPorCliente} carregandoAcessos={carregandoAcessos} erroAcessos={erroAcessos} novasSolicitacoes={(carregandoInteresses || erroInteresses) ? null : novasSolicitacoes} novosFeedbacks={(carregandoFeedbacks || erroFeedbacks) ? null : novosFeedbacks} setAba={setAba} analisar={u => {setErroAcao('');setFichaAlvo(u);setAba('ficha')}} erroAcao={erroAcao}/>}
 
         {aba === 'clientes' && <MeusClientes usuarios={usuarios} statusPorCliente={statusPorCliente} carregando={carregando || carregandoAcessos} erro={erro || erroAcessos} analisar={u=>{setErroAcao('');setFichaAlvo(u);setAba('ficha')}} solicitar={()=>setAba('usuarios')}/> }
+        {aba === 'planos_financeiros' && <AdminPlanosFinanceiros usuarios={usuarios} abrirCliente={u => { setErroAcao(''); setFichaAlvo(u); setAba('ficha') }} />}
         {aba === 'ficha' && erroAcao && <p role="alert" className="card text-red-700">{erroAcao}</p>}
         {aba === 'ficha' && fichaAlvo && <FichaCliente key={fichaAlvo.id} cliente={fichaAlvo} voltar={()=>setAba('clientes')} visualizar={visualizarComoCliente}/> }
 
@@ -815,9 +879,9 @@ export default function Admin() {
             <h2 className="text-lg font-semibold">Acompanhamento de usuários</h2>
             <div className="grid grid-cols-2 gap-3">
               <div className="rounded-xl bg-gray-100 p-4"><p className="text-sm text-gray-500">Sem acesso registrado</p><p className="text-2xl font-bold">{semAcesso}</p></div>
-              <div className="rounded-xl bg-gray-100 p-4"><p className="text-sm text-gray-500">Onboarding pendente</p><p className="text-2xl font-bold">{pendentesOnboarding}</p></div>
+              <div className="rounded-xl bg-gray-100 p-4"><p className="text-sm text-gray-500">Configuração pendente</p><p className="text-2xl font-bold">{pendentesOnboarding}</p></div>
               <div className="rounded-xl bg-gray-100 p-4"><p className="text-sm text-gray-500">Ativos (30 dias)</p><p className="text-2xl font-bold">{metricas.ativos30}</p></div>
-              <div className="rounded-xl bg-gray-100 p-4"><p className="text-sm text-gray-500">Onboarding concluído</p><p className="text-2xl font-bold">{metricas.onboardingConcluido}</p></div>
+              <div className="rounded-xl bg-gray-100 p-4"><p className="text-sm text-gray-500">Em período experimental</p><p className="text-2xl font-bold">{indicadores.emTeste}</p></div>
             </div>
             <p className="text-xs text-gray-500">Atividade usa a métrica já calculada pelo aplicativo. Não representa sessões ou eventos detalhados.</p>
           </section>
@@ -876,27 +940,22 @@ export default function Admin() {
 
           {/* Cards de métricas */}
 
-          <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">
 
-            <CardMetrica icon={Users} label="Total de usuários" valor={metricas.total}
-
-              cor="text-blue-600" bg="bg-blue-50" />
-
-            <CardMetrica icon={UserPlus} label="Novos (7 dias)" valor={metricas.novos7}
-
-              cor="text-green-600" bg="bg-green-50" />
-
-            <CardMetrica icon={UserPlus} label="Novos (30 dias)" valor={metricas.novos30}
-
-              cor="text-emerald-600" bg="bg-emerald-50" />
-
-            <CardMetrica icon={Activity} label="Ativos (30 dias)" valor={metricas.ativos30}
-
-              cor="text-amber-600" bg="bg-amber-50" />
-
-            <CardMetrica icon={CheckCircle2} label="Onboarding concluído" valor={metricas.onboardingConcluido}
-
-              cor="text-indigo-600" bg="bg-indigo-50" />
+            <CardMetrica icon={Users} label="Total de usuários" valor={indicadores.total}
+              cor="text-marca" bg="bg-marca-100" />
+            <CardMetrica icon={Activity} label="Contas ativas" valor={indicadores.ativos}
+              cor="text-marca" bg="bg-marca-100" />
+            <CardMetrica icon={AlertTriangle} label="Desativadas" valor={indicadores.desativados}
+              cor="text-marca" bg="bg-marca-100" />
+            <CardMetrica icon={UserPlus} label="Novos (30 dias)" valor={indicadores.novos}
+              cor="text-marca" bg="bg-marca-100" />
+            <CardMetrica icon={CheckCircle2} label="Assinantes" valor={indicadores.assinantes}
+              cor="text-marca" bg="bg-marca-100" />
+            <CardMetrica icon={Clock} label="Em teste" valor={indicadores.emTeste}
+              cor="text-amber-700" bg="bg-amber-50" />
+            <CardMetrica icon={Clock} label="Teste vence em 7 dias" valor={indicadores.vencendo}
+              cor="text-amber-700" bg="bg-amber-50" />
 
           </div>
 
@@ -924,7 +983,7 @@ export default function Admin() {
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               <label className="flex items-center gap-2"><Filter size={15} className="text-gray-500"/><select className="w-full bg-gray-100 rounded-lg p-2 text-sm" value={filtroStatus} onChange={e=>setFiltroStatus(e.target.value)}><option value="todos">Todos os status</option><option value="ativos">Ativos</option><option value="desativados">Desativados</option></select></label>
-              <select aria-label="Filtrar onboarding" className="bg-gray-100 rounded-lg p-2 text-sm" value={filtroOnboarding} onChange={e=>setFiltroOnboarding(e.target.value)}><option value="todos">Todo onboarding</option><option value="concluidos">Concluído</option><option value="pendentes">Pendente</option></select>
+              <select aria-label="Filtrar plano e configuração" className="bg-gray-100 rounded-lg p-2 text-sm" value={filtroOnboarding} onChange={e=>setFiltroOnboarding(e.target.value)}><option value="todos">Todos os planos</option><option value="teste">Em período experimental</option><option value="teste_vencendo">Teste vence em 7 dias</option><option value="assinantes">Assinantes</option><option value="gratuito">Plano gratuito</option><option value="concluidos">Configuração concluída</option><option value="pendentes">Configuração pendente</option></select>
               <select aria-label="Ordenar usuários" className="bg-gray-100 rounded-lg p-2 text-sm" value={ordenacao} onChange={e=>setOrdenacao(e.target.value)}><option value="recentes">Cadastro mais recente</option><option value="nome">Nome A–Z</option><option value="acesso">Último acesso</option></select>
             </div>
             <p className="text-xs text-gray-500">Exibindo {usuariosFiltrados.length} de {usuarios.length} usuários</p>
@@ -968,7 +1027,11 @@ export default function Admin() {
 
                       <th className="pb-2 pr-4 text-xs font-medium text-gray-500">Último acesso</th>
 
-                      <th className="pb-2 pr-4 text-xs font-medium text-gray-500">Onboarding</th>
+                      <th className="pb-2 pr-4 text-xs font-medium text-gray-500">Plano</th>
+
+                      <th className="pb-2 pr-4 text-xs font-medium text-gray-500">Configuração</th>
+
+                      <th className="pb-2 pr-4 text-xs font-medium text-gray-500">Teste</th>
 
                       <th className="pb-2 pr-4 text-xs font-medium text-gray-500">Consultoria</th>
 
@@ -1018,27 +1081,11 @@ export default function Admin() {
 
                           <td className="py-2.5 pr-4 text-gray-600">{fmtDataHora(u.ultimo_acesso)}</td>
 
-                          <td className="py-2.5 pr-4">
+                          <td className="py-2.5 pr-4 text-xs text-gray-700 whitespace-nowrap">{planoEfetivo(u)}</td>
 
-                            {u.onboarding_concluido ? (
+                          <td className="py-2.5 pr-4"><ProgressoConfig valor={progressoConfiguracao(u)} /></td>
 
-                              <span className="inline-flex items-center gap-1 text-xs text-green-700 bg-green-50 px-2 py-0.5 rounded-full">
-
-                                <CheckCircle2 size={12} /> Concluído
-
-                              </span>
-
-                            ) : (
-
-                              <span className="text-xs text-gray-500 bg-gray-100 px-2 py-0.5 rounded-full">
-
-                                Pendente
-
-                              </span>
-
-                            )}
-
-                          </td>
+                          <td className="py-2.5 pr-4"><CelulaTeste u={u} /></td>
 
                           <td className="py-2.5 pr-4">
 
@@ -1184,9 +1231,25 @@ export default function Admin() {
 
                         <div>
 
-                          <p className="text-[11px] text-gray-400">Onboarding</p>
+                          <p className="text-[11px] text-gray-400">Plano</p>
 
-                          <p className="text-xs text-gray-700">{u.onboarding_concluido ? 'Concluído' : 'Pendente'}</p>
+                          <p className="text-xs text-gray-700">{planoEfetivo(u)}</p>
+
+                        </div>
+
+                        <div>
+
+                          <p className="text-[11px] text-gray-400">Configuração</p>
+
+                          <ProgressoConfig valor={progressoConfiguracao(u)} />
+
+                        </div>
+
+                        <div>
+
+                          <p className="text-[11px] text-gray-400">Teste</p>
+
+                          <CelulaTeste u={u} />
 
                         </div>
 
@@ -1240,13 +1303,13 @@ export default function Admin() {
 
             <LinhaDetalhe rotulo="Último acesso" valor={fmtDataHora(detalhe.ultimo_acesso)} />
 
-            <LinhaDetalhe
+            <LinhaDetalhe rotulo="Plano efetivo" valor={planoEfetivo(detalhe)} />
 
-              rotulo="Onboarding"
+            <LinhaDetalhe rotulo="Configuração financeira" valor={progressoConfiguracao(detalhe) == null ? 'Sem registro' : `${progressoConfiguracao(detalhe)}%`} />
 
-              valor={detalhe.onboarding_concluido ? 'Concluído' : 'Pendente'}
+            <LinhaDetalhe rotulo="Período experimental" valor={detalhe.trial_fim ? `${fmtData(detalhe.trial_inicio)} a ${fmtData(detalhe.trial_fim)} (${detalhe.trial_status})` : '—'} />
 
-            />
+            <AcoesTesteAdmin u={detalhe} prorrogar={prorrogarTeste} encerrar={encerrarTeste} permanente={concederPermanente} onConcluido={() => setDetalhe(null)} />
 
             <LinhaDetalhe
 

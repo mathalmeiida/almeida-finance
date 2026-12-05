@@ -20,6 +20,8 @@ import { CORES_TEMA } from '../lib/utils'
 import Modal from '../components/Modal'
 
 import NotificacoesPush from '../components/NotificacoesPush'
+import AvisoPeriodoExperimental from '../components/AvisoPeriodoExperimental'
+import { ROTULO_PLANO } from '../lib/adminUsuarios'
 
 import { useOcultarValores } from '../contexts/OcultarValoresContext'
 
@@ -1080,6 +1082,11 @@ export default function Configuracoes() {
                   <p className="text-xs text-gray-400">E-mail</p>
                   <p className="text-sm font-medium text-gray-900">{usuario?.email}</p>
                 </div>
+              </div>
+              <div className="pt-3 border-t border-gray-100">
+                <p className="text-xs text-gray-400 mb-1">Plano</p>
+                <p className="text-sm font-medium text-gray-900">{ROTULO_PLANO[perfil?.subscription_plan] || 'Gratuito'}</p>
+                <AvisoPeriodoExperimental detalhado />
               </div>
             </div>
           </div>

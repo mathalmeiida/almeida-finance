@@ -34,7 +34,7 @@ export default function EmpresaHome() {
   if (somenteLeitura) return <div className="card">O Almeida Empresas é independente do modo Consultoria.</div>
   return (
     <div className="space-y-3 max-w-5xl mx-auto pb-4">
-      <CabecalhoHome subtitulo={atual ? `${atual.nome} • ${rotuloPapel(atual.papel)}` : 'Gestão financeira da empresa'} />
+      <CabecalhoHome subtitulo={atual ? rotuloPapel(atual.papel) : 'Gestão financeira da empresa'} identidade={atual ? { tipo: 'empresa', id: atual.id, nome: atual.nome } : null} />
 
       {empresas.length > 1 && (
         <label className="block text-xs text-gray-500">Empresa

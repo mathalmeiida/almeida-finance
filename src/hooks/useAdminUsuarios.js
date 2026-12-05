@@ -16,6 +16,9 @@ import { traduzirErro } from '../lib/errosAmigaveis'
  * no banco). Para um usuário comum, a mesma consulta traz apenas o próprio
  * registro — a segurança é garantida pelo banco, não pelo front.
  */
+const CAMPOS = 'id, nome, email, criado_em, ultimo_acesso, onboarding_concluido, papel, ativo, subscription_plan, plano_override, foto_url'
+const CAMPOS_EXTRAS = 'preferencias, trial_inicio, trial_fim, trial_status'
+
 function diasAtras(n) {
   const d = new Date()
   d.setDate(d.getDate() - n)
@@ -32,10 +35,18 @@ export function useAdminUsuarios() {
     setCarregando(true)
     setErro(null)
     try {
-      const { data, error } = await supabase
+      // Colunas do período experimental vêm da migration 202612090001; sem
+      // ela aplicada, a lista continua funcionando com as colunas antigas.
+      let { data, error } = await supabase
         .from('perfis')
-        .select('id, nome, email, criado_em, ultimo_acesso, onboarding_concluido, papel, ativo, subscription_plan')
+        .select(`${CAMPOS}, ${CAMPOS_EXTRAS}`)
         .order('criado_em', { ascending: false })
+      if (error && /42703|column|does not exist/i.test(`${error.code} ${error.message}`)) {
+        ;({ data, error } = await supabase
+          .from('perfis')
+          .select(`${CAMPOS}, preferencias`)
+          .order('criado_em', { ascending: false }))
+      }
       if (error) throw error
       setUsuarios(data || [])
     } catch (err) {
@@ -53,10 +64,10 @@ export function useAdminUsuarios() {
       .from('perfis')
       .update({ ativo })
       .eq('id', id)
-      .select('id, nome, email, criado_em, ultimo_acesso, onboarding_concluido, papel, ativo, subscription_plan')
+      .select(CAMPOS)
       .single()
     if (error) throw error
-    setUsuarios(prev => prev.map(u => (u.id === id ? data : u)))
+    setUsuarios(prev => prev.map(u => (u.id === id ? { ...u, ...data } : u)))
     return data
   }, [])
 
@@ -74,12 +85,29 @@ export function useAdminUsuarios() {
       .from('perfis')
       .update({ onboarding_concluido: false })
       .eq('id', id)
-      .select('id, nome, email, criado_em, ultimo_acesso, onboarding_concluido, papel, ativo, subscription_plan')
+      .select(CAMPOS)
       .single()
     if (error) throw error
-    setUsuarios(prev => prev.map(u => (u.id === id ? data : u)))
+    setUsuarios(prev => prev.map(u => (u.id === id ? { ...u, ...data } : u)))
     return data
   }, [])
+
+  // Período experimental (RPCs SECURITY DEFINER; o banco valida o admin).
+  const prorrogarTeste = useCallback(async (id, dias) => {
+    const { error } = await supabase.rpc('af_admin_trial_prorrogar', { p_usuario: id, p_dias: dias })
+    if (error) throw error
+    await buscar()
+  }, [buscar])
+  const encerrarTeste = useCallback(async (id) => {
+    const { error } = await supabase.rpc('af_admin_trial_encerrar', { p_usuario: id })
+    if (error) throw error
+    await buscar()
+  }, [buscar])
+  const concederPermanente = useCallback(async (id) => {
+    const { error } = await supabase.rpc('af_admin_acesso_permanente', { p_usuario: id })
+    if (error) throw error
+    await buscar()
+  }, [buscar])
 
   useEffect(() => {
     if (ehAdmin) buscar()
@@ -104,6 +132,9 @@ export function useAdminUsuarios() {
     desativar,
     reativar,
     reiniciarOnboarding,
+    prorrogarTeste,
+    encerrarTeste,
+    concederPermanente,
     recarregar: buscar,
   }
 }
