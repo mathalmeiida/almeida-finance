@@ -23,7 +23,7 @@ Legenda usada em todo o documento:
 Commits da Família: `4ed090f`, `cf3d5dd`, `c906b0b`, `2b64cd9`, `aacc31c`, `10e39ed`.
 Commits da Consultoria: `1a404e6`, `b32a36a`, `7f9341e`, `f806e84`, `34e6d49`.
 
-**Aguardar a conclusão das demais frentes antes da integração geral.**
+**Escopo da versão candidata (decisão do usuário, 05/12):** `integracao/geral` contém só Família (`10e39ed`), Consultoria (`34e6d49`), Identidade Visual (`85b5be9`) e as correções de `integracao/plano`. O merge anterior de Empresas foi retirado (preservado em `backup/integracao-geral-com-empresas-863624b`). A pasta `recuperacao/` (órfãos) ficou só em `integracao/plano`.
 
 ## 2. Almeida Consultoria (`feature/almeida-consultoria`)
 
@@ -97,7 +97,7 @@ SELECT count(*) FROM pg_proc WHERE proname IN ('e_admin','consultor_autorizado')
 - **C9 — Clique no push.** **Resolvido pela v9 do service worker** (seção 3): `/consultoria/agendar?origem=notificacao`. `ambienteDaRota` devolve `null` para rotas da Consultoria, então o ambiente atual é mantido, e `?origem` impede a restauração automática de outro ambiente. **[P]** Confirmar no aparelho.
 - **C10 — Testes novos fora do `package.json`.** A Consultoria não altera `package.json`. Na resolução do conflito Família × Empresas, incluir `node tests/consultoria.test.mjs` em `test:unit` e `node supabase/tests/consultoria-central.mjs` em `test:migrations`.
 - **C11 — Notas internas.** Visíveis a qualquer usuário com `papel = 'admin'` (modelo de um consultor).
-- **C12 — [C] Voltar o front com a CHECK nova.** Depois do rollback que preserva dados, a CHECK de status continua sem `agendado`; o front da `main` grava `agendado` e é recusado ("violates check constraint agendamentos_status_check", reproduzido em `rollback-consultoria-preserva.mjs`). Se o plano de volta incluir o front anterior, acrescentar ao rollback a ampliação da CHECK (aceitar também `agendado`, sem regravar linhas). Decisão da frente Consultoria; a Integração não altera o arquivo dela.
+- **C12 — [C] Voltar o front com a CHECK nova.** Depois do rollback que preserva dados, a CHECK de status continua sem `agendado`; o front da `main` grava `agendado` e é recusado ("violates check constraint agendamentos_status_check", reproduzido em `rollback-consultoria-preserva.mjs`). Se o plano de volta incluir o front anterior, acrescentar ao rollback a ampliação da CHECK (aceitar também `agendado`, sem regravar linhas). **Resolvido em `integracao/geral`:** o rollback seguro passa a aceitar também `agendado` (sem regravar linhas); a reativação converte para `confirmado`. `rollback-consultoria-preserva.mjs integracao/geral`: 24/24.
 
 ### 2.7 Integração com outras áreas
 - **Saúde Financeira e Custo de Vida:** o diagnóstico usa `useSaudeFinanceira` e `useCustoDeVida` sem alterá-los; o progresso do plano usa `custoMesAtual.renda`, `.total` e `.categorias[].id/total`, `perfis.reserva_atual`/`meta_reserva`, `metas`, `metas_investimentos` e `investimentos`. Nenhuma frente commitou mudança nesses arquivos; as alterações órfãs em `useDespesas.js`, `useReceitas.js` e `motorFinanceiro.js` podem mudar os números exibidos — reexecutar `tests/consultoria.test.mjs` e conferir a Central se forem integradas.
@@ -367,4 +367,4 @@ Nada desta branch altera arquivos das frentes. Na integração, a v9 substitui o
 - Família registrada como primeira frente disponível. Congelada em `10e39ed`.
 - Consultoria registrada como segunda frente disponível. Congelada em `34e6d49` (freeze declarado em `f806e84`; `34e6d49` só acrescenta o rollback que preserva dados).
 - 05/12: Integração preparou o service worker v9, o manifesto de migrations, a verificação independente do rollback da Consultoria e a cópia dos órfãos. O conteúdo de `a39adba` (registro da Consultoria) foi reincorporado depois de uma reescrita deste documento.
-- Aguardando as demais frentes (Empresas, Comercial, Auditorias) para a consolidação.
+- 05/12: versão candidata em `integracao/geral` com as três frentes. Build ok; unitários, rotas (57), service worker (26), RLS estático (66 tabelas), sem segredos (899 arquivos), verificação de código (245), Família no banco (142), Consultoria no banco (119), rollback da Consultoria (24), ambientes/notificações e compras de cartão aprovados. Empresas, Comercial e Auditorias ficam para a próxima versão.
