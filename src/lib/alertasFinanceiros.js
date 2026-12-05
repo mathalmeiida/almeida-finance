@@ -81,14 +81,14 @@ export function gerarAlertas({
         id: 'sem-reserva', tipo: 'atencao', icone: '⚠', cor: '#f59e0b',
         titulo: 'Você ainda não tem reserva de emergência',
         descricao: 'Comece guardando um pouco todo mês para imprevistos.',
-        acao: { texto: 'Criar reserva', link: '/reserva-emergencia' },
+        acao: { texto: 'Criar reserva', link: '/metas#reserva-emergencia' },
       })
     } else if (meses < 1) {
       r.push({
         id: 'reserva-baixa', tipo: 'atencao', icone: '🛡', cor: '#f59e0b',
         titulo: 'Sua reserva cobre menos de 1 mês de gastos',
         descricao: `Hoje ela cobre cerca de ${meses.toFixed(1).replace('.', ',')} mês. O ideal é de 3 a 6 meses.`,
-        acao: { texto: 'Ver reserva', link: '/reserva-emergencia' },
+        acao: { texto: 'Ver reserva', link: '/metas#reserva-emergencia' },
       })
     }
   }

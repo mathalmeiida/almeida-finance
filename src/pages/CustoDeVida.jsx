@@ -6,6 +6,7 @@ import {
 } from 'lucide-react'
 import { useCustoDeVida } from '../hooks/useCustoDeVida'
 import { formatCurrency, partesHojeBrasil } from '../lib/utils'
+import SaudeFinanceira from './SaudeFinanceira'
 
 const { ano: anoAtual, mes: mesAtual } = partesHojeBrasil()
 
@@ -454,6 +455,9 @@ export default function CustoDeVida() {
           </div>
         </>
       )}
+
+      {/* Saúde financeira (antes uma página própria no menu): mesmos cálculos */}
+      <SaudeFinanceira embutido />
 
       {/* Modal de detalhes da categoria */}
       {categoriaAberta && (

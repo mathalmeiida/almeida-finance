@@ -37,8 +37,8 @@ const CATEGORIAS = [
     titulo: 'Como está minha vida financeira',
     itens: [
       { rota: '/custo-de-vida', Icone: Receipt, titulo: 'Custo de vida', detalhe: 'Quanto você gasta por mês para viver', cor: '#801D39', bg: '#fce7f3' },
-      { rota: '/saude-financeira', Icone: Heart, titulo: 'Saúde financeira', detalhe: 'Sua nota de 0 a 100 e o que melhorar', cor: '#db2777', bg: '#fce7f3' },
-      { rota: '/reserva-emergencia', Icone: Shield, titulo: 'Reserva de emergência', detalhe: 'Dinheiro guardado para imprevistos', cor: '#2563eb', bg: '#dbeafe' },
+      { rota: '/custo-de-vida#saude-financeira', Icone: Heart, titulo: 'Saúde financeira', detalhe: 'Sua nota de 0 a 100 e o que melhorar', cor: '#db2777', bg: '#fce7f3' },
+      { rota: '/metas#reserva-emergencia', Icone: Shield, titulo: 'Reserva de emergência', detalhe: 'Dinheiro guardado para imprevistos', cor: '#2563eb', bg: '#dbeafe' },
       { rota: '/fechamento', Icone: FileText, titulo: 'Fechamento do mês', detalhe: 'Resumo do que entrou e saiu no mês', cor: '#801D39', bg: '#fce7f3' },
       { rota: '/alertas', Icone: Bell, titulo: 'Alertas', detalhe: 'Avisos de contas, limites e metas', cor: '#e11d48', bg: '#ffe4e6' },
     ],

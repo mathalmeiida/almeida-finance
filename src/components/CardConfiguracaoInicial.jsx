@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import {
   CheckCircle2, Circle, Bell, Wallet, TrendingUp, TrendingDown,
-  CreditCard, Gift, PiggyBank, ChevronRight, ChevronDown, ChevronUp
+  CreditCard, Gift, PiggyBank, ChevronRight, ChevronDown
 } from 'lucide-react'
 import { useAuth } from '../contexts/AuthContext'
 import { supabase } from '../lib/supabase'
@@ -16,11 +16,11 @@ import { supabase } from '../lib/supabase'
  * - Desaparece quando todas as etapas aplicáveis forem concluídas
  * - Preserva dados de usuários existentes
  * - Reutiliza fluxos e componentes existentes
- * - Pode ser recolhido (mas não dispensado enquanto faltarem dados essenciais)
+ * - Sempre inicia recolhido (título, subtítulo, progresso e seta); a seta expande
+ *   as oito etapas. O estado aberto/fechado não é persistido.
  * 
  * Estado persistido em perfis.preferencias.configuracao_inicial:
  * {
- *   recolhido: boolean,            // usuário recolheu o card
  *   nao_possui: {                  // usuário marcou que não possui
  *     receitas: boolean,
  *     despesas: boolean,
@@ -99,7 +99,7 @@ const ETAPAS = [
     id: 'reserva',
     titulo: 'Configurar reserva financeira',
     icone: PiggyBank,
-    rota: '/reserva-emergencia',
+    rota: '/metas#reserva-emergencia',
     essencial: false,
     verificar: (dados) => dados.temReserva,
   },
@@ -110,10 +110,10 @@ export default function CardConfiguracaoInicial({ ambiente = 'pessoal' }) {
   const [dados, setDados] = useState(null)
   const [carregando, setCarregando] = useState(true)
   const [salvando, setSalvando] = useState(false)
-  const [recolhido, setRecolhido] = useState(false)
+  // Sempre inicia recolhido ao abrir a Home; só a seta expande. Não é persistido.
+  const [recolhido, setRecolhido] = useState(true)
 
   const config = perfil?.preferencias?.configuracao_inicial || {
-    recolhido: false,
     nao_possui: {},
     completado: false,
   }
@@ -123,12 +123,13 @@ export default function CardConfiguracaoInicial({ ambiente = 'pessoal' }) {
 
     async function verificarDados() {
       try {
+        // head: true não devolve linhas (data = null): a detecção usa o count.
         const [
-          { data: receitas },
-          { data: despesas },
-          { data: beneficios },
-          { data: cartoes },
-          { data: investimentos },
+          { count: receitas },
+          { count: despesas },
+          { count: beneficios },
+          { count: cartoes },
+          { count: investimentos },
         ] = await Promise.all([
           supabase.from('receitas').select('id', { count: 'exact', head: true }).eq('usuario_id', usuario.id).limit(1),
           supabase.from('despesas').select('id', { count: 'exact', head: true }).eq('usuario_id', usuario.id).limit(1),
@@ -145,11 +146,11 @@ export default function CardConfiguracaoInicial({ ambiente = 'pessoal' }) {
 
         setDados({
           temSaldo: perfil?.saldo_base != null,
-          temReceitas: (receitas?.length || 0) > 0,
-          temDespesas: (despesas?.length || 0) > 0,
-          temBeneficios: (beneficios?.length || 0) > 0,
-          temCartoes: (cartoes?.length || 0) > 0,
-          temReserva: (investimentos?.length || 0) > 0 || (perfil?.preferencias?.percentual_reserva_emergencia != null),
+          temReceitas: (receitas || 0) > 0,
+          temDespesas: (despesas || 0) > 0,
+          temBeneficios: (beneficios || 0) > 0,
+          temCartoes: (cartoes || 0) > 0,
+          temReserva: (investimentos || 0) > 0 || (perfil?.preferencias?.percentual_reserva_emergencia != null),
           pwaInstalado,
           notificacoesAtivadas,
         })
@@ -161,13 +162,24 @@ export default function CardConfiguracaoInicial({ ambiente = 'pessoal' }) {
     }
 
     verificarDados()
+    // Progresso atualizado ao voltar para a aba/janela (cadastros feitos em
+    // outra tela ou dispositivo), sem recarregar a página.
+    const aoVoltar = () => { if (document.visibilityState === 'visible') verificarDados() }
+    window.addEventListener('focus', aoVoltar)
+    document.addEventListener('visibilitychange', aoVoltar)
+    return () => {
+      window.removeEventListener('focus', aoVoltar)
+      document.removeEventListener('visibilitychange', aoVoltar)
+    }
   }, [usuario?.id, perfil])
 
   const progresso = useMemo(() => {
     if (!dados) return { total: 0, concluidas: 0, percentual: 0, faltamEssenciais: false }
 
     const naoPossui = config.nao_possui || {}
-    const aplicaveis = ETAPAS.filter(e => !e.podeNaoPossuir || !naoPossui[e.id])
+    // "Não possuo" conta como etapa respondida: total fixo nas oito etapas,
+    // para o percentual nunca passar de 100%.
+    const aplicaveis = ETAPAS
     const concluidas = ETAPAS.filter(e => e.verificar(dados, naoPossui))
     const faltamEssenciais = ETAPAS.some(e => e.essencial && !e.verificar(dados, naoPossui))
 
@@ -186,10 +198,6 @@ export default function CardConfiguracaoInicial({ ambiente = 'pessoal' }) {
       salvarConfig({ completado: true })
     }
   }, [progresso, dados, config.completado, salvando])
-
-  useEffect(() => {
-    setRecolhido(config.recolhido || false)
-  }, [config.recolhido])
 
   async function salvarConfig(atualizacoes) {
     if (salvando) return
@@ -224,10 +232,8 @@ export default function CardConfiguracaoInicial({ ambiente = 'pessoal' }) {
     await salvarConfig({ nao_possui: resto })
   }
 
-  async function alternarRecolhido() {
-    const novoEstado = !recolhido
-    setRecolhido(novoEstado)
-    await salvarConfig({ recolhido: novoEstado })
+  function alternarRecolhido() {
+    setRecolhido(r => !r)
   }
 
   async function solicitarNotificacoes() {
@@ -256,7 +262,9 @@ export default function CardConfiguracaoInicial({ ambiente = 'pessoal' }) {
     return null
   }
 
-  if (dados?.temSaldo && (dados?.temReceitas || config.nao_possui?.receitas) && progresso.percentual > 70) {
+  // Oculta quando as etapas essenciais (saldo — inclusive R$ 0,00 —, receitas e
+  // despesas, ou "Não possuo") estiverem concluídas.
+  if (dados && !progresso.faltamEssenciais) {
     return null
   }
 
@@ -264,8 +272,9 @@ export default function CardConfiguracaoInicial({ ambiente = 'pessoal' }) {
   const { faltamEssenciais } = progresso
 
   return (
-    <div className="card bg-gradient-to-br from-marca/5 to-marca/10 border-2 border-marca/20">
-      <div className="flex items-start justify-between gap-3 mb-3">
+    <div className="card bg-gradient-to-br from-marca/5 to-marca/10 border-2 border-marca/20" data-testid="card-configuracao-inicial">
+      {/* Cabeçalho sempre visível: título, subtítulo, progresso e seta */}
+      <div className="flex items-start justify-between gap-3">
         <div className="flex-1 min-w-0">
           <h3 className="text-base font-bold text-gray-900 mb-1">
             Configure seu Almeida Finance
@@ -279,28 +288,37 @@ export default function CardConfiguracaoInicial({ ambiente = 'pessoal' }) {
         <button
           type="button"
           onClick={alternarRecolhido}
-          className="p-1 text-gray-400 hover:text-gray-600 rounded-lg hover:bg-white/50"
-          aria-label={recolhido ? 'Expandir' : 'Recolher'}
+          className="p-1 text-gray-400 hover:text-gray-600 rounded-lg hover:bg-white/50 flex-shrink-0"
+          aria-label={recolhido ? 'Expandir configuração inicial' : 'Recolher configuração inicial'}
+          aria-expanded={!recolhido}
+          aria-controls="config-inicial-etapas"
         >
-          {recolhido ? <ChevronDown size={18} /> : <ChevronUp size={18} />}
+          <ChevronDown size={18} className="transition-transform duration-300" style={{ transform: recolhido ? 'rotate(0deg)' : 'rotate(180deg)' }} />
         </button>
       </div>
 
-      {!recolhido && (
-        <>
-          <div className="mb-4">
-            <div className="h-2 bg-gray-200 rounded-full overflow-hidden">
-              <div
-                className="h-full bg-marca transition-all duration-500"
-                style={{ width: `${progresso.percentual}%` }}
-              />
-            </div>
-            <p className="text-xs text-gray-500 mt-1 text-right">
-              {progresso.percentual}% concluído
-            </p>
-          </div>
+      <div className="mt-3">
+        <div className="h-2 bg-gray-200 rounded-full overflow-hidden" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progresso.percentual} aria-label="Progresso da configuração inicial">
+          <div
+            className="h-full bg-marca transition-all duration-500"
+            style={{ width: `${progresso.percentual}%` }}
+          />
+        </div>
+        <p className="text-xs text-gray-500 mt-1 text-right">
+          {progresso.percentual}% concluído
+        </p>
+      </div>
 
-          <div className="space-y-2">
+      {/* Etapas: expansão suave (grid 0fr → 1fr); fora da árvore de foco quando recolhido */}
+      <div
+        id="config-inicial-etapas"
+        className="grid transition-[grid-template-rows] duration-300 ease-out"
+        style={{ gridTemplateRows: recolhido ? '0fr' : '1fr' }}
+        aria-hidden={recolhido}
+        inert={recolhido ? '' : undefined}
+      >
+        <div className="overflow-hidden min-h-0">
+          <div className="space-y-2 pt-2">
             {ETAPAS.map((etapa) => {
               const concluida = etapa.verificar(dados, naoPossui)
               const marcadaNaoPossui = naoPossui[etapa.id]
@@ -345,7 +363,9 @@ export default function CardConfiguracaoInicial({ ambiente = 'pessoal' }) {
                       )}
                     </div>
 
-                    {etapa.podeNaoPossuir && !concluida && (
+                    {/* "Não possuo" marca a etapa como respondida; "Desfazer" fica
+                        visível enquanto a marcação existir */}
+                    {etapa.podeNaoPossuir && (marcadaNaoPossui || !concluida) && (
                       <button
                         type="button"
                         onClick={() => marcadaNaoPossui ? desmarcarNaoPossui(etapa.id) : marcarNaoPossui(etapa.id)}
@@ -397,8 +417,8 @@ export default function CardConfiguracaoInicial({ ambiente = 'pessoal' }) {
               </p>
             </div>
           )}
-        </>
-      )}
+        </div>
+      </div>
     </div>
   )
 }

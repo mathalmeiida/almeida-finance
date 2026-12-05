@@ -6,6 +6,7 @@ import {
 } from 'lucide-react'
 import { useSaudeFinanceira } from '../hooks/useSaudeFinanceira'
 import { formatCurrency } from '../lib/utils'
+import { useRolarParaAncora } from '../hooks/useRolarParaAncora'
 
 const ICONES_CATEGORIA = {
   'Contas em dia': Calendar,
@@ -15,26 +16,38 @@ const ICONES_CATEGORIA = {
   'Capacidade de economizar': PiggyBank
 }
 
-export default function SaudeFinanceira() {
+// `embutido`: exibe o conteúdo como seção da página Custo de Vida (sem cabeçalho
+// próprio nem botão de voltar). A página isolada continua funcionando igual.
+export default function SaudeFinanceira({ embutido = false }) {
   const { saudeFinanceira, carregando } = useSaudeFinanceira()
+  useRolarParaAncora('saude-financeira', embutido && !carregando)
+
+  const cabecalho = embutido ? (
+    <h2 className="text-lg font-semibold text-gray-900">Saúde financeira</h2>
+  ) : (
+    <div className="flex items-center gap-3">
+      <Link to="/" className="text-gray-500 hover:text-gray-700">
+        <ArrowLeft size={20} />
+      </Link>
+      <h1 className="text-2xl font-bold text-gray-900">Saúde Financeira</h1>
+    </div>
+  )
+  const envolver = conteudo => embutido
+    ? <section id="saude-financeira" className="space-y-6 scroll-mt-20" aria-label="Saúde financeira">{conteudo}</section>
+    : <div className="space-y-6">{conteudo}</div>
 
   if (carregando) {
     return (
-      <div className="flex items-center justify-center min-h-[60vh]">
+      <div className={`flex items-center justify-center ${embutido ? 'py-8' : 'min-h-[60vh]'}`}>
         <Loader2 size={32} className="animate-spin text-marca" />
       </div>
     )
   }
 
   if (!saudeFinanceira || !saudeFinanceira.temDados) {
-    return (
-      <div className="space-y-6">
-        <div className="flex items-center gap-3">
-          <Link to="/" className="text-gray-500 hover:text-gray-700">
-            <ArrowLeft size={20} />
-          </Link>
-          <h1 className="text-2xl font-bold text-gray-900">Saúde Financeira</h1>
-        </div>
+    return envolver(
+      <>
+        {cabecalho}
 
         <div className="card text-center py-12">
           <div className="w-16 h-16 rounded-2xl bg-gray-100 flex items-center justify-center mx-auto mb-4">
@@ -49,21 +62,16 @@ export default function SaudeFinanceira() {
             <Link to="/despesas" className="btn-secondary">Cadastrar despesas</Link>
           </div>
         </div>
-      </div>
+      </>
     )
   }
 
   const { pontuacao, nivelTexto, cor, indicadores, recomendacoes, alertas, metricas } = saudeFinanceira
 
-  return (
-    <div className="space-y-6">
+  return envolver(
+    <>
       {/* Header */}
-      <div className="flex items-center gap-3">
-        <Link to="/" className="text-gray-500 hover:text-gray-700">
-          <ArrowLeft size={20} />
-        </Link>
-        <h1 className="text-2xl font-bold text-gray-900">Saúde Financeira</h1>
-      </div>
+      {cabecalho}
 
       {/* Alertas críticos */}
       {alertas.length > 0 && (
@@ -178,6 +186,6 @@ export default function SaudeFinanceira() {
           Total máximo: 100 pontos.
         </p>
       </div>
-    </div>
+    </>
   )
 }

@@ -7,16 +7,25 @@ import { useMetas } from '../hooks/useMetas'
 import { useAuth } from '../contexts/AuthContext'
 import { formatCurrency } from '../lib/utils'
 import { situacaoReserva } from '../lib/regrasFinanceiras'
+import { useRolarParaAncora } from '../hooks/useRolarParaAncora'
 
 export default function ReservaEmergenciaPage() {
+  const { metas } = useMetas()
+  return <ReservaEmergencia metas={metas} />
+}
+
+// Conteúdo da reserva de emergência. `embutido`: seção da página Metas (sem
+// cabeçalho próprio); `onCriarMeta` abre o formulário de meta da própria página.
+// A reserva protegida do "Quanto posso gastar hoje" é calculada na Home e não muda aqui.
+export function ReservaEmergencia({ metas = [], embutido = false, onCriarMeta }) {
   const { perfil } = useAuth()
   const { resumoMes, carregando: carregandoProjecao } = useProjecao()
   const { custoMesAtual, carregando: carregandoCusto } = useCustoDeVida()
-  const { metas } = useMetas()
+  useRolarParaAncora('reserva-emergencia', embutido && !carregandoProjecao && !carregandoCusto)
 
   if (carregandoProjecao || carregandoCusto) {
     return (
-      <div className="flex items-center justify-center min-h-[60vh]">
+      <div className={`flex items-center justify-center ${embutido ? 'py-8' : 'min-h-[60vh]'}`}>
         <Loader2 size={32} className="animate-spin text-marca" />
       </div>
     )
@@ -118,9 +127,15 @@ export default function ReservaEmergenciaPage() {
     ]
   }
 
-  return (
-    <div className="space-y-6">
+  const conteudo = (
+    <>
       {/* Header */}
+      {embutido ? (
+        <div>
+          <h2 className="text-lg font-semibold text-gray-900">Reserva de emergência</h2>
+          <p className="text-sm text-gray-500 mt-1">Proteja-se contra imprevistos</p>
+        </div>
+      ) : (
       <div className="flex items-center gap-3">
         <Link to="/" className="text-gray-500 hover:text-gray-700">
           <ArrowLeft size={20} />
@@ -130,6 +145,7 @@ export default function ReservaEmergenciaPage() {
           <p className="text-sm text-gray-500 mt-1">Proteja-se contra imprevistos</p>
         </div>
       </div>
+      )}
 
       {/* Card status */}
       <div
@@ -226,9 +242,11 @@ export default function ReservaEmergenciaPage() {
                 Progresso: {formatCurrency(Number(metaReservaExistente.valor_atual) || 0)} de{' '}
                 {formatCurrency(Number(metaReservaExistente.valor_desejado) || 0)}
               </p>
-              <Link to="/metas" className="text-xs font-medium text-green-600 hover:underline">
-                Ver meta →
-              </Link>
+              {!embutido && (
+                <Link to="/metas" className="text-xs font-medium text-green-600 hover:underline">
+                  Ver meta →
+                </Link>
+              )}
             </div>
           </div>
         </div>
@@ -245,9 +263,15 @@ export default function ReservaEmergenciaPage() {
                 Meta sugerida: {formatCurrency(metaReservaMinima)} em{' '}
                 {mesesParaMinimo ? `${mesesParaMinimo} meses` : 'prazo flexível'}
               </p>
-              <Link to="/metas" className="btn-primary text-sm">
-                Criar meta de reserva
-              </Link>
+              {onCriarMeta ? (
+                <button type="button" onClick={onCriarMeta} className="btn-primary text-sm">
+                  Criar meta de reserva
+                </button>
+              ) : (
+                <Link to="/metas" className="btn-primary text-sm">
+                  Criar meta de reserva
+                </Link>
+              )}
             </div>
           </div>
         </div>
@@ -263,6 +287,10 @@ export default function ReservaEmergenciaPage() {
           </p>
         </div>
       </div>
-    </div>
+    </>
   )
+
+  return embutido
+    ? <section id="reserva-emergencia" className="space-y-6 scroll-mt-20" aria-label="Reserva de emergência">{conteudo}</section>
+    : <div className="space-y-6">{conteudo}</div>
 }
