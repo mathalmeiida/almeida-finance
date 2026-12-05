@@ -42,5 +42,7 @@ export function useFamiliaFinanceiro(groupId) {
     excluir: id => exec(supabase.from('af_familia_lancamentos').delete().eq('id', id).eq('group_id', groupId)),
     marcarRealizado: (id, data) => exec(supabase.from('af_familia_lancamentos').update({ situacao: 'realizado', data }).eq('id', id).eq('group_id', groupId)),
     definirConfig: ({ saldoCentavos, data, reserva }) => exec(supabase.rpc('af_familia_fin_definir', { p_group: groupId, p_saldo_centavos: saldoCentavos, p_data: data, p_reserva: reserva })),
+    // Modelo financeiro do grupo (migration 202612050001). Somente administrador.
+    definirModelo: modelo => exec(supabase.rpc('af_familia_modelo_definir', { p_group: groupId, p_modelo: modelo })),
   }
 }
