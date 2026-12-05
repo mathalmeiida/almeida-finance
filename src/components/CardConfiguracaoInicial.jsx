@@ -99,7 +99,7 @@ const ETAPAS = [
     id: 'reserva',
     titulo: 'Configurar reserva financeira',
     icone: PiggyBank,
-    rota: '/reserva-emergencia',
+    rota: '/metas#reserva-emergencia',
     essencial: false,
     verificar: (dados) => dados.temReserva,
   },

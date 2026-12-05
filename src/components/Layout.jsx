@@ -82,9 +82,9 @@ const navGrupos = [
     { to: '/planejador-dividas', label: 'Dívidas',   icon: DividaIcon,    corIcone: 'text-red-400'      },
   ] },
   { id: 'metas', titulo: 'Metas e patrimônio', icon: Target, direto: false, itens: [
+    // Reserva de emergência e Saúde financeira não têm mais entrada própria:
+    // ficam no card prioritário de Metas e no diagnóstico do Custo de vida.
     { to: '/metas',              label: 'Minhas metas',       icon: Target,  corIcone: 'text-amber-400'    },
-    { to: '/saude-financeira',   label: 'Saúde Financeira',   icon: Heart,   corIcone: 'text-pink-400'     },
-    { to: '/reserva-emergencia', label: 'Reserva Emergência', icon: Shield,  corIcone: 'text-blue-400'     },
   ] },
   { id: 'servicos', titulo: 'Serviços', icon: Users, direto: false, itens: [
     { to: '/familia',       label: 'Almeida Família', icon: Users,        corIcone: 'text-marca' },

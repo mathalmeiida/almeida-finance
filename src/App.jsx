@@ -91,10 +91,8 @@ const Configuracoes = carregar(() => import('./pages/Configuracoes'))
 const ReverApresentacao = carregar(() => import('./pages/ReverApresentacao'))
 const Investimentos = carregar(() => import('./pages/Investimentos'))
 const CustoDeVida = carregar(() => import('./pages/CustoDeVida'))
-const SaudeFinanceira = carregar(() => import('./pages/SaudeFinanceira'))
 const AlertasFinanceiros = carregar(() => import('./pages/AlertasFinanceiros'))
 const AssinaturasPage = carregar(() => import('./pages/AssinaturasPage'))
-const ReservaEmergenciaPage = carregar(() => import('./pages/ReservaEmergenciaPage'))
 const FechamentoMensal = carregar(() => import('./pages/FechamentoMensal'))
 const PlanejadorDividas = carregar(() => import('./pages/PlanejadorDividas'))
 const AlmeidaFamilia = carregar(() => import('./pages/AlmeidaFamilia'))
@@ -126,8 +124,8 @@ const MeuPlanoFinanceiro = carregar(() => import('./pages/MeuPlanoFinanceiro'))
   ['/mais/ajuda', AjudaFeedbackPage], ['/mais/sobre', SobreAppPage],
   ['/consultoria', Consultoria], ['/consultoria/agendar', ConsultoriaCliente], ['/planos/meu', MeuPlanoFinanceiro], ['/configuracoes', Configuracoes],
   ['/investimentos', Investimentos], ['/custo-de-vida', CustoDeVida],
-  ['/saude-financeira', SaudeFinanceira], ['/alertas', AlertasFinanceiros],
-  ['/assinaturas', AssinaturasPage], ['/reserva-emergencia', ReservaEmergenciaPage],
+  ['/alertas', AlertasFinanceiros],
+  ['/assinaturas', AssinaturasPage],
   ['/fechamento', FechamentoMensal], ['/planejador-dividas', PlanejadorDividas],
   ['/familia', AlmeidaFamilia], ['/planos', Planos], ['/acessos', Acessos],
   ['/ambientes', Ambientes], ['/admin/planos', AdminPlanos],
@@ -551,10 +549,12 @@ function Rotas() {
                 <Route path="/planos/meu" element={<MeuPlanoFinanceiro />} />
 
                 {/* Novas funcionalidades */}
-                <Route path="/saude-financeira" element={<SaudeFinanceira />} />
+                {/* Saúde financeira agora é o diagnóstico do Custo de vida (link antigo preservado) */}
+                <Route path="/saude-financeira" element={<Navigate to="/custo-de-vida#diagnostico" replace />} />
                 <Route path="/alertas" element={<AlertasFinanceiros />} />
                 <Route path="/assinaturas" element={<AssinaturasPage />} />
-                <Route path="/reserva-emergencia" element={<ReservaEmergenciaPage />} />
+                {/* Reserva de emergência agora é o card prioritário de Metas (link antigo preservado) */}
+                <Route path="/reserva-emergencia" element={<Navigate to="/metas#reserva-emergencia" replace />} />
                 <Route path="/fechamento" element={<FechamentoMensal />} />
                 <Route path="/planejador-dividas" element={<PlanejadorDividas />} />
 
