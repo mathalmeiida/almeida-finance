@@ -13,7 +13,7 @@ Legenda usada em todo o documento:
 | Frente | Branch | Situação | Último commit | Evidência da frente |
 |---|---|---|---|---|
 | Almeida Família | `feature/almeida-familia` | **Congelada** | `10e39ed` | 142/142 banco local, build limpo, rollback e reaplicação testados |
-| Almeida Consultoria | `feature/almeida-consultoria` | **Congelada** | `f806e84` | 103 verificações de banco, 39 unitários, 57 rotas |
+| Almeida Consultoria | `feature/almeida-consultoria` | **Congelada** (freeze declarado em `f806e84`; `34e6d49` só acrescenta o rollback que preserva dados) | `34e6d49` | 119/119 banco local (103 + 16 do rollback seguro), 39 unitários, 57 rotas |
 | Almeida Empresas | `feature/almeida-empresas` | Em andamento: `79669ea` + `202612070003` e `push-empresas` não commitados | `79669ea` | — |
 | Comercial | `feature/comercial-monetizacao` | Sem alterações | `3021c8c` | — |
 | Auditoria individual / corretiva | `auditoria/individual-qualidade`, `auditoria/corretiva-paginas` | Sem alterações | `3021c8c` | — |
@@ -21,9 +21,102 @@ Legenda usada em todo o documento:
 | Sem dono | worktree `posso-comprar` (não commitado) | Seção 6 | — | — |
 
 Commits da Família: `4ed090f`, `cf3d5dd`, `c906b0b`, `2b64cd9`, `aacc31c`, `10e39ed`.
-Commits da Consultoria: `1a404e6`, `b32a36a`, `7f9341e`, `f806e84`.
+Commits da Consultoria: `1a404e6`, `b32a36a`, `7f9341e`, `f806e84`, `34e6d49`.
 
-## 2. Família × Consultoria
+**Aguardar a conclusão das demais frentes antes da integração geral.**
+
+## 2. Almeida Consultoria (`feature/almeida-consultoria`)
+
+| Commit | Conteúdo |
+|---|---|
+| `1a404e6` | Migrations `202612070101` e `202612070102`, rollback e simulação PGlite. Move `202612040005` e `202612040006` para `supabase/migrations/_obsoletas/`. |
+| `b32a36a` | `criar-sala-video` (identidade pelo JWT, janela do atendimento), nova `push-consultoria`, tags e rotas da Consultoria em `public/sw.js`. |
+| `7f9341e` | `src/lib/consultoria.js`, `src/lib/progressoPlano.js`, hooks via RPC, `tests/consultoria.test.mjs`. |
+| `f806e84` | Telas: Central do Cliente, Meu Plano, diagnóstico, histórico, avisos, agenda do consultor e editor de planos. Uma linha em `src/pages/Admin.jsx`. |
+| `34e6d49` | `supabase/rollback/202612070100_rollback_af_consultoria_preserva_dados.sql`; o rollback anterior virou `..._DESTRUTIVO_DEV.sql`. |
+
+Evidências da frente (locais, não verificadas em Supabase real):
+- `node supabase/tests/consultoria-central.mjs`: **119/119** no PGlite (as 103 relatadas no freeze + 16 do rollback que preserva dados). Cobre aplicação, reaplicação, permissões por papel, conflito de horário, bloqueios, limite de 2 agendamentos ativos, lembretes, push, legado, rollback seguro com reativação e rollback destrutivo.
+- `node tests/consultoria.test.mjs`: 39/39.
+- `node tests/ferramentas/verificar-rotas.mjs`: 57 rotas, nenhum link quebrado (resolve o link `/dashboard` de `MeuPlanoFinanceiro.jsx`).
+- `npm run test:rls:estatico`: 59 tabelas, todas com RLS.
+- `test:unit`: tudo verde exceto `campos-resumo` em `FamiliaHome.jsx`, que já falha na base `3021c8c` e foi corrigido pela Família.
+- `ambientes-notificacoes.mjs` e `compras-cartao-producao.mjs`: aprovados. `simular-migrations.mjs` falha em migrations antigas que a Consultoria não altera (mesma falha na base).
+- Build (`vite build`) aprovado em `f806e84` **antes** do último ajuste de uma linha em `AdminAgenda.jsx` (`rotaEditarPlano`). Refazer.
+- `git merge-tree`: Consultoria × Família **sem conflitos**; Consultoria × Empresas (`79669ea`, só o que está commitado) **sem conflitos**.
+- **Verificação independente da Integração:** `node supabase/tests/rollback-consultoria-preserva.mjs` (em `integracao/plano`, lê os arquivos da branch da Consultoria via `git show`): **22/22**, idempotente, nenhuma linha perdida, `reagendado` preservado, reativação ok. Ver achado C12.
+
+### 2.1 Migrations obsoletas
+`202612040005_consultoria_agendamentos_v2.sql` e `202612040006_plano_financeiro.sql` estão em `_obsoletas/`. Nunca puderam ser aplicadas: usam `OLD` dentro de policies (o PostgreSQL recusa e a transação inteira volta) e referenciam colunas inexistentes (`investimentos.finalidade`, `metas.progresso`). Leitura no DEV (`gxfcfpdwyjqcrfssxgbi`, só SELECT): `consultoria_disponibilidade`, `consultoria_bloqueios`, `planos_financeiros` e `plano_objetivos` não existem e `agendamentos` não tem `objetivo`. **[P] Antes do staging, confirmar o mesmo no staging e em produção** (pré-checagem 2.3).
+
+### 2.2 Migrations (ordem de aplicação)
+
+| # | Arquivo | Cria / altera | Depende de |
+|---|---|---|---|
+| 1 | `202612070101_af_consultoria_central.sql` | Novas colunas em `agendamentos` (objetivo, duração, sala, resumo, próximos passos, cancelamento); status `pendente/confirmado/em_andamento/concluido/cancelado/reagendado` (converte o legado `agendado` → `confirmado`); `consultoria_disponibilidade`, `consultoria_bloqueios`, `consultoria_notas`, `planos_financeiros`, `plano_objetivos`, `consultoria_notificacoes`; gatilho de conflito de horário; RPCs `af_cons_*`; gatilhos de notificação; fila `af_cons_push_reservar` (só service_role) | `2026-10_admin_core.sql` (`e_admin()`, `perfis.papel`, `perfis.ativo`), `2026-10_consultoria_e_agenda.sql` (`agendamentos`, `consultoria_interesses`, policy "Agenda: admin gerencia tudo"), `2026-10_consultoria_acessos.sql` (`consultor_autorizado`, redefinida em `202611270002` e `202611280001`), schema base (`perfis.nome`). Aborta com mensagem clara se faltar algum. |
+| 2 | `202612070102_af_consultoria_push.sql` | `af_cons_push_disparar`; cron `af-consultoria-push` a cada 5 min | nº 1; `pg_cron` e `pg_net` (sem eles só emite NOTICE); Vault `af_cons_push_url` e `af_push_cron_secret` |
+
+Não altera tabelas de outras frentes. Lê `perfis` e `consultoria_interesses`; a função `push-consultoria` lê `push_subscriptions` (`202611270003`).
+
+### 2.3 Pré-checagem no staging (somente leitura, antes de aplicar)
+```sql
+SELECT to_regclass('public.planos_financeiros'), to_regclass('public.plano_objetivos'),
+       to_regclass('public.consultoria_disponibilidade'), to_regclass('public.consultoria_bloqueios'); -- todos NULL
+SELECT status, count(*) FROM public.agendamentos GROUP BY 1;                -- só agendado/concluido/cancelado
+SELECT max(length(observacoes)) FROM public.agendamentos;                   -- ≤ 1000, senão a CHECK nova aborta
+SELECT count(*) FROM pg_proc WHERE proname IN ('e_admin','consultor_autorizado');  -- 2
+```
+
+### 2.4 Rollback
+- **Staging e produção: `supabase/rollback/202612070100_rollback_af_consultoria_preserva_dados.sql`.** Não apaga nenhuma linha. Para o job de push, bloqueia a fila, remove os gatilhos de notificação e retira do cliente as RPCs (agendar, cancelar, reagendar, concluir tarefa, marcar avisos, consultar horários). Mantém tabelas, colunas, status, planos, notas, notificações, a leitura do histórico e do plano pelo cliente e a validação de conflito de horário. O consultor continua operando pela policy de admin. **Reativação:** reaplicar `202612070101` e `202612070102` (idempotentes; testado). Depois do SQL: `supabase functions delete push-consultoria` (opcional) e publicar o front anterior.
+- **Somente DEV, com backup:** `202612070101_rollback_af_consultoria_DESTRUTIVO_DEV.sql` apaga as tabelas novas e converte os status para o modelo antigo.
+- Limitação: com a Consultoria suspensa, o cliente que tenta agendar vê "Você não tem permissão para fazer isso" (mensagem genérica).
+
+### 2.5 Edge Functions, Daily, segredos e Vault
+`criar-sala-video` (publicar **com** verificação de JWT, sem `--no-verify-jwt`):
+- Usuário identificado por `auth.getUser(jwt)`; o corpo só aceita `agendamentoId` (UUID validado).
+- Só consultor (`perfis.papel = 'admin'`) cria a sala; o cliente recebe token só se for o dono do agendamento, com status `confirmado`/`em_andamento`, depois que a sala foi aberta e dentro da janela (consultor 30 min antes, cliente 15 min antes, até 1 h após o fim). Conta desativada é recusada.
+- Sala Daily privada, 2 participantes, gravação desligada, `exp` e `eject_at_room_exp`; só o consultor é `is_owner`. A `DAILY_API_KEY` nunca vai ao navegador. Erros genéricos, sem detalhes internos.
+- Segredos: `DAILY_API_KEY` (obrigatório), `AF_APP_ORIGINS` (recomendado; sem ele o CORS fica `*`), `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`.
+- Daily: criar conta/domínio, gerar a API key. O banco só aceita URL `https://<dominio>.daily.co/<sala>`; o front só abre iframe `https://*.daily.co`.
+
+`push-consultoria` (publicar com `--no-verify-jwt`, igual às outras funções de push):
+- Autenticação pelo cabeçalho `x-af-cron` em tempo constante. Mesmos segredos do push diário: `AF_PUSH_CRON_SECRET`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`.
+- Vault: criar `af_cons_push_url` = `https://<ref>.supabase.co/functions/v1/push-consultoria`; `af_push_cron_secret` já existe.
+- Envia para todas as inscrições ativas do usuário, só FCM/Mozilla/Apple; em 404/410 desativa a inscrição. Payload: `tag: af-consultoria-<tipo>`, `url` em `/consultoria/agendar`, `/planos/meu` ou `/admin/agenda`.
+
+### 2.6 Riscos e achados da Consultoria
+- **C1 — Visão do consultor subestima investimentos.** `investimentos` e `metas_investimentos` não têm policy `consultor_autorizado` (as policies de `2026-10_consultoria_acessos` e `202611280001` não incluem essas tabelas). No modo consultoria, objetivos "Patrimônio investido", a parte vinculada de metas e o indicador "Capacidade de economizar" aparecem zerados. A visão do próprio cliente está correta. Decidir: policy nova de leitura (fora do freeze) ou aceitar.
+- **C2 — Concorrência real não testada.** O gatilho bloqueia por data (`pg_advisory_xact_lock`) e revalida sobreposição em READ COMMITTED; o teste local usa uma conexão. Testar no staging dois clientes reservando o mesmo horário ao mesmo tempo, e cliente × consultor.
+- **C3 — Fuso fixo.** SQL usa `America/Sao_Paulo`; a função de vídeo usa `-03:00` fixo. Consistente enquanto o Brasil não tiver horário de verão.
+- **C4 — Sala após cancelamento.** Um token já emitido vale até o `exp` (fim previsto + 1 h) mesmo se a consultoria for cancelada. Recomenda-se apagar a sala no cancelamento (futuro).
+- **C5 — Push "no máximo uma vez".** A fila marca `push_enviado_em` antes do envio; falha não é reenviada (o aviso continua no app). **[C]** Não respeita horário de silêncio nem `af_notificacao_preferencias` (a Família respeita). Somar ao risco de volume (seção 3).
+- **C6 — Ordem de publicação.** A migration proíbe o status `agendado`. Aplicar a migration e publicar o front da Consultoria juntos; o front da `main` filtra só `agendado` em "Próximas consultorias".
+- **C7 — Sem restrição comercial.** Qualquer usuário autenticado pode agendar (limite de 2 ativos por cliente). Decidir com a frente Comercial.
+- **C8 — Desempenho da Central do Cliente.** A aba Início monta Custo de Vida e Saúde Financeira (dois usos de `useCustoDeVida`), metas e investimentos. Medir no staging.
+- **C9 — Clique no push.** **Resolvido pela v9 do service worker** (seção 3): `/consultoria/agendar?origem=notificacao`. `ambienteDaRota` devolve `null` para rotas da Consultoria, então o ambiente atual é mantido, e `?origem` impede a restauração automática de outro ambiente. **[P]** Confirmar no aparelho.
+- **C10 — Testes novos fora do `package.json`.** A Consultoria não altera `package.json`. Na resolução do conflito Família × Empresas, incluir `node tests/consultoria.test.mjs` em `test:unit` e `node supabase/tests/consultoria-central.mjs` em `test:migrations`.
+- **C11 — Notas internas.** Visíveis a qualquer usuário com `papel = 'admin'` (modelo de um consultor).
+- **C12 — [C] Voltar o front com a CHECK nova.** Depois do rollback que preserva dados, a CHECK de status continua sem `agendado`; o front da `main` grava `agendado` e é recusado ("violates check constraint agendamentos_status_check", reproduzido em `rollback-consultoria-preserva.mjs`). Se o plano de volta incluir o front anterior, acrescentar ao rollback a ampliação da CHECK (aceitar também `agendado`, sem regravar linhas). Decisão da frente Consultoria; a Integração não altera o arquivo dela.
+
+### 2.7 Integração com outras áreas
+- **Saúde Financeira e Custo de Vida:** o diagnóstico usa `useSaudeFinanceira` e `useCustoDeVida` sem alterá-los; o progresso do plano usa `custoMesAtual.renda`, `.total` e `.categorias[].id/total`, `perfis.reserva_atual`/`meta_reserva`, `metas`, `metas_investimentos` e `investimentos`. Nenhuma frente commitou mudança nesses arquivos; as alterações órfãs em `useDespesas.js`, `useReceitas.js` e `motorFinanceiro.js` podem mudar os números exibidos — reexecutar `tests/consultoria.test.mjs` e conferir a Central se forem integradas.
+- **Planos financeiros:** não há dados antigos a migrar (as tabelas nunca existiram). Tipos aceitos: `reserva`, `meta`, `investimento`, `renda_mes`, `gastos_mes`, `gasto_categoria` (ids de `CATEGORIAS_CUSTO` de `src/lib/custoDeVida.js`) e `tarefa`. Mudar os ids de categoria do Custo de Vida quebra objetivos já publicados.
+- **`Admin.jsx`:** uma linha (filtro de status em "Próximas consultorias", aceita o legado `agendado`). Família e Empresas não alteram o arquivo.
+- **`App.jsx` e `Dashboard.jsx`:** não alterados. O `CardMeuPlano` da Home só aparece com plano publicado.
+
+### 2.8 Testes pendentes da Consultoria
+1. Build final depois de `rotaEditarPlano`: `npx vite build` na worktree da Consultoria.
+2. TypeScript/verificação de código: `npm run verificar:codigo` (não gerou saída por falha do terminal).
+3. E2E com cliente e consultor reais no staging: agendar, confirmar, reagendar (cliente e consultor), cancelar, concluir com resumo, histórico, publicar plano, concluir tarefa.
+4. Videochamada real: Android, iOS (Safari e PWA) e desktop; permissão negada de câmera; sala aberta antes/depois da janela; cliente tentando entrar em consultoria de outro.
+5. Notificações: avisos no app e push real (confirmação, lembretes 24 h e 15 min, sala aberta, cancelamento, novo plano); clique abrindo a rota certa (C9).
+6. Concorrência real (C2).
+7. Responsividade (360 px, tablet, desktop) e temas claro, escuro, preto e automático — só verificados pelo código.
+8. Modo consultoria (consultor vendo a Central do cliente autorizado) e C1.
+9. Rollback que preserva dados aplicado e revertido no staging.
+
+### 2.9 Família × Consultoria
 
 `git merge-tree` entre as duas branches: **sem conflitos**. Com a `main`, as duas entram sem conflito.
 
@@ -34,8 +127,8 @@ Commits da Consultoria: `1a404e6`, `b32a36a`, `7f9341e`, `f806e84`.
 | Tabelas compartilhadas | Ambas leem `perfis` e `push_subscriptions` (Família na fila de avisos, Consultoria nas notificações), sem alterar a estrutura. |
 | Segredos e cron | Mesmo `af_push_cron_secret` e mesmas chaves VAPID. Jobs (`af-push-familia`, `af-consultoria-push`) e URLs do Vault (`af_push_familia_url`, `af_cons_push_url`) distintos. |
 | Rotas | A Família não altera rotas. A Consultoria altera telas em `/consultoria/agendar`, `/planos/meu` e `/admin/agenda`. |
-| **[C]** Rollback destrutivo da Consultoria | `supabase/rollback/202612070101_rollback_af_consultoria.sql` executa `DROP TABLE` em `planos_financeiros`, `plano_objetivos`, `consultoria_notas`, `consultoria_notificacoes`, `consultoria_disponibilidade` e `consultoria_bloqueios`, e regrava `reagendado → cancelado` (sem volta). Alternativa não destrutiva na seção 5. |
-| **[C]** Push da Consultoria sem silêncio nem preferências | `af_cons_push_reservar` envia tudo o que foi liberado nas últimas 6 h, sem horário de silêncio nem preferência por tipo. A Família e o push diário respeitam os dois. |
+| Rollback | Os dois módulos têm rollback que preserva dados (seção 5). O destrutivo da Consultoria ficou restrito a DEV (`..._DESTRUTIVO_DEV.sql`, `34e6d49`). |
+| **[C]** Push da Consultoria sem silêncio nem preferências | `af_cons_push_reservar` envia tudo o que foi liberado nas últimas 6 h, sem horário de silêncio nem preferência por tipo (C5). A Família e o push diário respeitam os dois. |
 | **[R]** `202612040005`/`0006` movidas para `_obsoletas` | A Consultoria diz que nunca puderam ser aplicadas (a simulação local confirma o erro "missing FROM-clause entry for table old"). **[P]** Confirmar no staging e em produção que `planos_financeiros` não existe antes de `202612070101`. Se existir com outra estrutura, o `CREATE TABLE IF NOT EXISTS` não ajusta as colunas. |
 
 ## 3. Service Worker unificado (correção preparada em `integracao/plano`)
@@ -125,17 +218,18 @@ Os blocos 2, 3 e 4 não dependem um do outro (manifesto sem dependências cruzad
 | Ambientes e notificações (`main`) | `202612030000_rollback_ambientes_notificacoes.sql` | Não (só limpa log de push com mais de 30 dias) | **[P]** não testado nesta frente |
 | Família | `202612060000_rollback_familia_DEV.sql` | Não | Testado localmente (rollback e reaplicação) |
 | Empresas | `202612070001_rollback_af_empresa_v3.sql`, `202612070002_rollback_af_empresa_v4.sql` | Não, pela leitura (sem `DROP TABLE` nem `DELETE`) | **[P]** testes da frente |
-| Consultoria (original) | `202612070101_rollback_af_consultoria.sql` | **[C] Sim** | Usar só com backup e autorização explícita |
-| **Consultoria (alternativa)** | `integracao/plano`: `supabase/rollback/202612070100_rollback_consultoria_preserva_dados.sql` | **Não** | `node supabase/tests/rollback-consultoria-preserva.mjs`: **22/22** |
+| **Consultoria (staging e produção)** | `202612070100_rollback_af_consultoria_preserva_dados.sql` (`34e6d49`) | **Não** | Frente: 16 verificações. Integração (verificação independente): `node supabase/tests/rollback-consultoria-preserva.mjs` **22/22**. Achado C12. |
+| Consultoria (somente DEV) | `202612070101_rollback_af_consultoria_DESTRUTIVO_DEV.sql` | **[C] Sim** (`DROP TABLE` em 6 tabelas, `reagendado → cancelado`) | Só com backup e autorização explícita |
 
-O que a alternativa da Consultoria faz:
-- desliga o cron e o disparo do push, e marca os pendentes como tratados;
-- remove os 4 gatilhos novos;
-- amplia o `CHECK` de status para os valores antigos e os novos, com padrão `agendado`, sem regravar nada;
-- revoga o `EXECUTE` das RPCs novas;
-- **mantém agendamentos, planos, objetivos, notas, notificações e disponibilidade.**
+A verificação independente comprova:
+- nenhuma linha apagada (agendamentos, planos, objetivos, notas, notificações, disponibilidade);
+- `reagendado` continua `reagendado`;
+- o arquivo é idempotente;
+- gatilhos de notificação removidos; fila do push e RPCs do cliente sem permissão;
+- o cliente segue isolado e o consultor continua gravando;
+- reaplicar `0101`/`0102` restaura tudo.
 
-O teste comprova que nenhuma linha é apagada, que `reagendado` continua `reagendado`, que o código anterior volta a gravar, que o cliente segue isolado e que reaplicar `0101`/`0102` restaura tudo.
+**[C] C12:** o front da `main` (status `agendado`) é recusado pela CHECK, que continua em vigor. Uma primeira alternativa preparada pela Integração, que ampliava a CHECK, foi **retirada** para não duplicar o rollback da frente. A ampliação fica como sugestão para a Consultoria.
 
 Reversão de código sem perda de dados:
 1. Desligar o cron e os gatilhos (rollback não destrutivo).
@@ -189,6 +283,14 @@ Estratégia de recuperação, sem duplicar trabalho:
 | RPC redefinida | `af_familia_fin_config` (Família `202612050001`) | Manter `modelo_financeiro` |
 | Rotas | **[C]** Link `/dashboard` em `MeuPlanoFinanceiro.jsx` na `main` (`verificar-rotas` falha). Em `f806e84` o link não existe mais: corrigido ao integrar a Consultoria. | — |
 | `vite.config.js` | Só órfão (grupo 6) | Seção 6 |
+| `src/pages/Admin.jsx` | Só a Consultoria altera (1 linha) | — |
+| Tabelas só de uma frente | `family_*` e `af_familia_*`: Família. `agendamentos`, `consultoria_*`, `planos_financeiros`, `plano_objetivos`: Consultoria. `af_empresa_*`: Empresas. | — |
+| `package.json` × Consultoria | A Consultoria não altera; incluir os testes dela ao resolver Família × Empresas (C10) | — |
+| Arquivos locais fora da integração | Worktree `posso-comprar`: `_tmp_*`, `build-*.log`, `migrations_atuais.zip`, `FamiliaHome_backup.jsx`, `src/pages/build.log`, `x[0])`, `tests/e2e/validacao-final-dev.zip`, `supabase/.temp/*`. Worktree da Consultoria: `scripts/_tmp_*.mjs`, `test-results/` e a junção `node_modules` (ignorados). | Não versionar |
+
+Pendências gerais fora das frentes:
+- `supabase/tests/simular-migrations.mjs` falha em `2026-11_atalhos_home`, `2026-11_onboarding_perfil`, `2026-11_importacoes` e `2026-11_compras_cartao_cartao_do_dono` (dependências fora da simulação; já falha na base).
+- O usuário de teste do DEV (`teste-validacao-dev@example.com`) tem o login recusado.
 
 ## 8. Homologação
 
@@ -206,7 +308,12 @@ Para cada etapa: criar `integracao/<frente>`, aplicar o bloco de migrations, rod
 
 1. `integracao/plano` (v9 do service worker, rollback não destrutivo, manifesto). Não depende de banco.
 2. `feature/almeida-familia` (bloco 2).
-3. `feature/almeida-consultoria` (bloco 3). Na resolução de `public/sw.js`, ficar com a v9.
+3. `feature/almeida-consultoria` (bloco 3), sem conflitos previstos. Na resolução de `public/sw.js`, ficar com a v9.
+   - Rodar a pré-checagem 2.3.
+   - Configurar `DAILY_API_KEY`, `AF_APP_ORIGINS` e o Vault `af_cons_push_url`.
+   - Publicar `criar-sala-video` (com JWT) e `push-consultoria` (`--no-verify-jwt`), com o front junto (C6).
+   - Cadastrar a disponibilidade do consultor.
+   - Executar os testes 2.8 e o rollback seguro com reativação.
 4. `feature/almeida-empresas`, quando congelada (bloco 4). Resolver `package.json`.
 5. Grupos órfãos já com dono (seção 6).
 6. Comercial e auditorias, se houver alterações.
@@ -218,7 +325,7 @@ Para cada etapa: criar `integracao/<frente>`, aplicar o bloco de migrations, rod
 |---|---|---|
 | Regressão | `npm run test:unit`, `npm run build` | Sem falha nova em relação à linha de base. Em `integracao/plano`, 05/12: build ok, `sem-segredos` ok. Falham `verificar-rotas` (link `/dashboard`, resolvido pela Consultoria) e `rls-estatico` (`202612040006`, resolvido ao movê-la para `_obsoletas`). `motor-financeiro` falha só na worktree com órfãos. |
 | Migrations locais | `npm run test:migrations`, `npm run test:familia`, `node supabase/tests/consultoria-central.mjs`, `node supabase/tests/empresas-completo.mjs` | 100% |
-| Rollback | `node supabase/tests/rollback-consultoria-preserva.mjs`; rollback da Família dentro de `test:familia`; no staging, cada rollback seguido de reaplicação | Nenhuma linha perdida |
+| Rollback | `node supabase/tests/rollback-consultoria-preserva.mjs`; `node supabase/tests/consultoria-central.mjs`; rollback da Família dentro de `test:familia`; no staging, cada rollback seguido de reaplicação | Nenhuma linha perdida |
 | Integração | `npx playwright test tests/e2e/familia-home-dev.spec.js` (com as variáveis `AF_E2E_*`), E2E da Consultoria e de Empresas; alternar Pessoal, Família, Empresas e Pessoal preservando foto e preferências | Sem erro de página; ambiente correto |
 | Concorrência | `node supabase/tests/familia-concorrencia-staging.mjs`; dois clientes agendando o mesmo horário (Consultoria) | Nunca duplica pagamento, quitação, mesada ou horário |
 | Segurança | Usuário fora do grupo, ex-integrante e anônimo em cada RPC nova; `node tests/rls-estatico.test.mjs`; `node tests/sem-segredos.test.mjs` | Acesso negado em 100% dos casos |
@@ -250,6 +357,14 @@ Todos obrigatórios:
 | Arquivo | O quê | Teste |
 |---|---|---|
 | `public/sw.js` | Service worker unificado v9 | `node tests/sw-notificacoes.test.mjs` (26/26) |
-| `supabase/rollback/202612070100_rollback_consultoria_preserva_dados.sql` | Rollback não destrutivo da Consultoria | `node supabase/tests/rollback-consultoria-preserva.mjs` (22/22, lê as migrations da branch da Consultoria) |
+| `supabase/tests/rollback-consultoria-preserva.mjs` | Verificação independente do rollback que preserva dados da Consultoria (lê os arquivos da branch dela via `git show`) | 22/22 + achado C12 |
 | `tests/ferramentas/manifesto-migrations.mjs` | Manifesto: classificação, repetições, compatibilidade com o CLI, ordem | Saída da seção 4 |
 | `recuperacao/worktree-posso-comprar-2026-12-05/` | Cópia dos órfãos (seção 6) | `git apply --check` nos 6 patches |
+
+Nada desta branch altera arquivos das frentes. Na integração, a v9 substitui o `public/sw.js` da Consultoria (superconjunto do comportamento dela).
+
+## Registro
+- Família registrada como primeira frente disponível. Congelada em `10e39ed`.
+- Consultoria registrada como segunda frente disponível. Congelada em `34e6d49` (freeze declarado em `f806e84`; `34e6d49` só acrescenta o rollback que preserva dados).
+- 05/12: Integração preparou o service worker v9, o manifesto de migrations, a verificação independente do rollback da Consultoria e a cópia dos órfãos. O conteúdo de `a39adba` (registro da Consultoria) foi reincorporado depois de uma reescrita deste documento.
+- Aguardando as demais frentes (Empresas, Comercial, Auditorias) para a consolidação.

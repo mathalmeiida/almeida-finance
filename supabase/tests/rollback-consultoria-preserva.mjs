@@ -1,19 +1,20 @@
-// Rollback NÃO destrutivo da Consultoria (supabase/rollback/202612070100_*) no PostgreSQL local
-// (PGlite). Lê as migrations da branch feature/almeida-consultoria via `git show` (sem copiar
-// arquivos de outra frente). Dados FICTÍCIOS. Nada se conecta ao Supabase.
+// Verificação independente (integração) do rollback que preserva dados da Consultoria:
+// supabase/rollback/202612070100_rollback_af_consultoria_preserva_dados.sql da branch
+// feature/almeida-consultoria. Tudo é lido via `git show` (nenhum arquivo da frente é copiado).
+// PostgreSQL local (PGlite), dados FICTÍCIOS. Nada se conecta ao Supabase.
 // Uso: node supabase/tests/rollback-consultoria-preserva.mjs [ref]   (padrão: feature/almeida-consultoria)
 import { PGlite } from '@electric-sql/pglite'
-import { readFileSync } from 'fs'
 import { execFileSync } from 'child_process'
 
 const REF = process.argv[2] || 'feature/almeida-consultoria'
 const doRef = p => execFileSync('git', ['show', `${REF}:${p}`], { encoding: 'utf8' })
 const BASE = ['2026-10_consultoria_e_agenda.sql', '2026-10_consultoria_acessos.sql']
 const NOVAS = ['202612070101_af_consultoria_central.sql', '202612070102_af_consultoria_push.sql']
-const ROLLBACK = readFileSync(new URL('../rollback/202612070100_rollback_consultoria_preserva_dados.sql', import.meta.url), 'utf8')
+const ROLLBACK = doRef('supabase/rollback/202612070100_rollback_af_consultoria_preserva_dados.sql')
 const ADM = '00000000-0000-4000-8000-0000000000ad', A = '00000000-0000-4000-8000-00000000000a'
 let falhas = 0, total = 0
 const ok = (n, c, d = '') => { total++; if (!c) falhas++; console.log(`${c ? 'PASS' : 'FALHA'} — ${n}${c ? '' : ' ' + d}`) }
+const achado = (n, d = '') => console.log(`ACHADO — ${n}${d ? ' ' + d : ''}`)
 const dia = n => new Date(Date.now() + n * 86400000).toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' })
 
 const db = new PGlite()
@@ -63,32 +64,36 @@ const contar = async () => (await db.query(`SELECT
 const antes = await contar()
 ok('há dados de todos os tipos antes do rollback', antes.ag >= 2 && antes.pl === 1 && antes.nf > 0 && antes.di === 7, JSON.stringify(antes))
 
-console.log('\n# rollback não destrutivo')
-try { await db.exec(ROLLBACK); ok('rollback aplica sem erro', true) } catch (e) { await db.exec('ROLLBACK').catch(() => {}); ok('rollback aplica sem erro', false, e.message) }
+console.log('\n# rollback que preserva dados (arquivo da Consultoria)')
+for (const vez of [1, 2]) {
+  try { await db.exec(ROLLBACK); ok(`rollback aplica sem erro (${vez}ª vez, idempotente)`, true) } catch (e) { await db.exec('ROLLBACK').catch(() => {}); ok(`rollback aplica sem erro (${vez}ª vez)`, false, e.message) }
+}
 const depois = await contar()
 ok('nenhuma linha apagada (agendamentos, planos, objetivos, notas, notificações, disponibilidade)', JSON.stringify({ ...depois }) === JSON.stringify({ ...antes }), `${JSON.stringify(antes)} → ${JSON.stringify(depois)}`)
 ok('status gravados não mudam (reagendado continua reagendado)', depois.st === antes.st && /reagendado/.test(depois.st), depois.st)
-let r = await db.query(`SELECT count(*)::int n FROM pg_trigger WHERE tgname IN ('trg_af_cons_validar_agendamento','trg_af_cons_notificar_agendamento','trg_af_cons_notificar_plano','trg_af_cons_notificar_tarefa')`)
-ok('gatilhos novos removidos', r.rows[0].n === 0)
-r = await db.query(`SELECT count(*)::int n FROM public.consultoria_notificacoes WHERE push_enviado_em IS NULL`)
-ok('push pendente não dispara depois', r.rows[0].n === 0)
-r = await db.query(`SELECT count(*)::int n FROM pg_proc WHERE proname = 'af_cons_push_disparar'`)
-ok('disparo do push removido', r.rows[0].n === 0)
+let r = await db.query(`SELECT count(*)::int n FROM pg_trigger WHERE tgname IN ('trg_af_cons_notificar_agendamento','trg_af_cons_notificar_plano','trg_af_cons_notificar_tarefa')`)
+ok('gatilhos de notificação removidos', r.rows[0].n === 0)
+r = await db.query(`SELECT has_function_privilege('service_role', 'public.af_cons_push_reservar(integer)', 'EXECUTE') a, has_function_privilege('authenticated', 'public.af_cons_agendar(text,date,time,text)', 'EXECUTE') b`)
+ok('fila do push e RPCs do cliente sem permissão', !r.rows[0].a && !r.rows[0].b, JSON.stringify(r.rows[0]))
 r = await como(A, `SELECT public.af_cons_agendar('outros', $1, '09:00', NULL)`, [dia(5)])
-ok('RPC nova fora da API do cliente', !!r.erro)
-r = await como(ADM, `INSERT INTO public.agendamentos (nome, data, horario) VALUES ('Cliente antigo', $1, '09:00') RETURNING status`, [dia(6)])
-ok('código anterior volta a gravar com status padrão "agendado"', !r.erro && r.rows[0]?.status === 'agendado', r.erro || JSON.stringify(r.rows))
+ok('cliente não agenda pela RPC suspensa', !!r.erro)
 r = await como(A, `SELECT count(*)::int n FROM public.agendamentos`)
-ok('isolamento mantido: cliente segue vendo só os próprios', !r.erro && r.rows[0].n === antes.ag, r.erro || JSON.stringify(r.rows))
+ok('cliente continua vendo só os próprios agendamentos', !r.erro && r.rows[0].n === antes.ag, r.erro || JSON.stringify(r.rows))
+r = await como(ADM, `INSERT INTO public.agendamentos (nome, data, horario, status) VALUES ('Pelo consultor', $1, '09:00', 'confirmado') RETURNING id`, [dia(6)])
+ok('consultor continua gravando com os status novos', !r.erro, r.erro)
+// Front da main (antes da Consultoria) grava status 'agendado': a CHECK nova recusa.
+r = await como(ADM, `INSERT INTO public.agendamentos (nome, data, horario, status) VALUES ('Front antigo', $1, '10:00', 'agendado')`, [dia(6)])
+if (r.erro) achado('front anterior (status "agendado") é recusado depois do rollback: voltar o front exige também relaxar a CHECK (ver C6)', `→ ${r.erro.split('\n')[0]}`)
+else console.log('INFO — status "agendado" aceito depois do rollback')
 
-console.log('\n# reaplicação')
+console.log('\n# reativação')
 for (const m of NOVAS) {
-  try { await db.exec(doRef(`supabase/migrations/${m}`)); ok(`reaplica ${m} após o rollback`, true) } catch (e) { ok(`reaplica ${m} após o rollback`, false, e.message) }
+  try { await db.exec(doRef(`supabase/migrations/${m}`)); ok(`reaplica ${m}`, true) } catch (e) { ok(`reaplica ${m}`, false, e.message) }
 }
 r = await como(A, `SELECT public.af_cons_agendar('outros', $1, '09:00', NULL) AS id`, [dia(7)])
 ok('RPC volta a funcionar', !r.erro, r.erro)
 const fim = await contar()
-ok('dados anteriores preservados após reaplicar', fim.pl === antes.pl && fim.ob === antes.ob && fim.nt === antes.nt && fim.ag >= antes.ag + 2, JSON.stringify(fim))
+ok('dados anteriores preservados depois da reativação', fim.pl === antes.pl && fim.ob === antes.ob && fim.nt === antes.nt && fim.ag >= antes.ag + 2, JSON.stringify(fim))
 
 console.log(falhas ? `\n${falhas} FALHA(S) de ${total}` : `\nOK — ${total} verificações (rollback da Consultoria preserva dados)`)
 if (falhas) process.exitCode = 1
