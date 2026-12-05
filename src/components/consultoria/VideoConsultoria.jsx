@@ -1,187 +1,49 @@
-import React, { useEffect, useRef, useState } from 'react'
-import { X, Loader2, AlertCircle } from 'lucide-react'
-import { useAuth } from '../../contexts/AuthContext'
-import { criarSalaVideo, gerarTokenAcesso, dailyConfigurado } from '../../lib/videoDaily'
+import React, { useEffect } from 'react'
+import { AlertCircle, CheckCircle2, LogOut } from 'lucide-react'
+import { urlSalaComToken } from '../../lib/videoDaily'
+import { ROTULO_OBJETIVO } from '../../lib/consultoria'
 
-/**
- * Componente de videochamada usando Daily Prebuilt
- * 
- * IMPORTANTE: Requer Daily.co configurado e script carregado
- * npm install @daily-co/daily-js
- */
-
-export default function VideoConsultoria({ agendamento, aberto, onFechar, onFinalizar }) {
-  const { usuario, ehAdmin } = useAuth()
-  const [carregando, setCarregando] = useState(true)
-  const [erro, setErro] = useState('')
-  const [callFrame, setCallFrame] = useState(null)
-  const containerRef = useRef(null)
+// Videochamada em tela cheia com o Daily Prebuilt (iframe). Câmera, microfone,
+// compartilhamento de tela e chat são controlados dentro da própria sala.
+export default function VideoConsultoria({ agendamento, sala, onSair, onConcluir, ehConsultor = false }) {
+  const src = sala ? urlSalaComToken(sala.url, sala.token) : null
 
   useEffect(() => {
-    if (!aberto || !containerRef.current) return
-
-    async function iniciarChamada() {
-      setCarregando(true)
-      setErro('')
-
-      try {
-        // Verifica se Daily está configurado
-        if (!dailyConfigurado()) {
-          setErro('Daily não configurado. Configure VITE_DAILY_API_KEY no .env.local')
-          return
-        }
-
-        // Importa Daily dinamicamente
-        const DailyIframe = (await import('@daily-co/daily-js')).default
-
-        // Cria ou usa sala existente
-        let salaUrl = agendamento.sala_video_url
-
-        if (!salaUrl) {
-          const sala = await criarSalaVideo(agendamento.id, agendamento.duracao_minutos || 90)
-          
-          if (sala.error) {
-            setErro(sala.error)
-            return
-          }
-
-          salaUrl = sala.url
-        }
-
-        // Gera token de acesso
-        const { token, error: tokenError } = await gerarTokenAcesso(salaUrl, usuario.id, ehAdmin)
-
-        if (tokenError) {
-          setErro(tokenError)
-          return
-        }
-
-        // Cria iframe Daily Prebuilt
-        const frame = DailyIframe.createFrame(containerRef.current, {
-          iframeStyle: {
-            position: 'absolute',
-            width: '100%',
-            height: '100%',
-            border: 0,
-          },
-          showLeaveButton: true,
-          showFullscreenButton: true,
-        })
-
-        // Eventos
-        frame.on('left-meeting', () => {
-          handleSair()
-        })
-
-        frame.on('error', (e) => {
-          console.error('[Daily] Erro:', e)
-          setErro('Erro na videochamada. Tente novamente.')
-        })
-
-        // Entra na sala
-        await frame.join({
-          url: salaUrl,
-          token,
-        })
-
-        setCallFrame(frame)
-      } catch (err) {
-        console.error('[VideoConsultoria] Erro:', err)
-        setErro(err.message || 'Erro ao iniciar videochamada')
-      } finally {
-        setCarregando(false)
-      }
-    }
-
-    iniciarChamada()
-
-    return () => {
-      // Limpa ao desmontar
-      if (callFrame) {
-        callFrame.destroy()
-      }
-    }
-  }, [aberto, agendamento, usuario, ehAdmin])
-
-  function handleSair() {
-    if (callFrame) {
-      callFrame.destroy()
-    }
-    onFechar()
-  }
-
-  if (!aberto) return null
+    document.body.classList.add('no-scroll')
+    const esc = e => { if (e.key === 'Escape') e.stopPropagation() }
+    document.addEventListener('keydown', esc, true)
+    return () => { document.body.classList.remove('no-scroll'); document.removeEventListener('keydown', esc, true) }
+  }, [])
 
   return (
-    <div className="fixed inset-0 z-50 bg-gray-900">
-      {/* Header */}
-      <div className="absolute top-0 left-0 right-0 z-10 p-4 bg-gradient-to-b from-black/50 to-transparent">
-        <div className="flex items-center justify-between max-w-7xl mx-auto">
-          <div className="text-white">
-            <p className="text-sm font-medium">Consultoria em andamento</p>
-            <p className="text-xs opacity-80">
-              {agendamento.duracao_minutos || 60} minutos
-            </p>
-          </div>
-
-          <button
-            onClick={handleSair}
-            className="p-2 bg-red-500 hover:bg-red-600 text-white rounded-lg transition-colors"
-            aria-label="Encerrar chamada"
-          >
-            <X size={20} />
+    <div className="fixed inset-0 z-[60] flex flex-col bg-gray-950" role="dialog" aria-modal="true" aria-label="Videochamada da consultoria">
+      <header className="flex items-center justify-between gap-3 px-4 py-3 text-white" style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top))' }}>
+        <div className="min-w-0">
+          <p className="truncate text-sm font-semibold">Almeida Consultoria</p>
+          <p className="truncate text-xs text-white/70">{ehConsultor ? agendamento.nome : ROTULO_OBJETIVO[agendamento.objetivo] || 'Consultoria'}</p>
+        </div>
+        <div className="flex shrink-0 gap-2">
+          {ehConsultor && onConcluir && (
+            <button type="button" onClick={onConcluir} className="inline-flex items-center gap-1.5 rounded-xl bg-white px-3 py-2 text-sm font-semibold text-gray-900 hover:bg-white/90">
+              <CheckCircle2 size={16} /> Concluir atendimento
+            </button>
+          )}
+          <button type="button" onClick={onSair} className="inline-flex items-center gap-1.5 rounded-xl bg-red-600 px-3 py-2 text-sm font-semibold text-white hover:bg-red-700">
+            <LogOut size={16} /> Sair
           </button>
         </div>
-      </div>
-
-      {/* Container da videochamada */}
-      <div
-        ref={containerRef}
-        className="w-full h-full relative"
-      >
-        {carregando && (
-          <div className="absolute inset-0 flex items-center justify-center bg-gray-900">
-            <div className="text-center text-white">
-              <Loader2 size={48} className="animate-spin mx-auto mb-4" />
-              <p className="text-lg font-medium mb-2">Iniciando videochamada...</p>
-              <p className="text-sm opacity-80">Aguarde alguns instantes</p>
-            </div>
-          </div>
-        )}
-
-        {erro && (
-          <div className="absolute inset-0 flex items-center justify-center bg-gray-900 p-6">
-            <div className="max-w-md text-center text-white">
-              <AlertCircle size={48} className="text-red-400 mx-auto mb-4" />
-              <p className="text-lg font-medium mb-2">Erro ao iniciar videochamada</p>
-              <p className="text-sm opacity-80 mb-6">{erro}</p>
-              <button
-                onClick={handleSair}
-                className="btn-primary"
-              >
-                Voltar
-              </button>
-            </div>
+      </header>
+      <div className="relative min-h-0 flex-1">
+        {src ? (
+          <iframe title="Sala da consultoria" src={src} className="absolute inset-0 h-full w-full border-0"
+            allow="camera; microphone; fullscreen; display-capture; autoplay; speaker-selection" referrerPolicy="no-referrer" />
+        ) : (
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center text-white">
+            <AlertCircle size={36} className="text-red-400" />
+            <p className="text-sm">Não foi possível abrir a sala. Volte e tente de novo.</p>
           </div>
         )}
       </div>
-
-      {/* Botão de finalizar (admin) */}
-      {ehAdmin && !carregando && !erro && (
-        <div className="absolute bottom-6 right-6 z-10">
-          <button
-            onClick={() => {
-              if (confirm('Finalizar consultoria?')) {
-                onFinalizar(agendamento.id)
-                handleSair()
-              }
-            }}
-            className="px-6 py-3 bg-marca hover:bg-marca/90 text-white rounded-lg font-medium shadow-lg"
-          >
-            Finalizar consultoria
-          </button>
-        </div>
-      )}
     </div>
   )
 }
