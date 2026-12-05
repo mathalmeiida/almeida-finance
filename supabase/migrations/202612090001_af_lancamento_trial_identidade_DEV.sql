@@ -49,6 +49,10 @@ CREATE TABLE IF NOT EXISTS public.af_campanhas (
   atualizado_em timestamptz NOT NULL DEFAULT now(),
   atualizado_por uuid
 );
+-- Início da campanha: só contas criadas a partir daqui recebem o teste.
+-- Contas antigas (inclusive as que serão encerradas e recriadas) não o
+-- consomem ao entrar, então recebem os 30 dias no novo cadastro.
+ALTER TABLE public.af_campanhas ADD COLUMN IF NOT EXISTS inicio timestamptz NOT NULL DEFAULT now();
 INSERT INTO public.af_campanhas (id, ativa, duracao_dias, plano)
 VALUES ('lancamento', true, 30, 'empresas') ON CONFLICT (id) DO NOTHING;
 
@@ -131,6 +135,7 @@ BEGIN
      OR coalesce(p.subscription_plan, 'free') <> 'free' THEN RETURN 'inelegivel'; END IF;
   SELECT email INTO v_email FROM auth.users WHERE id = p_uid AND email_confirmed_at IS NOT NULL;
   IF v_email IS NULL THEN RETURN 'email_nao_confirmado'; END IF;
+  IF (SELECT created_at FROM auth.users WHERE id = p_uid) < c.inicio THEN RETURN 'conta_anterior'; END IF;
   v_hash := public.af_trial_hash_email(v_email);
   INSERT INTO public.af_trial_registros (email_hash, campanha) VALUES (v_hash, c.id) ON CONFLICT (email_hash) DO NOTHING;
   IF NOT FOUND THEN RETURN 'reutilizacao'; END IF;

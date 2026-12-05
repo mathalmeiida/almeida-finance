@@ -24,7 +24,7 @@ const db = new PGlite()
 await db.exec(`
   CREATE ROLE anon NOLOGIN; CREATE ROLE authenticated NOLOGIN; CREATE ROLE service_role NOLOGIN BYPASSRLS;
   CREATE SCHEMA auth; CREATE SCHEMA storage;
-  CREATE TABLE auth.users (id uuid PRIMARY KEY, email text, email_confirmed_at timestamptz);
+  CREATE TABLE auth.users (id uuid PRIMARY KEY, email text, email_confirmed_at timestamptz, created_at timestamptz NOT NULL DEFAULT clock_timestamp());
   CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
   GRANT USAGE ON SCHEMA public, auth, storage TO anon, authenticated, service_role;
   GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA auth TO anon, authenticated;
@@ -124,6 +124,9 @@ console.log('# Contas existentes preservadas')
 ok('admin não recebe teste', (await perfil(ADM)).trial_status === null && (await perfil(ADM)).papel === 'admin')
 ok('assinatura ativa preservada', (await perfil(PAGO)).subscription_plan === 'plus' && (await perfil(PAGO)).trial_status === null)
 ok('acesso permanente preservado', (await perfil(PERM)).plano_override === true && (await perfil(PERM)).trial_status === null)
+
+const rAntiga = await como(M1, `SELECT public.af_trial_meu_status() AS s`)
+ok('conta anterior à campanha não consome o teste ao entrar', (await perfil(M1)).trial_status === null && !(await db.query(`SELECT 1 FROM public.af_trial_registros`)).rows.length, rAntiga.erro || '')
 
 console.log('\n# Novo cadastro confirmado')
 await cadastrar(U1, 'Novo.Usuario@Ex.invalid')
