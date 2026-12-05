@@ -316,8 +316,9 @@ export default function Metas() {
   const { investimentos, atualizar: atualizarInvestimento } = useInvestimentos()
   const inv = useMetaInvestimentos()
   // Links antigos (/reserva-emergencia) chegam com #reserva-emergencia.
-  const { hash } = useLocation()
+  const { hash, search } = useLocation()
   const focoReserva = hash === '#reserva-emergencia'
+  const configurarReserva = new URLSearchParams(search).get('configurar') === 'reserva'
   useEffect(() => {
     if (!focoReserva) return
     const t = setTimeout(() => document.getElementById('reserva-emergencia')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 150)
@@ -425,6 +426,7 @@ export default function Metas() {
         alocadoEmMetas={inv.totalAlocadoInvestimento}
         metas={metas}
         abertoInicial={focoReserva}
+        editarInicial={focoReserva && configurarReserva}
       />
 
       {/* ── Resumo superior (3 cards, dados reais) ── */}

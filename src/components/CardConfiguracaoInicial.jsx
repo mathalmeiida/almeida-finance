@@ -24,7 +24,7 @@ const ETAPAS = [
   { id: 'despesas', titulo: 'Cadastrar despesas', descricao: 'Contas fixas e gastos do mês.', icone: TrendingDown, rota: '/despesas?novo=1', podeNaoPossuir: true },
   { id: 'beneficios', titulo: 'Configurar VR e VA', descricao: 'Vale-refeição e vale-alimentação.', icone: Gift, rota: '/beneficios?novo=1', podeNaoPossuir: true },
   { id: 'cartoes', titulo: 'Cadastrar cartões', descricao: 'Limite, fechamento e vencimento.', icone: CreditCard, rota: '/cartoes?novo=1', podeNaoPossuir: true },
-  { id: 'reserva', titulo: 'Configurar reserva financeira', descricao: 'Defina quanto guardar para emergências.', icone: PiggyBank, rota: '/metas#reserva-emergencia' },
+  { id: 'reserva', titulo: 'Configurar reserva financeira', descricao: 'Defina quanto guardar para emergências.', icone: PiggyBank, rota: '/metas?configurar=reserva#reserva-emergencia' },
 ]
 const chaveNaoPossui = uid => `af-config-inicial:${uid}`
 const chaveSessao = uid => `af-config-adiadas:${uid}`

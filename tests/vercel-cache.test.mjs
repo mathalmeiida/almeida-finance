@@ -37,8 +37,11 @@ teste('manifest referenciado no index.html é revalidado', () => {
   const html = readFileSync(resolve(raiz, 'index.html'), 'utf8')
   const m = html.match(/<link[^>]*rel=["']manifest["'][^>]*href=["']([^"']+)["']/i)
   afirmar(m, 'link manifest não encontrado')
-  const v = cache(m[1])
-  afirmar(/no-cache|must-revalidate|max-age=0/.test(v), `sem revalidação para ${m[1]}: "${v}"`)
+  // O "source" dos headers da Vercel casa só com o pathname: a query de
+  // versão (?v=4) não faz parte da comparação.
+  const caminho = new URL(m[1], 'https://exemplo.invalid').pathname
+  const v = cache(caminho)
+  afirmar(/no-cache|must-revalidate|max-age=0/.test(v), `sem revalidação para ${caminho}: "${v}"`)
 })
 
 teste('/sw.js é revalidado', () => {

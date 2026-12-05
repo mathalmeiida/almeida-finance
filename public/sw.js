@@ -12,7 +12,7 @@
 // A mesma tag substitui o aviso anterior (sem duplicar na bandeja).
 // ============================================================
 
-const SW_VERSION  = 'v9'
+const SW_VERSION  = 'v10'
 const APP_NAME    = 'Almeida Finance'
 const APP_ICON    = '/branding/icon-192.png'
 const APP_URL     = self.location.origin

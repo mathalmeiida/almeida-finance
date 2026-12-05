@@ -33,11 +33,13 @@ function Valor({ rotulo, children }) {
  * na página, para que vínculos de metas e da reserva fiquem sempre coerentes.
  * `alocadoEmMetas(id)`: quanto do investimento já está vinculado a metas.
  */
-export default function CardReservaEmergencia({ investimentos, atualizarInvestimento, alocadoEmMetas, metas = [], abertoInicial = false }) {
+export default function CardReservaEmergencia({ investimentos, atualizarInvestimento, alocadoEmMetas, metas = [], abertoInicial = false, editarInicial = false }) {
   const r = useReservaEmergencia(investimentos)
   const [detalhes, setDetalhes] = useState(false)
   const [editando, setEditando] = useState(false)
   useEffect(() => { if (abertoInicial) setDetalhes(true) }, [abertoInicial])
+  // Card "Configure seu Almeida Finance": abre direto a configuração da reserva.
+  useEffect(() => { if (editarInicial) setEditando(true) }, [editarInicial])
 
   const s = r.situacao
   const st = STATUS[s.aCalcular ? 'a_calcular' : s.status] || STATUS.a_calcular

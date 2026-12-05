@@ -88,20 +88,65 @@ async function prepararMestre() {
   return { mestre: sharp(data, { raw: { width: w, height: h, channels: 3 } }), hex }
 }
 
+// Caixa da arte (carteira + espiga): pixels que não são bordô.
+async function caixaDaArte(buf) {
+  const { data, info } = await sharp(buf).raw().toBuffer({ resolveWithObject: true })
+  const { width: w, height: h, channels: c } = info
+  const b = [data[0], data[1], data[2]]
+  let x0 = w, y0 = h, x1 = -1, y1 = -1
+  const pontos = []
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = (y * w + x) * c
+    if (Math.max(Math.abs(data[i] - b[0]), Math.abs(data[i + 1] - b[1]), Math.abs(data[i + 2] - b[2])) > LIMIAR) {
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y
+      pontos.push(x, y)
+    }
+  }
+  return { x0, y0, x1, y1, pontos }
+}
+
+// Ícone n×n com a arte ocupando `fracao` do lado (maior dimensão), centrada,
+// sobre o bordô oficial. Nada é redesenhado: só recorte, escala e preenchimento.
+async function iconeComArte(buf, caixa, hex, n, fracao) {
+  const bw = caixa.x1 - caixa.x0 + 1, bh = caixa.y1 - caixa.y0 + 1
+  const escala = (n * fracao) / Math.max(bw, bh)
+  const aw = Math.max(1, Math.round(bw * escala)), ah = Math.max(1, Math.round(bh * escala))
+  const arte = await sharp(buf).extract({ left: caixa.x0, top: caixa.y0, width: bw, height: bh }).resize(aw, ah, { kernel: 'lanczos3' }).png().toBuffer()
+  return sharp({ create: { width: n, height: n, channels: 3, background: hex } })
+    .composite([{ input: arte, left: Math.round((n - aw) / 2), top: Math.round((n - ah) / 2) }])
+    .png({ compressionLevel: 9 })
+}
+
+// Maior fração em que toda a arte cabe no círculo seguro do maskable (raio 40%).
+function fracaoMaskable(caixa) {
+  const bw = caixa.x1 - caixa.x0 + 1, bh = caixa.y1 - caixa.y0 + 1, lado = Math.max(bw, bh)
+  const cx = (caixa.x0 + caixa.x1) / 2, cy = (caixa.y0 + caixa.y1) / 2
+  let rMax = 0
+  for (let i = 0; i < caixa.pontos.length; i += 2) rMax = Math.max(rMax, Math.hypot(caixa.pontos[i] - cx, caixa.pontos[i + 1] - cy))
+  // raio da arte no ícone = rMax * (n*f/lado) ≤ 0,40 n, com 2% de folga
+  return Math.min(0.8, (0.38 * lado) / rMax)
+}
+
+const FRACAO_PADRAO = 0.8 // arte ocupa ~80% da área útil nos ícones padrão
+
 async function main() {
   const { mestre, hex } = await prepararMestre()
   const buf = await mestre.png().toBuffer()
+  // A logo usada dentro do app continua idêntica ao original.
+  await sharp(buf).resize(512, 512, { kernel: 'lanczos3' }).png({ compressionLevel: 9 }).toFile(path.join(OUT, 'almeida-finance-logo.png'))
+  console.log('✓ almeida-finance-logo.png (512×512, original)')
+  const caixa = await caixaDaArte(buf)
+  const fMask = fracaoMaskable(caixa)
   const saidas = [
-    ['almeida-finance-logo.png', 512],
-    ['icon-512.png', 512],
-    ['icon-192.png', 192],
-    ['icon-maskable.png', 512],
-    ['apple-touch-icon.png', 180],
-    ['favicon-32.png', 32],
+    ['icon-512.png', 512, FRACAO_PADRAO],
+    ['icon-192.png', 192, FRACAO_PADRAO],
+    ['icon-maskable.png', 512, fMask],
+    ['apple-touch-icon.png', 180, FRACAO_PADRAO],
+    ['favicon-32.png', 32, FRACAO_PADRAO],
   ]
-  for (const [nome, n] of saidas) {
-    await sharp(buf).resize(n, n, { kernel: 'lanczos3' }).png({ compressionLevel: 9 }).toFile(path.join(OUT, nome))
-    console.log(`✓ ${nome} (${n}×${n})`)
+  for (const [nome, n, f] of saidas) {
+    await (await iconeComArte(buf, caixa, hex, n, f)).toFile(path.join(OUT, nome))
+    console.log(`✓ ${nome} (${n}×${n}, arte em ${(f * 100).toFixed(0)}% do lado)`)
   }
   console.log(`\nIdentidade gerada. Cor de fundo oficial: ${hex}`)
 }

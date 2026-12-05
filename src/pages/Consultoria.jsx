@@ -1,355 +1,244 @@
-import React, { useState, useRef } from 'react'
+import React, { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
-
-  MessageCircle, CheckCircle2, Loader2, GraduationCap,
-
-  BadgeCheck, Wallet, PiggyBank, LineChart, ListChecks, PieChart,
-
-  ChevronDown, ChevronUp, ArrowRight, Sparkles,
-
-  BriefcaseBusiness, Calendar,
-
+  CheckCircle2, Loader2, GraduationCap, BadgeCheck, BriefcaseBusiness, Wallet, Compass, Target,
+  TrendingDown, ShieldCheck, PiggyBank, BookOpen, Landmark, ChevronDown, ArrowRight, CalendarDays, Video, Smartphone, UserRound, FileText,
 } from 'lucide-react'
-
 import { useAuth } from '../contexts/AuthContext'
-
 import { useConsultoriaInteresses } from '../hooks/useConsultoria'
-
+import { useAgendamentos } from '../hooks/useAgendamentos'
+import AgendarConsultoria from '../components/consultoria/AgendarConsultoria'
 import { mascararTelefone, somenteDigitosTelefone, telefoneValido } from '../lib/utils'
+import './Consultoria.css'
+
 // Foto ORIGINAL do aplicativo. Não substituir nem editar este arquivo de imagem.
 const fotoMatheus = '/images/foto%20perfil.png'
 
-const AJUDAS = [
-
-  { icon: Wallet,       titulo: 'Organização financeira',         descricao: 'Receitas, despesas, cartões e saldo no mesmo lugar.' },
-  { icon: LineChart,    titulo: 'Planejamento e metas',           descricao: 'Estratégias para objetivos de curto, médio e longo prazo.' },
-  { icon: PiggyBank,    titulo: 'Simulação de decisões',          descricao: 'Simule cenários antes de tomar decisões financeiras.' },
-  { icon: PieChart,      titulo: 'Carteira de investimentos',      descricao: 'Orientação educacional sobre diversificação, conforme seus objetivos e perfil.' },
+const DESTAQUES = [
+  { icon: BriefcaseBusiness, titulo: '7+ anos', texto: 'Experiência no mercado financeiro.' },
+  { icon: GraduationCap, titulo: 'Engenharia de Produção', texto: 'Formação superior.' },
+  { icon: BadgeCheck, titulo: 'CPA e C-Pro R', texto: 'Certificações ANBIMA.' },
 ]
 
-const painel = 'rounded-2xl border border-marca/15 bg-white shadow-sm'
+// Conteúdo educacional e de planejamento: sem promessas de rentabilidade nem
+// recomendação individual de ativos.
+const AJUDAS = [
+  { icon: Wallet, titulo: 'Organização financeira', texto: 'Tenha controle sobre suas receitas, despesas e compromissos.' },
+  { icon: Compass, titulo: 'Planejamento financeiro', texto: 'Construa uma estratégia adequada à sua realidade.' },
+  { icon: Target, titulo: 'Metas e objetivos', texto: 'Transforme seus planos em objetivos financeiros alcançáveis.' },
+  { icon: TrendingDown, titulo: 'Redução de dívidas', texto: 'Organize seus compromissos e desenvolva estratégias para recuperar sua estabilidade financeira.' },
+  { icon: ShieldCheck, titulo: 'Segurança financeira', texto: 'Proteja seu orçamento de imprevistos e mantenha seus compromissos em dia.' },
+  { icon: PiggyBank, titulo: 'Reserva de emergência', texto: 'Defina quanto guardar e acompanhe a formação da sua reserva.' },
+  { icon: BookOpen, titulo: 'Educação sobre investimentos', texto: 'Compreenda suas possibilidades e tome decisões financeiras mais conscientes.' },
+  { icon: Landmark, titulo: 'Planejamento de grandes decisões financeiras', texto: 'Planeje compras, financiamentos e outros compromissos importantes.' },
+]
 
-const bloco = 'rounded-xl bg-marca-100/50 border border-marca/10 p-4'
+const ETAPAS = [
+  'Agende seu atendimento.',
+  'Entenda sua situação financeira.',
+  'Receba seu plano financeiro personalizado.',
+  'Acompanhe sua evolução pelo Almeida Finance.',
+]
+
+const BENEFICIOS = [
+  { icon: UserRound, texto: 'Atendimento personalizado' },
+  { icon: FileText, texto: 'Plano financeiro individual' },
+  { icon: Smartphone, texto: 'Acompanhamento pelo aplicativo' },
+  { icon: Video, texto: 'Videochamada integrada, quando disponível' },
+]
+
+const superficie = 'af-cons-superficie bg-white'
 
 export default function Consultoria() {
-
-  const { usuario, perfil } = useAuth()
-
+  const { usuario, perfil, somenteLeitura } = useAuth()
   const { interesses, criarInteresse } = useConsultoriaInteresses()
+  const ag = useAgendamentos()
   const navigate = useNavigate()
 
-  const nomePadrao = perfil?.nome || usuario?.email?.split('@')[0] || ''
-
-  const [nome, setNome] = useState(nomePadrao)
-
+  const [agendarAberto, setAgendarAberto] = useState(false)
+  const [mostrarHistoria, setMostrarHistoria] = useState(false)
+  // Contato por WhatsApp (registro de interesse existente), discreto e opcional.
+  const [mostrarContato, setMostrarContato] = useState(false)
+  const [nome, setNome] = useState(perfil?.nome || usuario?.email?.split('@')[0] || '')
   const [whatsapp, setWhatsapp] = useState('')
-
   const [salvando, setSalvando] = useState(false)
-
   const [erro, setErro] = useState('')
-
   const [registrado, setRegistrado] = useState(false)
-
-  const [mostrarTrajetoria, setMostrarTrajetoria] = useState(false)
-
-  const formRef = useRef(null)
-
   const jaRegistrou = registrado || (interesses?.length || 0) > 0
 
-  function irParaConsultoria() {
+  const abrirCentral = () => navigate('/consultoria/agendar')
 
-    formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-
-  }
-
-  function irParaAgendamentos() {
-    navigate('/consultoria/agendar')
-  }
-
-  async function handleSubmit(e) {
-
+  async function registrarInteresse(e) {
     e.preventDefault()
-
     if (salvando || jaRegistrou) return
-
     setErro('')
-
     if (!nome.trim()) { setErro('Informe seu nome.'); return }
-
     if (!telefoneValido(whatsapp)) { setErro('Informe um WhatsApp válido com DDD.'); return }
-
     setSalvando(true)
-
     try {
-
       await criarInteresse({ nome: nome.trim(), whatsapp: somenteDigitosTelefone(whatsapp) })
-
       setRegistrado(true)
-
     } catch {
-
       setErro('Não foi possível registrar seu interesse agora. Tente novamente.')
-
     } finally {
-
       setSalvando(false)
-
     }
-
   }
 
   return (
+    <div className="w-full min-w-0 max-w-5xl mx-auto space-y-5 pb-mobilenav md:pb-4 text-gray-900 overflow-x-hidden">
 
-    <div className="w-full max-w-none min-w-0 space-y-5 pb-mobilenav md:pb-4 text-gray-900">
+      {/* 1. Cabeçalho */}
+      <header className="af-cons-vinho rounded-3xl px-5 py-8 sm:px-10 sm:py-12">
+        <p className="af-cons-ouro-texto text-xs font-semibold uppercase tracking-[0.18em]">Almeida Consultoria</p>
+        <h1 className="mt-3 text-3xl font-bold leading-tight tracking-tight sm:text-4xl">Transforme sua vida financeira.</h1>
+        <div className="af-cons-ouro-linha mt-4" aria-hidden="true" />
+        <p className="mt-4 max-w-2xl text-sm leading-6 text-white/80 sm:text-base sm:leading-7">
+          Planejamento personalizado para organizar suas finanças, tomar decisões conscientes e conquistar seus objetivos.
+        </p>
+      </header>
 
-      {/* Apresentação principal — foto original preservada. */}
-
-      <section className={`${painel} overflow-hidden`}>
-
-        <div className="grid grid-cols-1 items-start gap-4 p-4 sm:p-6 lg:grid-cols-[minmax(0,1.2fr)_minmax(220px,0.8fr)] lg:gap-6 lg:p-6">
-
-          {/* Coluna de texto — esquerda no desktop, baixo no mobile */}
-          <div className="min-w-0 order-2 lg:order-1">
-
-            <span className="inline-flex items-center gap-2 rounded-full bg-marca-100 px-3 py-1.5 text-sm font-semibold text-marca">
-
-              <Sparkles size={15} /> Sobre mim
-
-            </span>
-
-            <h1 className="mt-3 text-2xl font-extrabold leading-tight tracking-tight text-gray-900 sm:text-3xl">
-
-              Matheus Almeida
-
-            </h1>
-
-            <p className="mt-3 text-sm leading-6 text-gray-600 sm:text-base">
-
-              Engenheiro de Produção, certificado pela ANBIMA (CPA e C-Pro R), com mais de 7 anos de experiência no mercado financeiro, unindo conhecimento e tecnologia para simplificar sua vida financeira.
+      {/* 2. Especialista — foto original, sem moldura circular */}
+      <section className={`${superficie} p-5 sm:p-8`} aria-labelledby="cons-especialista">
+        <div className="grid grid-cols-1 items-center gap-6 md:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)] md:gap-10">
+          <div className="order-1 flex justify-center md:order-2">
+            <img src={fotoMatheus} alt="Foto profissional de Matheus Almeida" decoding="async"
+              className="af-cons-foto block h-auto w-full max-w-[280px] object-contain sm:max-w-[320px] md:max-w-[380px]" />
+          </div>
+          <div className="order-2 min-w-0 md:order-1">
+            <p id="cons-especialista" className="text-xs font-semibold uppercase tracking-[0.14em] text-marca">Conheça seu especialista</p>
+            <h2 className="mt-2 text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">Matheus Almeida</h2>
+            <p className="mt-4 text-sm leading-6 text-gray-600 sm:text-base sm:leading-7">
+              Engenheiro de Produção, certificado pela ANBIMA (CPA e C-Pro R), com mais de 7 anos de experiência no mercado financeiro.
+            </p>
+            <p className="mt-3 text-sm leading-6 text-gray-600 sm:text-base sm:leading-7">
+              Uno conhecimento financeiro, capacidade analítica e tecnologia para ajudar você a organizar suas finanças, tomar decisões mais conscientes e construir um futuro financeiro sólido.
             </p>
 
-            <button
+            <ul className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
+              {DESTAQUES.map(({ icon: Icon, titulo, texto }) => (
+                <li key={titulo} className="flex min-w-0 items-start gap-3 sm:flex-col sm:gap-2">
+                  <span className="af-cons-icone af-cons-icone-ouro h-9 w-9"><Icon size={18} /></span>
+                  <span className="min-w-0">
+                    <strong className="block text-sm font-semibold text-gray-900">{titulo}</strong>
+                    <span className="block text-xs leading-5 text-gray-500">{texto}</span>
+                  </span>
+                </li>
+              ))}
+            </ul>
 
-              type="button"
-
-              onClick={() => setMostrarTrajetoria(v => !v)}
-
-              aria-expanded={mostrarTrajetoria}
-
-              className="mt-3 inline-flex items-center gap-2 rounded-xl bg-marca-100 px-4 py-2 text-sm font-semibold text-marca transition-opacity hover:opacity-85"
-
-            >
-
-              Minha história
-
-              {mostrarTrajetoria ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
-
-            </button>
-
-            {mostrarTrajetoria && (
-
-              <div className="mt-4 space-y-3 border-t border-gray-200 pt-4 text-sm leading-6 text-gray-700">
-
-                <p>O Almeida Finance nasceu de uma percepção: organizar o dinheiro não deveria ser complicado.</p>
-
-                <p>Ao longo da minha experiência no mercado financeiro, percebi a necessidade de soluções práticas para ajudar as pessoas a transformar objetivos em decisões mais conscientes.</p>
-
-                <p>Foi assim que surgiu o Almeida Finance, combinando tecnologia, planejamento e educação financeira.</p>
-
-              </div>
-
-            )}
-
-          </div>
-
-          {/* Foto — direita no desktop, topo no mobile */}
-          <div className="order-1 flex min-w-0 flex-col items-center lg:order-2">
-
-            <div className="w-full max-w-[220px] sm:max-w-[260px] lg:max-w-[300px] mx-auto overflow-hidden rounded-2xl">
-
-              <img
-
-                src={fotoMatheus}
-
-                alt="Foto profissional de Matheus Almeida" decoding="async"
-
-                className="block w-full h-auto object-contain"
-
-              />
-
+            <div className="mt-6 border-t border-gray-100 pt-4">
+              <button type="button" onClick={() => setMostrarHistoria(v => !v)} aria-expanded={mostrarHistoria} aria-controls="cons-historia"
+                className="inline-flex items-center gap-1.5 text-sm font-semibold text-marca hover:opacity-80">
+                Minha história
+                <ChevronDown size={16} className={`transition-transform ${mostrarHistoria ? 'rotate-180' : ''}`} />
+              </button>
+              {mostrarHistoria && (
+                <div id="cons-historia" className="mt-3 space-y-3 text-sm leading-6 text-gray-600">
+                  <p>O Almeida Finance nasceu de uma percepção: organizar o dinheiro não deveria ser complicado.</p>
+                  <p>Ao longo da minha experiência no mercado financeiro, percebi a necessidade de soluções práticas para ajudar as pessoas a transformar objetivos em decisões mais conscientes.</p>
+                  <p>Foi assim que surgiu o Almeida Finance, combinando tecnologia, planejamento e educação financeira.</p>
+                </div>
+              )}
             </div>
-
           </div>
-
         </div>
-
-        {/* Três cards compactos: Experiência, Formação, Certificações */}
-        <div className="grid grid-cols-1 gap-3 px-4 pb-4 sm:grid-cols-3 sm:px-6 sm:pb-6 lg:px-6 lg:pb-6">
-
-          {[
-
-            { icon: BriefcaseBusiness, titulo: 'Experiência',     subtitulo: '+7 anos no mercado financeiro' },
-
-            { icon: GraduationCap,    titulo: 'Formação',         subtitulo: 'Engenharia de Produção' },
-
-            { icon: BadgeCheck,       titulo: 'Certificações',    subtitulo: 'ANBIMA — CPA e C-Pro R' },
-
-          ].map(({ icon: Icon, titulo, subtitulo }) => (
-
-            <div key={titulo} className={`${bloco} flex min-w-0 items-center gap-3`}>
-
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-marca-100 text-marca"><Icon size={20} /></span>
-
-              <div className="min-w-0">
-
-                <p className="text-sm font-semibold text-gray-900">{titulo}</p>
-
-                <p className="mt-0.5 text-xs leading-5 text-gray-600">{subtitulo}</p>
-
-              </div>
-
-            </div>
-
-          ))}
-
-        </div>
-
       </section>
 
-      <section className={`${painel} p-5 sm:p-7`}>
-
-        <div className="flex items-start gap-3">
-
-          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-marca-100 text-marca"><ListChecks size={22} /></span>
-
-          <div>
-
-            <h2 className="text-xl font-bold text-gray-900 sm:text-2xl">Como posso ajudar</h2>
-
-            <p className="mt-1 text-sm text-gray-600 sm:text-base">Soluções para diferentes momentos da sua vida financeira.</p>
-
-          </div>
-
-        </div>
-
-        <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
-
-          {AJUDAS.map(({ icon: Icon, titulo, descricao }) => (
-
-            <div key={titulo} className="flex min-w-0 items-center gap-3 rounded-xl bg-marca-100/50 p-4">
-
-              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-marca-100 text-marca"><Icon size={23} /></span>
-
-              <div className="min-w-0">
-
-                <p className="text-sm font-semibold text-gray-900 sm:text-base">{titulo}</p>
-
-                <p className="mt-1 text-sm leading-5 text-gray-600">{descricao}</p>
-
-              </div>
-
-            </div>
-
+      {/* 3. Como posso ajudar */}
+      <section className={`${superficie} p-5 sm:p-8`} aria-labelledby="cons-ajuda">
+        <h2 id="cons-ajuda" className="text-xl font-bold tracking-tight text-gray-900 sm:text-2xl">Como posso ajudar</h2>
+        <ul className="mt-5 grid grid-cols-1 gap-x-8 gap-y-5 sm:grid-cols-2">
+          {AJUDAS.map(({ icon: Icon, titulo, texto }) => (
+            <li key={titulo} className="flex min-w-0 items-start gap-3">
+              <span className="af-cons-icone h-9 w-9"><Icon size={18} /></span>
+              <span className="min-w-0">
+                <strong className="block text-sm font-semibold text-gray-900">{titulo}</strong>
+                <span className="mt-0.5 block text-sm leading-5 text-gray-500">{texto}</span>
+              </span>
+            </li>
           ))}
-
-        </div>
-
+        </ul>
+        <p className="mt-6 text-xs leading-5 text-gray-400">Orientação de caráter educacional e de planejamento. Não há promessa de rentabilidade nem recomendação individual de ativos.</p>
       </section>
 
-      <section ref={formRef} className={`${painel} scroll-mt-20 p-5 sm:p-7`}>
-
-        <div className="flex items-start gap-3">
-
-          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-marca-100 text-marca"><MessageCircle size={24} /></span>
-
-          <div className="min-w-0">
-
-            <h2 className="text-xl font-bold text-gray-900 sm:text-2xl">Consultoria financeira com Matheus Almeida</h2>
-
-            <p className="mt-1 text-sm text-gray-600 sm:text-base">Atendimento voltado à organização e ao planejamento das finanças pessoais.</p>
-
-          </div>
-
-        </div>
-
-        <div className="mt-5 grid gap-2 text-sm text-gray-700 sm:grid-cols-3">
-
-          {['Atendimento individual', 'Orientação prática', 'Foco nos seus objetivos'].map(item => (
-
-            <div className="flex items-center gap-2" key={item}><CheckCircle2 size={17} className="shrink-0 text-marca" />{item}</div>
-
+      {/* 4. Como funciona */}
+      <section className={`${superficie} p-5 sm:p-8`} aria-labelledby="cons-como">
+        <h2 id="cons-como" className="text-xl font-bold tracking-tight text-gray-900 sm:text-2xl">Como funciona a consultoria</h2>
+        <ol className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {ETAPAS.map((texto, i) => (
+            <li key={texto} className="flex min-w-0 items-center gap-3 lg:flex-col lg:items-start">
+              <span className="af-cons-numero">{i + 1}</span>
+              <span className="text-sm font-medium leading-5 text-gray-700">{texto}</span>
+            </li>
           ))}
+        </ol>
+      </section>
 
-        </div>
-
-        {jaRegistrou ? (
-
-          <div className="mt-5 space-y-3">
-
-            <button type="button" onClick={irParaAgendamentos} className="btn-primary flex w-full items-center justify-center gap-2 rounded-xl py-3 font-semibold">
-
-              <Calendar size={18} />
-              Abrir a Central do Cliente
-
-            </button>
-
-            <div className="flex items-start gap-3 rounded-xl border border-emerald-600/40 bg-emerald-50 p-4">
-
-              <CheckCircle2 size={21} className="mt-0.5 shrink-0 text-emerald-700" />
-
-              <p className="text-sm text-gray-700"><strong className="text-gray-900">Interesse registrado.</strong> Na Central do Cliente você escolhe o horário, acompanha seu plano financeiro e entra na videochamada.</p>
-
-            </div>
-
-          </div>
-
-        ) : (
-
-          <form onSubmit={handleSubmit} className="mt-5 space-y-4 border-t border-gray-200 pt-5">
-
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-
-              <div>
-
-                <label className="mb-1 block text-sm font-medium text-gray-700">Nome</label>
-
-                <input className="input w-full" value={nome} onChange={e => setNome(e.target.value)} placeholder="Seu nome" required />
-
-              </div>
-
-              <div>
-
-                <label className="mb-1 block text-sm font-medium text-gray-700">WhatsApp</label>
-
-                <input className="input w-full" inputMode="numeric" value={mascararTelefone(whatsapp)} onChange={e => setWhatsapp(e.target.value)} placeholder="(11) 99999-9999" required />
-
-              </div>
-
-            </div>
-
-            {erro && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{erro}</p>}
-
-            <button type="submit" disabled={salvando} className="btn-primary flex w-full items-center justify-center gap-2 rounded-xl py-3 font-semibold disabled:opacity-60">
-
-              {salvando ? <><Loader2 size={17} className="animate-spin" /> Registrando...</> : <>Quero saber mais sobre a consultoria <ArrowRight size={17} /></>}
-
-            </button>
-
-            <button type="button" onClick={irParaAgendamentos} className="flex w-full items-center justify-center gap-2 rounded-xl py-2 text-sm font-semibold text-marca hover:opacity-85">
-
-              Já sou cliente: abrir a Central do Cliente <ArrowRight size={15} />
-
-            </button>
-
-          </form>
-
+      {/* 5. Agendamento — único botão de agendar da página */}
+      <section className="af-cons-vinho rounded-3xl px-5 py-8 sm:px-10 sm:py-10" aria-labelledby="cons-agendar">
+        <h2 id="cons-agendar" className="text-2xl font-bold tracking-tight sm:text-3xl">Vamos planejar seu futuro?</h2>
+        <p className="mt-3 max-w-xl text-sm leading-6 text-white/80 sm:text-base">Um atendimento individual, personalizado e focado na sua realidade financeira.</p>
+        <ul className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2">
+          {BENEFICIOS.map(({ icon: Icon, texto }) => (
+            <li key={texto} className="flex items-center gap-2.5 text-sm text-white/90">
+              <Icon size={17} className="af-cons-ouro-texto shrink-0" /> {texto}
+            </li>
+          ))}
+        </ul>
+        {!somenteLeitura && (
+          <button type="button" onClick={() => setAgendarAberto(true)}
+            className="af-cons-botao-ouro mt-7 inline-flex w-full items-center justify-center gap-2 px-6 py-3.5 text-base sm:w-auto">
+            <CalendarDays size={19} /> Agendar consultoria
+          </button>
         )}
-
       </section>
 
+      {/* 6. Central do Cliente */}
+      <section className={`${superficie} p-5 sm:p-8`} aria-labelledby="cons-cliente">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0">
+            <h2 id="cons-cliente" className="text-lg font-bold tracking-tight text-gray-900">Já sou cliente</h2>
+            <p className="mt-1 text-sm leading-6 text-gray-500">Acesse seu plano financeiro, acompanhe seus atendimentos e consulte seus próximos agendamentos.</p>
+          </div>
+          <button type="button" onClick={abrirCentral} className="btn-secondary inline-flex shrink-0 items-center justify-center gap-2 rounded-xl px-5 py-3 font-semibold">
+            Acessar Central do Cliente <ArrowRight size={16} />
+          </button>
+        </div>
+
+        {!somenteLeitura && (
+          <div className="mt-5 border-t border-gray-100 pt-4">
+            {jaRegistrou ? (
+              <p className="flex items-start gap-2 text-sm text-gray-500"><CheckCircle2 size={17} className="mt-0.5 shrink-0 text-emerald-600" /> Seu contato já foi registrado. Retornaremos pelo WhatsApp.</p>
+            ) : (
+              <>
+                <button type="button" onClick={() => setMostrarContato(v => !v)} aria-expanded={mostrarContato} aria-controls="cons-contato"
+                  className="inline-flex items-center gap-1.5 text-sm font-medium text-gray-500 hover:text-gray-700">
+                  Prefere conversar antes? Deixe seu WhatsApp
+                  <ChevronDown size={15} className={`transition-transform ${mostrarContato ? 'rotate-180' : ''}`} />
+                </button>
+                {mostrarContato && (
+                  <form id="cons-contato" onSubmit={registrarInteresse} className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+                    <label className="block text-sm font-medium text-gray-700">Nome
+                      <input className="input mt-1 w-full" value={nome} onChange={e => setNome(e.target.value)} placeholder="Seu nome" required />
+                    </label>
+                    <label className="block text-sm font-medium text-gray-700">WhatsApp
+                      <input className="input mt-1 w-full" inputMode="numeric" value={mascararTelefone(whatsapp)} onChange={e => setWhatsapp(e.target.value)} placeholder="(11) 99999-9999" required />
+                    </label>
+                    <button type="submit" disabled={salvando} className="btn-secondary inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 font-semibold disabled:opacity-60">
+                      {salvando ? <><Loader2 size={16} className="animate-spin" /> Enviando…</> : 'Enviar'}
+                    </button>
+                    {erro && <p role="alert" className="text-sm text-red-600 sm:col-span-3">{erro}</p>}
+                  </form>
+                )}
+              </>
+            )}
+          </div>
+        )}
+      </section>
+
+      {/* Fluxo de agendamento existente (disponibilidade, horários e confirmação) */}
+      {agendarAberto && <AgendarConsultoria aberto onFechar={() => setAgendarAberto(false)} agendar={ag.agendar} />}
     </div>
-
   )
-
 }
