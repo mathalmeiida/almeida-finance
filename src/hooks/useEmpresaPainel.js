@@ -7,6 +7,21 @@ import { ehMigrationPendente } from './useFamiliaFinanceiro'
 // financeiro da empresa selecionada (mesmas tabelas da tela de lançamentos).
 const CAMPOS = 'id,tipo,descricao,valor_centavos,data,categoria,situacao,vencimento,valor_realizado_centavos'
 
+// Configuração da empresa (af_empresa_fin_config). Campos novos vêm da migration
+// 202612080001; sem ela, o saldo conta como informado quando há data ou valor.
+export function configDe(d) {
+  const saldo = Number(d.saldo_inicial_centavos) || 0, data = d.saldo_inicial_data || null
+  return {
+    saldo, data,
+    saldoInformado: 'saldo_informado' in d ? d.saldo_informado === true : !!data || saldo !== 0,
+    dadosInformados: d.dados_informados === true,
+    dadosDisponivel: 'dados_informados' in d,
+    nome: d.nome || '', cnpj: d.cnpj || '', segmento: d.segmento || '',
+    naoPossui: Array.isArray(d.nao_possui) ? d.nao_possui : [],
+    permissoes: d.permissoes || null,
+  }
+}
+
 export function useEmpresas(uid) {
   const [estado, setEstado] = useState({ empresas: [], carregando: !!uid, erro: '' })
   useEffect(() => {
@@ -47,7 +62,7 @@ export function useEmpresaPainel(empresaId) {
     setEstado({
       chave: empresaId, legado: false,
       lancamentos: r.data || [], movimentos: m.data || [],
-      config: !cfg.error && cfg.data ? { saldo: Number(cfg.data.saldo_inicial_centavos) || 0, data: cfg.data.saldo_inicial_data || null } : { saldo: 0, data: null },
+      config: !cfg.error && cfg.data ? configDe(cfg.data) : { saldo: 0, data: null },
       metas: mt.error ? [] : (mt.data || []), metasPendente: ehMigrationPendente(mt.error),
       carregando: false,
       erro: [m.error, cfg.error, mt.error && !ehMigrationPendente(mt.error) ? mt.error : null].filter(Boolean).map(e => e.message).join(' • '),
@@ -62,5 +77,9 @@ export function useEmpresaPainel(empresaId) {
     criarMeta: m => exec(supabase.from('af_empresa_metas').insert({ ...m, empresa_id: empresaId })),
     atualizarMeta: (id, m) => exec(supabase.from('af_empresa_metas').update(m).eq('id', id).eq('empresa_id', empresaId)),
     excluirMeta: id => exec(supabase.from('af_empresa_metas').delete().eq('id', id).eq('empresa_id', empresaId)),
+    // Mesmas RPCs do financeiro empresarial: o servidor exige titular ou administrador.
+    definirSaldo: (centavos, data) => exec(supabase.rpc('af_empresa_definir_saldo_inicial', { p_empresa: empresaId, p_valor: centavos, p_data: data || null })),
+    marcarNaoPossui: (etapa, marcar) => exec(supabase.rpc('af_empresa_nao_possui', { p_empresa: empresaId, p_etapa: etapa, p_marcar: marcar })),
+    definirDados: ({ nome, cnpj, segmento }) => exec(supabase.rpc('af_empresa_definir_dados', { p_empresa: empresaId, p_nome: nome, p_cnpj: cnpj || null, p_segmento: segmento || null })),
   }
 }

@@ -221,8 +221,9 @@ function PainelFamilia({ grupo, usuario }) {
   const [planAba, setPlanAba] = useState(PLAN.includes(secao) ? secao : null)
   const refOrg = useRef(null), refPlan = useRef(null)
   const irPara = id => setTimeout(() => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60)
-  const abrirOrg = id => { setOrgAba(id); irPara('sec-org') }
-  const abrirPlan = id => { setPlanAba(id); irPara('sec-plan') }
+  // Um painel aberto por vez: abrir um atalho fecha o painel do outro grupo.
+  const abrirOrg = id => { setPlanAba(null); setOrgAba(id); irPara('sec-org') }
+  const abrirPlan = id => { setOrgAba(null); setPlanAba(id); irPara('sec-plan') }
   useEffect(() => {
     if (!secao) return
     if (ORG.includes(secao)) abrirOrg(secao)
@@ -436,12 +437,13 @@ function PainelFamilia({ grupo, usuario }) {
 
       <AtalhosAmbiente ambiente="familia" itens={atalhos} />
 
+      {/* Detalhe do atalho escolhido no carrossel (sem grade inferior de atalhos). */}
       <div id="sec-org" className="scroll-mt-20">
-        <GradeAbas ref={refOrg} titulo="Organização familiar" itens={itensOrg} ativo={orgAba} onSelecionar={setOrgAba}>{linhasOrg}</GradeAbas>
+        <GradeAbas ref={refOrg} semGrade titulo="Organização familiar" itens={itensOrg} ativo={orgAba} onSelecionar={setOrgAba}>{linhasOrg}</GradeAbas>
       </div>
       {itensPlan.length > 0 && (
         <div id="sec-plan" className="scroll-mt-20">
-          <GradeAbas ref={refPlan} titulo="Cartões e planejamento" itens={itensPlan} ativo={planAba} onSelecionar={setPlanAba} colunas="grid-cols-2 sm:grid-cols-4">{linhasPlan}</GradeAbas>
+          <GradeAbas ref={refPlan} semGrade titulo="Cartões e planejamento" itens={itensPlan} ativo={planAba} onSelecionar={setPlanAba}>{linhasPlan}</GradeAbas>
         </div>
       )}
 

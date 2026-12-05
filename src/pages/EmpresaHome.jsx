@@ -7,7 +7,7 @@ import { useOcultarValores } from '../contexts/OcultarValoresContext'
 import { useEmpresas, useEmpresaPainel } from '../hooks/useEmpresaPainel'
 import { resumoEmpresa, fluxoCaixa, porCategoria, emAberto, statusLancamento, ROTULO_STATUS, hojeLocal, mesAnterior, variacao } from '../lib/empresaFinanceiro'
 import { horizonteCompartilhado, demonstrativoResultados, totalCategoria, abertosCategoria } from '../lib/financasCompartilhadas'
-import { rotuloPapel } from '../lib/afAcessos'
+import { rotuloPapel, permissoesEfetivas, ehAdminEmpresa } from '../lib/afAcessos'
 import { exibirMoeda } from '../lib/utils'
 import { traduzirErro } from '../lib/errosAmigaveis'
 import SeletorAmbiente from '../components/SeletorAmbiente'
@@ -16,7 +16,7 @@ import Modal from '../components/Modal'
 import InputMoeda from '../components/InputMoeda'
 import { LinhaValor, Vazio, ProjecaoMeses, FluxoTabela, SimulacaoESe } from '../components/ambientes/PainelCompartilhado'
 import { CabecalhoHome, AtalhosAmbiente, GradeAbas } from '../components/ambientes/HomeAmbiente'
-import CardConfiguracaoInicial from '../components/CardConfiguracaoInicial'
+import ConfiguracaoEmpresa from '../components/ambientes/ConfiguracaoEmpresa'
 
 const GESTAO = ['fluxo', 'cartoes', 'pro-labore', 'investimentos', 'dre', 'projecao', 'metas', 'e-se', 'equipe']
 
@@ -35,10 +35,7 @@ export default function EmpresaHome() {
   return (
     <div className="space-y-3 max-w-5xl mx-auto pb-4">
       <CabecalhoHome subtitulo={atual ? `${atual.nome} • ${rotuloPapel(atual.papel)}` : 'Gestão financeira da empresa'} />
-      
-      {/* Card de configuração inicial */}
-      {!somenteLeitura && <CardConfiguracaoInicial ambiente="empresas" />}
-      
+
       {empresas.length > 1 && (
         <label className="block text-xs text-gray-500">Empresa
           <select className="input mt-1 !py-1.5 !text-sm" value={atual?.id || ''} onChange={e => selecionarEmpresa(e.target.value)}>
@@ -68,7 +65,10 @@ function PainelEmpresa({ empresa }) {
   const p = useEmpresaPainel(empresa.id)
   // Enquanto o financeiro da empresa carrega, valores aparecem como "…" (nunca R$ 0,00).
   const moeda = c => (p.carregando ? '…' : exibirMoeda((Number(c) || 0) / 100, ocultar))
-  const gestor = ['titular', 'admin', 'gestor'].includes(empresa.papel)
+  // Permissões efetivas vindas do servidor (padrão do papel enquanto carrega ou sem a migration).
+  const perm = permissoesEfetivas(empresa.papel, p.config.permissoes)
+  const gestor = perm.lancar
+  const admin = ehAdminEmpresa(empresa.papel)
   const [mesCal, setMesCal] = useState(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1) })
   const [meta, setMeta] = useState(null), [erro, setErro] = useState(''), [ocupado, setOcupado] = useState(false)
 
@@ -87,7 +87,8 @@ function PainelEmpresa({ empresa }) {
   const investTotal = totalCategoria({ ...base, categorias: ['investimentos'] })
   const resgateTotal = totalCategoria({ ...base, categorias: ['investimentos'], tipo: 'receita' })
   const contas = [...p.lancamentos].filter(l => emAberto(l) > 0).sort((a, b) => String(a.vencimento).localeCompare(String(b.vencimento))).slice(0, 8)
-  const configurado = !!p.config.data || p.lancamentos.length > 0
+  // Saldo inicial zero também conta como configurado.
+  const configurado = !!p.config.data || !!p.config.saldoInformado || p.lancamentos.length > 0
 
   async function salvarMeta(e) {
     e.preventDefault()
@@ -115,29 +116,42 @@ function PainelEmpresa({ empresa }) {
   }, [secao])
   const aReceberQtd = p.lancamentos.filter(l => l.tipo === 'receita' && emAberto(l) > 0).length
   const aPagarQtd = p.lancamentos.filter(l => l.tipo !== 'receita' && emAberto(l) > 0).length
+  const ver = perm.ver_financeiro
   const itensGestao = [
-    { id: 'lancamentos', label: 'Lançamentos e contas', icone: Receipt, rota: '/empresas/financeiro' },
-    { id: 'fluxo', label: 'Fluxo de caixa', icone: Activity },
-    { id: 'cartoes', label: 'Cartões', icone: CreditCard },
-    { id: 'pro-labore', label: 'Pró-labore', icone: UserRound },
-    { id: 'investimentos', label: 'Investimentos', icone: PiggyBank },
-    { id: 'dre', label: 'Resultados (DRE)', icone: FileText },
-    { id: 'projecao', label: 'Projeção', icone: BarChart2 },
-    { id: 'metas', label: 'Metas', icone: Target },
-    { id: 'e-se', label: 'E se...?', icone: Sparkles },
+    ver && { id: 'fluxo', label: 'Fluxo de caixa', icone: Activity, relatorio: true },
+    ver && { id: 'cartoes', label: 'Cartões', icone: CreditCard },
+    ver && { id: 'pro-labore', label: 'Pró-labore', icone: UserRound },
+    ver && { id: 'investimentos', label: 'Investimentos', icone: PiggyBank },
+    ver && { id: 'dre', label: 'Resultados (DRE)', icone: FileText, relatorio: true },
+    ver && { id: 'projecao', label: 'Projeção', icone: BarChart2 },
+    ver && { id: 'metas', label: 'Metas', icone: Target },
+    ver && { id: 'e-se', label: 'E se...?', icone: Sparkles },
     { id: 'equipe', label: 'Equipe', icone: Users },
-  ]
+  ].filter(i => i && (!i.relatorio || perm.relatorios))
+  // Todos os atalhos ficam no carrossel personalizável (sem grade inferior).
   const atalhos = [
     gestor && { id: 'registrar', label: 'Registrar lançamento', icone: Plus, acao: () => navigate('/empresas/financeiro?novo=1') },
-    { id: 'calendario', label: 'Calendário', icone: CalendarDays, acao: () => irPara('sec-calendario') },
-    { id: 'contas', label: 'Contas', icone: Receipt, acao: () => navigate('/empresas/financeiro') },
-    ...itensGestao.filter(i => !i.rota).map(i => ({ ...i, acao: () => abrirGestao(i.id) })),
+    ver && { id: 'calendario', label: 'Calendário', icone: CalendarDays, acao: () => irPara('sec-calendario') },
+    ver && { id: 'contas', label: 'Contas', icone: Receipt, acao: () => navigate('/empresas/financeiro') },
+    ...itensGestao.map(i => ({ ...i, acao: () => abrirGestao(i.id) })),
   ].filter(Boolean)
+  const abrirReserva = () => { setErro(''); setMeta({ nome: 'Reserva de caixa', tipo: 'reserva', alvo: 0, atual: 0, prazo: '' }) }
 
   return (
     <>
       {p.erro && <p role="alert" className="text-sm text-red-700 bg-red-50 rounded-xl p-3">{p.erro}</p>}
 
+      {/* Configuração da empresa: só para quem administra (titular e administradores) */}
+      {admin && <ConfiguracaoEmpresa painel={p} onAbrirReserva={abrirReserva} />}
+
+      {!ver && !p.carregando && (
+        <section className="card space-y-2" aria-label="Acesso ao financeiro">
+          <h2 className="text-sm font-semibold text-gray-900">Financeiro da empresa</h2>
+          <p className="text-sm text-gray-600">Seu acesso a {empresa.nome} não inclui a visualização financeira. Peça ao administrador para liberar, se precisar.</p>
+        </section>
+      )}
+
+      {ver && <>
       {/* Card compacto: saldo em caixa, faturamento e resultado líquido */}
       <section className="bg-marca-grad rounded-3xl p-4 text-white space-y-3 shadow-lg" aria-label="Saldo em caixa">
         <div>
@@ -170,22 +184,23 @@ function PainelEmpresa({ empresa }) {
         {configurado ? <CalendarioFinanceiroHome horizonte={horizonte} mesVisivel={mesCal} onMudarMes={setMesCal} onAdicionarMovimentacao={gestor ? () => navigate('/empresas/financeiro?novo=1') : undefined} />
           : <section className="card space-y-2"><h2 className="text-sm font-semibold text-gray-900">Calendário empresarial</h2><Vazio>{p.carregando ? 'Carregando…' : 'Registre o saldo inicial e os lançamentos da empresa para ver o calendário.'}</Vazio></section>}
       </div>
+      </>}
 
       <AtalhosAmbiente ambiente="empresas" itens={atalhos} />
 
       {/* Próximos compromissos financeiros */}
-      <section className="card space-y-2" aria-label="Próximos compromissos">
+      {ver && <section className="card space-y-2" aria-label="Próximos compromissos">
         <div className="flex items-center justify-between"><h2 className="text-sm font-semibold text-gray-900">Próximos compromissos</h2>
           <button type="button" className="text-xs font-semibold text-marca" onClick={() => navigate('/empresas/financeiro')}>Ver todos</button></div>
         {p.carregando ? <Vazio>Carregando…</Vazio> : !contas.length ? <Vazio>Nenhuma conta em aberto.</Vazio> : contas.slice(0, 5).map(l => {
           const st = statusLancamento(l, hoje)
           return <LinhaValor key={l.id} rotulo={`${l.tipo === 'receita' ? 'Receber' : 'Pagar'} • ${l.descricao} • ${dataBR(l.vencimento)}${st === 'atrasado' ? ' • ' + ROTULO_STATUS[st] : ''}`} valor={moeda(emAberto(l))} cor={st === 'atrasado' ? 'text-red-600' : ''} />
         })}
-      </section>
+      </section>}
 
-      {/* Gestão empresarial em grade de atalhos */}
+      {/* Detalhe do atalho escolhido no carrossel (sem grade inferior de atalhos) */}
       <div id="sec-gestao" className="scroll-mt-20">
-        <GradeAbas titulo="Gestão empresarial" itens={itensGestao} ativo={gestaoAba} onSelecionar={setGestaoAba} colunas="grid-cols-3 sm:grid-cols-5">
+        <GradeAbas semGrade titulo="Gestão empresarial" itens={itensGestao} ativo={gestaoAba} onSelecionar={setGestaoAba}>
           {gestaoAba === 'fluxo' && <FluxoTabela fluxo={fluxo} moeda={moeda} />}
           {gestaoAba === 'cartoes' && (!cartoes.length ? <Vazio>Registre faturas como conta a pagar na categoria “Fatura de cartão”.</Vazio>
             : cartoes.map(l => <LinhaValor key={l.id} rotulo={`${l.descricao} • vence ${dataBR(l.vencimento)}`} valor={moeda(emAberto(l))} />))}
@@ -244,8 +259,8 @@ function PainelEmpresa({ empresa }) {
           {gestaoAba === 'e-se' && <SimulacaoESe fluxo={fluxo} moeda={moeda} />}
           {gestaoAba === 'equipe' && (
             <>
-              <p className="text-sm text-gray-600">Seu papel: {rotuloPapel(empresa.papel)}. Titular e administradores convidam e definem papéis. Gestores registram lançamentos. Colaboradores apenas consultam.</p>
-              <button type="button" className="btn-secondary w-full" onClick={() => navigate('/acessos?aba=empresas')}>Gerenciar equipe</button>
+              <p className="text-sm text-gray-600">Seu papel: {rotuloPapel(empresa.papel)}. Administradores convidam colaboradores e definem o que cada um pode fazer: ver o financeiro, registrar lançamentos, registrar pagamentos e ver relatórios. Ter equipe é opcional.</p>
+              <button type="button" className="btn-secondary w-full" onClick={() => navigate('/acessos?aba=empresas')}>{admin ? 'Gerenciar equipe' : 'Ver equipe'}</button>
             </>
           )}
         </GradeAbas>
