@@ -158,9 +158,22 @@ function navEmpresas() {
       { to: `${H}?secao=projecao`, label: 'Projeção financeira', icon: BarChart2 },
       { to: `${H}?secao=metas`, label: 'Metas empresariais', icon: Target },
       { to: `${H}?secao=e-se`, label: 'E se...?', icon: Calculator },
+      { to: `${H}?modulo=precos`, label: 'Preços, margens e equilíbrio', icon: Scale },
+      { to: `${H}?modulo=saude`, label: 'Saúde financeira', icon: Heart },
+    ] },
+    { id: 'emp-comercial', titulo: 'Comercial', icon: Receipt, direto: false, itens: [
+      { to: `${H}?modulo=contatos`, label: 'Clientes e fornecedores', icon: Users },
+      { to: `${H}?modulo=orcamentos`, label: 'Orçamentos', icon: FileText },
+      { to: `${H}?modulo=cobrancas`, label: 'Cobranças', icon: Bell },
+    ] },
+    { id: 'emp-contabil', titulo: 'Contabilidade', icon: Shield, direto: false, itens: [
+      { to: `${H}?modulo=fechamento`, label: 'Fechamento mensal', icon: CalendarDays },
+      { to: `${H}?modulo=documentos`, label: 'Central de documentos', icon: Upload },
+      { to: `${H}?modulo=contador`, label: 'Exportar para o contador', icon: FileText },
     ] },
     { id: 'emp-equipe', titulo: 'Equipe', icon: Building2, direto: false, itens: [
       { to: '/acessos?aba=empresas', label: 'Colaboradores e permissões', icon: Users },
+      { to: `${H}?modulo=notificacoes`, label: 'Notificações da empresa', icon: Bell },
     ] },
     ...gruposComuns,
   ]

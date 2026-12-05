@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { CalendarDays, TrendingUp, TrendingDown, Activity, CreditCard, UserRound, PiggyBank, Target, BarChart2, Sparkles, FileText, Users, Receipt, Plus, Trash2, Pencil, Eye, EyeOff, Info, Wallet, Check } from 'lucide-react'
 import { useAuth } from '../contexts/AuthContext'
@@ -20,7 +20,11 @@ import CardsInteligentesEmpresa from '../components/empresas/CardsInteligentesEm
 import PrimeirosPassosEmpresa from '../components/empresas/PrimeirosPassosEmpresa'
 import ModalBaixaEmpresa from '../components/empresas/ModalBaixaEmpresa'
 import ModalCaixaEmpresa from '../components/empresas/ModalCaixaEmpresa'
+import { CardSaudeEmpresa } from '../components/empresas/modulos/SaudeEmpresa'
+import { saudeEmpresa } from '../lib/empresaGestao'
+import { Users2, FileSignature, BellRing, Scale, HeartPulse, CalendarCheck, FolderOpen, FileSpreadsheet } from 'lucide-react'
 
+const EmpresaModulos = lazy(() => import('./EmpresaModulos'))
 const GESTAO = ['fluxo', 'cartoes', 'pro-labore', 'investimentos', 'dre', 'projecao', 'metas', 'e-se', 'equipe']
 
 // Home do Almeida Empresas: mesma identidade da Home pessoal (card vinho de
@@ -32,6 +36,8 @@ const TIPOS_META = { faturamento: 'Faturamento mensal', reserva: 'Reserva de cai
 export default function EmpresaHome() {
   const { usuario, somenteLeitura } = useAuth()
   const { empresaId, selecionarEmpresa } = useAmbiente()
+  const [params] = useSearchParams()
+  const modulo = params.get('modulo')
   const { empresas, carregando, erro } = useEmpresas(somenteLeitura ? null : usuario?.id)
   const atual = empresas.find(e => e.id === empresaId) || empresas[0] || null
   useEffect(() => { if (atual && atual.id !== empresaId) selecionarEmpresa(atual.id) }, [atual, empresaId, selecionarEmpresa])
@@ -54,6 +60,10 @@ export default function EmpresaHome() {
             <p className="text-sm text-gray-600">Nenhuma empresa ativa nesta conta. Crie a empresa ou aceite um convite em Usuários e acessos.</p>
             <Link to="/acessos?aba=empresas" className="btn-primary inline-flex">Usuários e acessos</Link>
           </div>
+        ) : modulo ? (
+          <Suspense fallback={<div className="card"><p className="text-sm text-gray-500">Carregando…</p></div>}>
+            <EmpresaModulos key={atual.id + modulo} empresa={atual} modulo={modulo} usuarioId={usuario?.id} />
+          </Suspense>
         ) : <PainelEmpresa key={atual.id} empresa={atual} usuarioId={usuario?.id} />}
     </div>
   )
@@ -81,6 +91,7 @@ function PainelEmpresa({ empresa, usuarioId }) {
   const limite = useMemo(() => limiteEmpresaHoje({ ...base, reservaPct: p.config.reservaPct }), [base, p.config.reservaPct])
   const alertas = useMemo(() => (p.carregando || p.legado ? [] : alertasEmpresa({ ...base, reservaPct: p.config.reservaPct, metas: p.metas })), [base, p.config.reservaPct, p.metas, p.carregando, p.legado])
   const dre = useMemo(() => dreEmpresa({ lancamentos: p.lancamentos, movimentos: p.movimentos, mes }), [p.lancamentos, p.movimentos, mes])
+  const saude = useMemo(() => saudeEmpresa(base), [base])
   const drePassado = useMemo(() => dreEmpresa({ lancamentos: p.lancamentos, movimentos: p.movimentos, mes: mesAnterior(mes) }), [p.lancamentos, p.movimentos, mes])
   const custos = useMemo(() => porCategoria({ ...base, inicio: `${mes}-01`, fim: `${mes}-31` }).filter(c => c.tipo === 'despesa'), [base, mes])
   const varFat = variacao(dre.receitaBruta, drePassado.receitaBruta)
@@ -112,10 +123,10 @@ function PainelEmpresa({ empresa, usuarioId }) {
   // o pagamento continua registrado e o aviso explica o que faltou.
   async function confirmarBaixa({ valorCentavos, data, lancarNoPessoal }) {
     const conta = baixa
-    await p.registrarBaixa(conta.id, valorCentavos, data)
+    const movimentoId = await p.registrarBaixa(conta.id, valorCentavos, data)
     let msg = conta.tipo === 'receita' ? 'Recebimento registrado.' : 'Pagamento registrado.'
     if (lancarNoPessoal) {
-      try { await lancarProLaboreNoPessoal({ usuarioId, empresaNome: empresa.nome, valorCentavos, data }); msg += ' O pró-labore também entrou nas suas receitas pessoais.' }
+      try { await lancarProLaboreNoPessoal({ usuarioId, movimentoId, empresaNome: empresa.nome, valorCentavos, data }); msg += ' O pró-labore também entrou nas suas receitas pessoais.' }
       catch (err) { msg += ` Não foi possível lançar no Pessoal: ${traduzirErro(err)}` }
     }
     setAviso(msg)
@@ -154,6 +165,15 @@ function PainelEmpresa({ empresa, usuarioId }) {
     { id: 'metas', label: 'Metas', icone: Target },
     { id: 'e-se', label: 'E se...?', icone: Sparkles },
     { id: 'equipe', label: 'Equipe', icone: Users },
+    { id: 'contatos', label: 'Clientes e fornecedores', icone: Users2, rota: '/empresas?modulo=contatos' },
+    { id: 'orcamentos', label: 'Orçamentos', icone: FileSignature, rota: '/empresas?modulo=orcamentos' },
+    { id: 'cobrancas', label: 'Cobranças', icone: BellRing, rota: '/empresas?modulo=cobrancas' },
+    { id: 'precos', label: 'Preços e margens', icone: Scale, rota: '/empresas?modulo=precos' },
+    { id: 'saude', label: 'Saúde financeira', icone: HeartPulse, rota: '/empresas?modulo=saude' },
+    { id: 'fechamento', label: 'Fechamento mensal', icone: CalendarCheck, rota: '/empresas?modulo=fechamento' },
+    { id: 'documentos', label: 'Documentos', icone: FolderOpen, rota: '/empresas?modulo=documentos' },
+    { id: 'contador', label: 'Contador', icone: FileSpreadsheet, rota: '/empresas?modulo=contador' },
+    { id: 'notificacoes', label: 'Notificações', icone: BellRing, rota: '/empresas?modulo=notificacoes' },
   ]
   const atalhos = [
     gestor && { id: 'registrar', label: 'Registrar lançamento', icone: Plus, acao: () => irFinanceiro({ novo: '1' }) },
@@ -207,6 +227,7 @@ function PainelEmpresa({ empresa, usuarioId }) {
       )}
 
       <CardsInteligentesEmpresa alertas={alertas} carregando={p.carregando} ocultar={ocultar} onAcao={acaoAlerta} />
+      {!p.legado && <CardSaudeEmpresa saude={saude} carregando={p.carregando} onAbrir={() => navigate('/empresas?modulo=saude')} />}
 
       {/* Calendário empresarial completo */}
       <div id="sec-calendario" className="scroll-mt-20">
@@ -244,7 +265,7 @@ function PainelEmpresa({ empresa, usuarioId }) {
       {/* Gestão empresarial em grade de atalhos */}
       <div id="sec-gestao" className="scroll-mt-20">
         <GradeAbas titulo="Gestão empresarial" itens={itensGestao} ativo={gestaoAba} onSelecionar={setGestaoAba} colunas="grid-cols-3 sm:grid-cols-5">
-          {gestaoAba === 'fluxo' && <FluxoTabela fluxo={fluxo} moeda={moeda} />}
+          {gestaoAba === 'fluxo' && <FluxoTabela fluxo={fluxo} moeda={moeda} meses={12} />}
           {gestaoAba === 'cartoes' && (!cartoes.length ? <Vazio>Registre faturas como conta a pagar na categoria “Fatura de cartão empresarial”.</Vazio>
             : cartoes.map(l => <LinhaValor key={l.id} rotulo={`${l.descricao} • vence ${dataBR(l.vencimento)}`} valor={moeda(emAberto(l))} />))}
           {gestaoAba === 'pro-labore' && (
@@ -279,7 +300,7 @@ function PainelEmpresa({ empresa, usuarioId }) {
               <p className="text-xs text-gray-500">Regime de caixa (valores pagos e recebidos no mês). Aplicações e resgates de investimento ficam fora do resultado{dre.resgates ? ` (resgates no mês: ${moeda(dre.resgates)})` : ''}.</p>
             </>
           )}
-          {gestaoAba === 'projecao' && <ProjecaoMeses fluxo={fluxo} moeda={moeda} />}
+          {gestaoAba === 'projecao' && <ProjecaoMeses fluxo={fluxo} moeda={moeda} meses={12} />}
           {gestaoAba === 'metas' && (
             <>
               {p.metasPendente ? <Vazio>As metas empresariais serão liberadas após a atualização do banco de dados.</Vazio>

@@ -14,7 +14,7 @@ const moeda = n => new Intl.NumberFormat('pt-BR', { style: 'currency', currency:
 const dataBR = iso => (iso ? String(iso).slice(0, 10).split('-').reverse().join('/') : '—')
 const mesBR = chave => { const [a, m] = chave.split('-').map(Number); return new Date(a, m - 1, 1).toLocaleDateString('pt-BR', { month: 'short', year: 'numeric' }) }
 const ABAS = [['painel', 'Painel'], ['lancamentos', 'Lançamentos'], ['contas', 'Contas'], ['fluxo', 'Fluxo de caixa'], ['relatorios', 'Relatórios'], ['historico', 'Histórico']]
-const ACOES = { criou: 'criou', editou: 'editou', excluiu: 'excluiu', pagamento: 'registrou pagamento em', estorno: 'estornou pagamento em' }
+const ACOES = { criou: 'criou', editou: 'editou', excluiu: 'excluiu', pagamento: 'registrou pagamento em', estorno: 'estornou pagamento em', fechamento: 'fechou o', reabertura: 'reabriu o', conversao: 'converteu em venda:' }
 const ISO = /^\d{4}-\d{2}-\d{2}$/
 const novoId = () => (globalThis.crypto?.randomUUID ? globalThis.crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/x/g, () => Math.floor(Math.random() * 16).toString(16)))
 
@@ -27,6 +27,7 @@ export default function EmpresaFinanceiro({ empresaId, papel, abrirNovoAoCarrega
   const [aba, setAba] = useState(abaInicial)
   const [dados, setDados] = useState([]), [movs, setMovs] = useState([]), [cats, setCats] = useState([]), [historico, setHistorico] = useState([])
   const [config, setConfig] = useState({ saldo: 0, data: null })
+  const [contatos, setContatos] = useState([]), [v4, setV4] = useState(false)
   const [legado, setLegado] = useState(false), [v3, setV3] = useState(false), [erro, setErro] = useState(''), [aviso, setAviso] = useState(''), [carregando, setCarregando] = useState(true), [busy, setBusy] = useState(false)
   const [form, setForm] = useState(null), [pagamento, setPagamento] = useState(null), [estorno, setEstorno] = useState(null), [saldoForm, setSaldoForm] = useState(null), [novaCat, setNovaCat] = useState(''), [exclusao, setExclusao] = useState(null)
   const [filtro, setFiltro] = useState({ busca: '', tipo: ['receita', 'despesa'].includes(parametros.tipo) && !parametros.novo ? parametros.tipo : '', categoria: '', status: Object.keys(ROTULO_STATUS).includes(parametros.status) ? parametros.status : '', inicio: '', fim: '' })
@@ -45,8 +46,12 @@ export default function EmpresaFinanceiro({ empresaId, papel, abrirNovoAoCarrega
       return
     }
     if (r.error) { setDados([]); setErro(traduzirErro(r.error)); setCarregando(false); return }
-    setLegado(false); setV3(r.versao === 3)
+    setLegado(false); setV3(r.versao >= 3); setV4(r.versao >= 4)
     setDados(r.data || [])
+    if (r.versao >= 4) {
+      const ct = await supabase.from('af_empresa_contatos').select('id,nome,tipo').eq('empresa_id', empresaId).order('nome').limit(1000)
+      setContatos(ct.error ? [] : ct.data || [])
+    }
     const [m, c, cfg] = await Promise.all([
       supabase.from('af_empresa_movimentos').select('id,lancamento_id,valor_centavos,data,estornado,estornado_em,motivo_estorno').eq('empresa_id', empresaId).order('data', { ascending: false }).limit(2000),
       supabase.from('af_empresa_categorias').select('id,nome,tipo').eq('empresa_id', empresaId).order('nome'),
@@ -71,7 +76,7 @@ export default function EmpresaFinanceiro({ empresaId, papel, abrirNovoAoCarrega
     if (pedeNovo && pode && !carregando && !novoAberto.current) {
       novoAberto.current = true
       const situacao = parametros.situacao === 'previsto' && !legado ? 'previsto' : 'realizado'
-      abrirNovo(situacao, { tipo: parametros.tipo, data: parametros.data, categoria: parametros.categoria })
+      abrirNovo(situacao, { tipo: parametros.tipo, data: parametros.data, categoria: parametros.categoria, contraparte: parametros.contraparte })
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pedeNovo, pode, carregando])
@@ -91,14 +96,14 @@ export default function EmpresaFinanceiro({ empresaId, papel, abrirNovoAoCarrega
   const filtrados = useMemo(() => filtrarEmpresa(dados, { ...filtro, hoje }), [dados, filtro, hoje])
   const contas = useMemo(() => dados.filter(l => l.situacao === 'previsto').sort((a, b) => String(a.vencimento).localeCompare(String(b.vencimento))), [dados])
   const todasCats = useMemo(() => categoriasDisponiveis('', cats), [cats])
-  const contrapartes = useMemo(() => [...new Set(dados.map(l => l.contraparte).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR')).slice(0, 200), [dados])
+  const contrapartes = useMemo(() => [...new Set([...contatos.map(c => c.nome), ...dados.map(l => l.contraparte).filter(Boolean)])].sort((a, b) => a.localeCompare(b, 'pt-BR')).slice(0, 200), [dados])
 
   function abrirNovo(situacao, pre = {}) {
     setErro('')
     const tipo = pre.tipo === 'despesa' ? 'despesa' : 'receita'
     const data = ISO.test(pre.data || '') ? pre.data : hoje
     const categoria = pre.categoria && categoriasDisponiveis(tipo, cats).some(c => c.id === pre.categoria) ? pre.categoria : (tipo === 'receita' ? 'vendas' : 'fornecedores')
-    setForm({ tipo, situacao, descricao: '', categoria, valor: 0, data: situacao === 'previsto' ? hoje : data, vencimento: situacao === 'previsto' ? data : '', pago: 0, contraparte: '', repetir: 'nao', vezes: 12 })
+    setForm({ tipo, situacao, descricao: '', categoria, valor: 0, data: situacao === 'previsto' ? hoje : data, vencimento: situacao === 'previsto' ? data : '', pago: 0, contraparte: String(pre.contraparte || '').slice(0, 80), repetir: 'nao', vezes: 12 })
   }
   function abrirEdicao(l) { setErro(''); setForm({ id: l.id, tipo: l.tipo, situacao: l.situacao, descricao: l.descricao, categoria: l.categoria || 'outros', valor: l.valor_centavos / 100, data: l.data, vencimento: l.vencimento || '', pago: l.valor_realizado_centavos || 0, contraparte: l.contraparte || '', repetir: 'nao', vezes: 12, serie: l.serie_id ? `${l.parcela}/${l.parcelas}` : '' }) }
   const serieDoForm = () => (form && !form.id && v3 && form.situacao === 'previsto' && form.repetir !== 'nao')
@@ -110,6 +115,8 @@ export default function EmpresaFinanceiro({ empresaId, papel, abrirNovoAoCarrega
     const linha = { tipo: form.tipo, descricao: form.descricao.trim(), valor_centavos: centavosDe(form.valor), data: form.data }
     if (!legado) Object.assign(linha, { categoria: form.categoria, situacao: form.situacao, vencimento: form.situacao === 'previsto' ? form.vencimento : null })
     if (v3) linha.contraparte = contraparte
+    // v4: liga ao cadastro de cliente/fornecedor com o mesmo nome.
+    if (v4) { const n = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim(); linha.contato_id = contraparte ? contatos.find(c => n(c.nome) === n(contraparte))?.id || null : null }
     let linhas = null
     if (serieDoForm()) {
       try { linhas = gerarSerie({ tipo: form.tipo, descricao: linha.descricao, valorCentavos: linha.valor_centavos, primeiroVencimento: form.vencimento, vezes: form.vezes, modo: form.repetir === 'parcelar' ? 'parcelar' : 'repetir', categoria: form.categoria, contraparte, serieId: novoId(), dataEmissao: form.data }) }
@@ -119,7 +126,7 @@ export default function EmpresaFinanceiro({ empresaId, papel, abrirNovoAoCarrega
       // Série: um único INSERT com todas as contas (tudo ou nada no banco).
       const { error } = form.id
         ? await supabase.from('af_empresa_lancamentos').update(linha).eq('id', form.id).eq('empresa_id', empresaId)
-        : await supabase.from('af_empresa_lancamentos').insert(linhas ? linhas.map(l => ({ ...l, empresa_id: empresaId })) : { ...linha, empresa_id: empresaId })
+        : await supabase.from('af_empresa_lancamentos').insert(linhas ? linhas.map(l => ({ ...l, empresa_id: empresaId, ...(v4 ? { contato_id: linha.contato_id } : {}) })) : { ...linha, empresa_id: empresaId })
       if (error) throw error
     }, form.id ? 'Lançamento atualizado.' : linhas ? `${linhas.length} contas criadas, de ${dataBR(linhas[0].vencimento)} a ${dataBR(linhas[linhas.length - 1].vencimento)}.` : 'Lançamento registrado.')
     if (ok) setForm(null)
