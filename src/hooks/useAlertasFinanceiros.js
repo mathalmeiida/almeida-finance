@@ -7,7 +7,9 @@ import { useFaturasCartao } from './useFaturasCartao'
 import { useParcelamentos } from './useParcelamentos'
 import { useMetas } from './useMetas'
 import { useCustoDeVida } from './useCustoDeVida'
+import { useInvestimentos } from './useInvestimentos'
 import { limiteComprometido } from '../lib/faturaCartao'
+import { modoReserva, valorReservaEfetivo } from '../lib/regrasFinanceiras'
 import { gerarAlertas, diasEntre } from '../lib/alertasFinanceiros'
 import { hojeISO, partesHojeBrasil, dataNoMes, isoLocal } from '../lib/utils'
 
@@ -25,6 +27,7 @@ export function useAlertasFinanceiros() {
   const { parcelamentos } = useParcelamentos()
   const { metas } = useMetas()
   const { custoMesAtual, calcularMediaPeriodo } = useCustoDeVida()
+  const { investimentos } = useInvestimentos()
 
   const alertas = useMemo(() => {
     const hoje = hojeISO()
@@ -63,7 +66,9 @@ export function useAlertasFinanceiros() {
 
     return gerarAlertas({
       hojeISO: hoje,
-      reservaAtual: perfil?.reserva_atual,
+      // Mesma reserva e mesma base do card de Metas (sem somar manual + vinculada).
+      reservaAtual: valorReservaEfetivo({ modo: modoReserva(perfil), reservaManual: perfil?.reserva_atual, investimentos }),
+      custoBaseReserva: custoMesAtual?.temDados ? custoMesAtual.essenciais : 0,
       custoMes: custoMesAtual,
       mediaCusto: calcularMediaPeriodo ? calcularMediaPeriodo(3) : null,
       metas,
@@ -71,7 +76,7 @@ export function useAlertasFinanceiros() {
       cartoesUso,
       contasProximas,
     })
-  }, [despesas, cartoes, compras, faturas, parcelamentos, metas, perfil?.reserva_atual, custoMesAtual, calcularMediaPeriodo])
+  }, [despesas, cartoes, compras, faturas, parcelamentos, metas, perfil?.reserva_atual, perfil?.reserva_modo, investimentos, custoMesAtual, calcularMediaPeriodo])
 
   return {
     alertas,

@@ -41,6 +41,7 @@ export function metaEmRisco(meta, hojeISO) {
 export function gerarAlertas({
   hojeISO,
   reservaAtual = 0,
+  custoBaseReserva = null,  // despesas essenciais do mês (mesma base do card de Metas)
   custoMes = null,          // { total, temDados }
   mediaCusto = null,        // { media } dos meses anteriores com dados
   metas = [],
@@ -73,22 +74,24 @@ export function gerarAlertas({
     }
   }
 
-  // Reserva de emergência: só avisa quando dá para medir (há custo mensal registrado).
-  const meses = mesesDeReserva(reservaAtual, custoMes?.temDados ? custoMes.total : 0)
+  // Reserva de emergência: só avisa quando dá para medir. A base é a mesma do card
+  // de Metas (despesas essenciais) quando informada; senão, o custo total do mês.
+  const baseReserva = custoBaseReserva != null ? num(custoBaseReserva) : (custoMes?.temDados ? custoMes.total : 0)
+  const meses = mesesDeReserva(reservaAtual, baseReserva)
   if (meses !== null) {
     if (num(reservaAtual) <= 0) {
       r.push({
         id: 'sem-reserva', tipo: 'atencao', icone: '⚠', cor: '#f59e0b',
         titulo: 'Você ainda não tem reserva de emergência',
         descricao: 'Comece guardando um pouco todo mês para imprevistos.',
-        acao: { texto: 'Criar reserva', link: '/reserva-emergencia' },
+        acao: { texto: 'Informar reserva', link: '/metas#reserva-emergencia' },
       })
     } else if (meses < 1) {
       r.push({
         id: 'reserva-baixa', tipo: 'atencao', icone: '🛡', cor: '#f59e0b',
         titulo: 'Sua reserva cobre menos de 1 mês de gastos',
         descricao: `Hoje ela cobre cerca de ${meses.toFixed(1).replace('.', ',')} mês. O ideal é de 3 a 6 meses.`,
-        acao: { texto: 'Ver reserva', link: '/reserva-emergencia' },
+        acao: { texto: 'Ver reserva', link: '/metas#reserva-emergencia' },
       })
     }
   }

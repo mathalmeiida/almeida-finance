@@ -44,6 +44,71 @@ export function situacaoReserva({ reservaAtual, custoMensal, sobraMensal }) {
   }
 }
 
+// ── Reserva de emergência (fonte única para Metas, Home, Saúde financeira e alertas) ──
+//
+// O valor protegido vem de UMA fonte por vez, conforme perfis.reserva_modo:
+//  - 'manual'    → perfis.reserva_atual (valor informado pelo usuário);
+//  - 'vinculada' → soma de investimentos.reserva_valor (parte de cada posição
+//                  destinada à reserva; o banco garante reserva_valor <= valor_atual
+//                  e que a mesma parte não esteja vinculada a uma meta).
+// As duas fontes nunca são somadas: isso contaria o mesmo dinheiro duas vezes.
+export function modoReserva(perfil) {
+  return perfil?.reserva_modo === 'vinculada' ? 'vinculada' : 'manual'
+}
+
+export function valorReservaEfetivo({ modo, reservaManual, investimentos } = {}) {
+  if (modo === 'vinculada') {
+    const total = (Array.isArray(investimentos) ? investimentos : []).reduce((soma, i) => {
+      const parte = Math.min(Math.max(0, centavos(i?.reserva_valor)), Math.max(0, centavos(i?.valor_atual)))
+      return soma + parte
+    }, 0)
+    return total / 100
+  }
+  return Math.max(0, centavos(reservaManual)) / 100
+}
+
+// A reserva foi informada? Diferencia "nunca respondeu" de "informou R$ 0,00".
+export function reservaFoiInformada(perfil) {
+  if (!perfil) return false
+  return perfil.reserva_configurada === true
+    || perfil.reserva_modo === 'vinculada'
+    || centavos(perfil.reserva_atual) > 0
+}
+
+// Diagnóstico da reserva com base nas despesas ESSENCIAIS do mês (Custo de vida).
+// Sem despesas essenciais cadastradas, as metas ficam "a calcular" (null), nunca R$ 0,00.
+export function diagnosticoReserva({ reservaAtual, informada = true, custoEssencial, sobraMensal } = {}) {
+  const reserva = Math.max(0, centavos(reservaAtual))
+  const base = Math.max(0, centavos(custoEssencial))
+  const sobra = centavos(sobraMensal)
+  const comum = { reservaAtual: reserva / 100, informada: !!informada, sobraMensal: sobra / 100 }
+  if (base <= 0) {
+    return {
+      ...comum, aCalcular: true, status: 'a_calcular', custoEssencial: 0,
+      metaMinima: null, metaReferencia: null, mesesProtecao: null,
+      faltaMinimo: null, faltaReferencia: null, mesesParaMinimo: null,
+    }
+  }
+  const metaMinima = base * 3
+  const metaReferencia = base * 6
+  const faltaMinimo = Math.max(0, metaMinima - reserva)
+  const faltaReferencia = Math.max(0, metaReferencia - reserva)
+  // Uma casa decimal, truncada: 2,97 meses aparece como 2,9 (nunca arredonda para cima).
+  const mesesProtecao = Math.floor(reserva * 10 / base) / 10
+  let status
+  if (!informada) status = 'nao_informada'
+  else if (reserva >= metaReferencia) status = 'completa'
+  else if (reserva >= metaMinima) status = 'minima'
+  else if (reserva > 0) status = 'em_construcao'
+  else status = 'zerada'
+  return {
+    ...comum, aCalcular: false, status, custoEssencial: base / 100,
+    metaMinima: metaMinima / 100, metaReferencia: metaReferencia / 100, mesesProtecao,
+    faltaMinimo: faltaMinimo / 100, faltaReferencia: faltaReferencia / 100,
+    mesesParaMinimo: sobra > 0 && faltaMinimo > 0 ? Math.ceil(faltaMinimo / sobra) : null,
+  }
+}
+
 // Progresso de uma meta: percentual (0 a 100) e quanto falta.
 export function progressoMeta(acumulado, objetivo) {
   const alvo = centavos(objetivo)

@@ -1,79 +1,169 @@
-// Pontuação de saúde financeira (0 a 100): funções puras.
-// Antes o hook lia campos inexistentes (resumoMes.receitaMes/compromissosMes, data_vencimento,
-// numero_total_parcelas, valor_investido): a pontuação era praticamente fixa e uma dívida qualquer
-// virava NaN e disparava "dívidas altas". Agora os números vêm do motor do Custo de vida.
+// Diagnóstico de saúde financeira (0 a 100): funções puras, sem React nem banco.
 //
-// Mudança de regra (para decisão do produto): o indicador "Contas em dia" foi retirado da pontuação,
-// porque o app não registra contas "vencidas" (despesa com data passada é considerada paga). Os
-// quatro indicadores mensuráveis valem 80 pontos e a nota é proporcional (pontos / 80 * 100).
+// Pesos (somam 100; cada indicador mostra os próprios pontos de 0 até o seu máximo):
+//   Comprometimento da renda ... 35   custo do mês ÷ renda do mês (Custo de vida)
+//   Reserva de emergência ...... 35   valor protegido ÷ despesas essenciais do mês
+//   Parcelamentos .............. 20   parcelas do mês ÷ renda do mês
+//   Investimentos .............. 10   patrimônio investido fora da reserva
+//
+// Regras de dados:
+//  - Sem renda E custo do mês não há diagnóstico (nem nota, nem avaliação positiva/negativa).
+//  - Indicador sem dado fica "pendente" ou "não avaliado" e sai do cálculo; a nota é
+//    proporcional aos indicadores avaliados (sempre entre 0 e 100) e marcada como parcial.
+//  - Reserva não informada é diferente de reserva informada como R$ 0,00.
+//  - Nenhum parcelamento cadastrado NÃO prova ausência de dívidas: o indicador não é avaliado.
+//  - Nenhum investimento cadastrado também não é avaliado (não penaliza nem premia).
+
+export const PESOS = { gastos: 35, reserva: 35, parcelamentos: 20, investimentos: 10 }
 
 const num = (v) => { const n = Number(v); return Number.isFinite(n) ? n : 0 }
-const MAX = { gastos: 25, reserva: 25, dividas: 20, economia: 10 }
+const brl = (v) => num(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+const pctTexto = (v) => `${(Math.round(v * 10) / 10).toLocaleString('pt-BR')}%`
+const mesesTexto = (m) => `${m.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} ${m === 1 ? 'mês' : 'meses'}`
+
+const LINK_RESERVA = '/metas#reserva-emergencia'
 
 export function nivelDaPontuacao(p) {
+  if (p == null) return { nivel: 'insuficiente', nivelTexto: 'Dados insuficientes', cor: '#6b7280' }
   if (p >= 85) return { nivel: 'excelente', nivelTexto: 'Excelente', cor: '#10b981' }
   if (p >= 70) return { nivel: 'boa', nivelTexto: 'Boa', cor: '#3b82f6' }
   if (p >= 50) return { nivel: 'regular', nivelTexto: 'Regular', cor: '#f59e0b' }
   return { nivel: 'atencao', nivelTexto: 'Precisa de atenção', cor: '#ef4444' }
 }
 
-export function calcularSaudeFinanceira({ temDados, receitaMensal, custoMensal, reservaAtual, totalDividas, totalInvestido }) {
+/**
+ * @param {object} d
+ * @param {number} d.receitaMensal   renda do mês (Custo de vida)
+ * @param {number} d.custoMensal     custo total do mês (Custo de vida)
+ * @param {number} d.custoEssencial  parte essencial do custo do mês
+ * @param {{nome:string,total:number}} [d.maiorNaoEssencial]
+ * @param {{valor:number, informada:boolean}} d.reserva  valor protegido (fonte única)
+ * @param {{ativos:number, parcelaMensal:number}} d.parcelamentos
+ * @param {{cadastrados:number, valorForaDaReserva:number}} d.investimentos
+ */
+export function calcularSaudeFinanceira(d = {}) {
+  const receita = Math.max(0, num(d.receitaMensal))
+  const custo = Math.max(0, num(d.custoMensal))
+  const essencial = Math.max(0, num(d.custoEssencial))
+  const reservaValor = Math.max(0, num(d.reserva?.valor))
+  const reservaInformada = !!d.reserva?.informada
+  const parcAtivos = Math.max(0, num(d.parcelamentos?.ativos))
+  const parcMensal = Math.max(0, num(d.parcelamentos?.parcelaMensal))
+  const invCadastrados = Math.max(0, num(d.investimentos?.cadastrados))
+  const invFora = Math.max(0, num(d.investimentos?.valorForaDaReserva))
+
+  const temRenda = receita > 0
+  const temCusto = custo > 0
+  const temDados = temRenda && temCusto
+
+  const indicadores = []
+  const pendencias = []
+  const recomendacoes = []
+
+  // 1. Comprometimento da renda
+  const pctComprometido = temDados ? (custo / receita) * 100 : null
+  {
+    const base = { id: 'gastos', categoria: 'Comprometimento da renda', maximo: PESOS.gastos }
+    if (!temRenda) pendencias.push({ id: 'renda', texto: 'Cadastre suas receitas do mês', acao: { texto: 'Cadastrar receitas', link: '/receitas' } })
+    if (!temCusto) pendencias.push({ id: 'despesas', texto: 'Cadastre suas despesas do mês', acao: { texto: 'Cadastrar despesas', link: '/despesas' } })
+    if (pctComprometido === null) {
+      indicadores.push({ ...base, status: 'pendente', pontos: null, descricao: 'Precisa de renda e despesas do mês' })
+    } else {
+      const p = pctComprometido
+      const [status, pontos] = p <= 70 ? ['excelente', 35] : p <= 85 ? ['bom', 22] : p <= 100 ? ['atencao', 10] : ['critico', 0]
+      indicadores.push({ ...base, status, pontos, descricao: p > 100 ? `Despesas superam a renda (${pctTexto(p)})` : `${pctTexto(p)} da renda comprometida` })
+      if (p > 100) {
+        recomendacoes.push({ texto: `As despesas do mês (${brl(custo)}) superam a renda (${brl(receita)}) em ${brl(custo - receita)}.`, acao: { texto: 'Ver despesas', link: '/despesas' } })
+      } else if (p > 70) {
+        recomendacoes.push({ texto: `Para comprometer no máximo 70% da renda, as despesas precisam cair ${brl(custo - receita * 0.7)} por mês.`, acao: { texto: 'Ver despesas', link: '/despesas' } })
+      }
+      const ne = d.maiorNaoEssencial
+      if (p > 70 && ne && num(ne.total) > 0) {
+        recomendacoes.push({ texto: `Seu maior gasto não essencial do mês é ${ne.nome} (${brl(ne.total)}).` })
+      }
+    }
+  }
+
+  // 2. Reserva de emergência (base: despesas essenciais)
+  let mesesReserva = null
+  {
+    const base = { id: 'reserva', categoria: 'Reserva de emergência', maximo: PESOS.reserva }
+    if (!reservaInformada) {
+      indicadores.push({ ...base, status: 'pendente', pontos: null, descricao: 'Valor guardado ainda não informado' })
+      pendencias.push({ id: 'reserva', texto: 'Informe quanto você tem guardado para emergências', acao: { texto: 'Informar reserva', link: LINK_RESERVA } })
+    } else if (!(essencial > 0)) {
+      indicadores.push({ ...base, status: 'pendente', pontos: null, descricao: 'A calcular: nenhuma despesa essencial no mês' })
+      pendencias.push({ id: 'essenciais', texto: 'Cadastre despesas essenciais (moradia, alimentação, contas) para medir a reserva', acao: { texto: 'Cadastrar despesas', link: '/despesas' } })
+    } else {
+      mesesReserva = Math.floor((reservaValor / essencial) * 10) / 10
+      const m = mesesReserva
+      const [status, pontos] = m >= 6 ? ['excelente', 35] : m >= 3 ? ['bom', 25] : m >= 1 ? ['atencao', 12] : reservaValor > 0 ? ['critico', 5] : ['critico', 0]
+      indicadores.push({ ...base, status, pontos, descricao: reservaValor > 0 ? `${mesesTexto(m)} de despesas essenciais protegidos` : 'Reserva informada como R$ 0,00' })
+      const metaMin = essencial * 3, metaRef = essencial * 6
+      if (reservaValor < metaMin) {
+        recomendacoes.push({ texto: `Faltam ${brl(metaMin - reservaValor)} para a meta mínima de 3 meses (${brl(metaMin)}).`, acao: { texto: 'Ver reserva', link: LINK_RESERVA } })
+        const sobra = receita - custo
+        if (temDados && sobra > 0) {
+          const meses = Math.ceil((metaMin - reservaValor) / sobra)
+          recomendacoes.push({ texto: `Guardando a sobra atual de ${brl(sobra)} por mês, a meta mínima chega em cerca de ${meses} ${meses === 1 ? 'mês' : 'meses'}.` })
+        }
+      } else if (reservaValor < metaRef) {
+        recomendacoes.push({ texto: `Meta mínima atingida. Faltam ${brl(metaRef - reservaValor)} para a referência de 6 meses.`, acao: { texto: 'Ver reserva', link: LINK_RESERVA } })
+      }
+    }
+  }
+
+  // 3. Parcelamentos (não prova ausência de outras dívidas)
+  {
+    const base = { id: 'parcelamentos', categoria: 'Parcelamentos', maximo: PESOS.parcelamentos }
+    if (parcAtivos <= 0) {
+      indicadores.push({ ...base, status: 'nao_avaliado', pontos: null, descricao: 'Nenhum parcelamento ativo cadastrado. Isso não confirma que não há dívidas.', acao: { texto: 'Cadastrar parcelamento', link: '/despesas' } })
+    } else if (!temRenda) {
+      indicadores.push({ ...base, status: 'pendente', pontos: null, descricao: `${brl(parcMensal)} em parcelas no mês; cadastre a renda para comparar` })
+    } else {
+      const p = (parcMensal / receita) * 100
+      const [status, pontos] = p <= 10 ? ['excelente', 20] : p <= 20 ? ['bom', 14] : p <= 30 ? ['atencao', 7] : ['critico', 0]
+      indicadores.push({ ...base, status, pontos, descricao: `Parcelas de ${brl(parcMensal)} no mês (${pctTexto(p)} da renda)` })
+      if (p > 20) recomendacoes.push({ texto: `As parcelas somam ${brl(parcMensal)} por mês (${pctTexto(p)} da renda). Evite novos parcelamentos até reduzir esse valor.`, acao: { texto: 'Planejar dívidas', link: '/planejador-dividas' } })
+    }
+  }
+
+  // 4. Investimentos fora da reserva (o que já conta na reserva não conta de novo)
+  {
+    const base = { id: 'investimentos', categoria: 'Investimentos', maximo: PESOS.investimentos }
+    if (invCadastrados <= 0) {
+      indicadores.push({ ...base, status: 'nao_avaliado', pontos: null, descricao: 'Nenhum investimento cadastrado', acao: { texto: 'Cadastrar investimento', link: '/investimentos' } })
+    } else if (invFora > 0) {
+      indicadores.push({ ...base, status: 'excelente', pontos: 10, descricao: `${brl(invFora)} investidos além da reserva` })
+    } else {
+      indicadores.push({ ...base, status: 'bom', pontos: 5, descricao: 'Todo o valor investido está destinado à reserva' })
+      if (mesesReserva !== null && mesesReserva >= 3 && temDados && receita > custo) {
+        recomendacoes.push({ texto: 'Com a meta mínima da reserva formada, considere investir parte da sobra mensal em outros objetivos.', acao: { texto: 'Ver metas', link: '/metas' } })
+      }
+    }
+  }
+
   if (!temDados) {
-    return { pontuacao: 0, nivel: 'insuficiente', indicadores: [], recomendacoes: ['Cadastre suas receitas e despesas para começar'], alertas: [], temDados: false }
-  }
-  const receita = num(receitaMensal), custo = num(custoMensal), reserva = num(reservaAtual)
-  const dividas = num(totalDividas), investido = num(totalInvestido)
-  const indicadores = [], recomendacoes = [], alertas = []
-  let pontos = 0, maximo = 0
-
-  // 1. Controle de gastos (25)
-  const pctComprometido = receita > 0 ? (custo / receita) * 100 : null
-  if (pctComprometido === null) {
-    indicadores.push({ categoria: 'Controle de gastos', status: 'neutro', pontos: 0, descricao: 'Sem receita cadastrada' })
-    recomendacoes.push('Cadastre sua renda para medir o controle de gastos')
-  } else {
-    maximo += MAX.gastos
-    const pct = Math.round(pctComprometido)
-    if (pctComprometido <= 70) { pontos += 25; indicadores.push({ categoria: 'Controle de gastos', status: 'excelente', pontos: 25, descricao: `${pct}% da renda comprometida` }) }
-    else if (pctComprometido <= 85) { pontos += 15; indicadores.push({ categoria: 'Controle de gastos', status: 'bom', pontos: 15, descricao: `${pct}% da renda comprometida` }); recomendacoes.push('Busque reduzir gastos não essenciais') }
-    else if (pctComprometido <= 100) { pontos += 8; indicadores.push({ categoria: 'Controle de gastos', status: 'atencao', pontos: 8, descricao: `${pct}% da renda comprometida` }); alertas.push('Seus gastos estão consumindo quase toda a sua renda'); recomendacoes.push('Revise seus gastos com urgência') }
-    else { indicadores.push({ categoria: 'Controle de gastos', status: 'critico', pontos: 0, descricao: 'Gastando mais do que ganha' }); alertas.push('Você está gastando mais do que ganha'); recomendacoes.push('Corte gastos para evitar endividamento') }
+    return {
+      temDados: false, pontuacao: null, parcial: false, avaliados: 0, ...nivelDaPontuacao(null),
+      indicadores, pendencias, recomendacoes: [], metricas: metricas(),
+    }
   }
 
-  // 2. Reserva de emergência (25) — só mede quando há custo mensal registrado
-  const mesesCobertos = custo > 0 ? reserva / custo : null
-  if (mesesCobertos === null) {
-    indicadores.push({ categoria: 'Reserva de emergência', status: 'neutro', pontos: 0, descricao: 'Cadastre suas despesas para medir' })
-  } else {
-    maximo += MAX.reserva
-    if (mesesCobertos >= 6) { pontos += 25; indicadores.push({ categoria: 'Reserva de emergência', status: 'excelente', pontos: 25, descricao: `${Math.floor(mesesCobertos)} meses de reserva` }) }
-    else if (mesesCobertos >= 3) { pontos += 18; indicadores.push({ categoria: 'Reserva de emergência', status: 'bom', pontos: 18, descricao: `${Math.floor(mesesCobertos)} meses de reserva` }); recomendacoes.push('Continue guardando até chegar a 6 meses de reserva') }
-    else if (mesesCobertos >= 1) { pontos += 10; indicadores.push({ categoria: 'Reserva de emergência', status: 'atencao', pontos: 10, descricao: `${mesesCobertos.toFixed(1).replace('.', ',')} mês de reserva` }); alertas.push('Sua reserva de emergência está abaixo do recomendado'); recomendacoes.push('Priorize uma reserva de 3 a 6 meses') }
-    else if (reserva > 0) { pontos += 5; indicadores.push({ categoria: 'Reserva de emergência', status: 'critico', pontos: 5, descricao: 'Menos de 1 mês de reserva' }); alertas.push('Reserva de emergência insuficiente'); recomendacoes.push('Comece a guardar dinheiro para imprevistos') }
-    else { indicadores.push({ categoria: 'Reserva de emergência', status: 'critico', pontos: 0, descricao: 'Sem reserva de emergência' }); alertas.push('Você ainda não tem reserva de emergência'); recomendacoes.push('Crie uma reserva de emergência') }
-  }
+  const avaliados = indicadores.filter(i => i.pontos !== null)
+  const pontos = avaliados.reduce((s, i) => s + i.pontos, 0)
+  const maximo = avaliados.reduce((s, i) => s + i.maximo, 0)
+  const pontuacao = Math.max(0, Math.min(100, Math.round((pontos / maximo) * 100)))
 
-  // 3. Endividamento (20): total que falta pagar nos parcelamentos, comparado a uma renda mensal
-  const pctDividas = receita > 0 ? (dividas / receita) * 100 : null
-  maximo += MAX.dividas
-  if (dividas <= 0) { pontos += 20; indicadores.push({ categoria: 'Endividamento', status: 'excelente', pontos: 20, descricao: 'Sem parcelamentos em aberto' }) }
-  else if (pctDividas !== null && pctDividas <= 30) { pontos += 15; indicadores.push({ categoria: 'Endividamento', status: 'bom', pontos: 15, descricao: 'Parcelamentos sob controle' }) }
-  else if (pctDividas !== null && pctDividas <= 50) { pontos += 8; indicadores.push({ categoria: 'Endividamento', status: 'atencao', pontos: 8, descricao: 'Parcelamentos em nível moderado' }); recomendacoes.push('Evite novos parcelamentos') }
-  else { indicadores.push({ categoria: 'Endividamento', status: 'critico', pontos: 0, descricao: pctDividas === null ? 'Parcelamentos em aberto e sem renda cadastrada' : 'Parcelamentos em nível alto' }); alertas.push('O que falta pagar nos parcelamentos é maior que metade da sua renda mensal'); recomendacoes.push('Concentre esforços em quitar parcelamentos') }
-
-  // 4. Capacidade de economizar (10)
-  maximo += MAX.economia
-  if (investido > 0) { pontos += 10; indicadores.push({ categoria: 'Capacidade de economizar', status: 'excelente', pontos: 10, descricao: 'Tem dinheiro investido' }) }
-  else if (custo > 0 && reserva > custo) { pontos += 5; indicadores.push({ categoria: 'Capacidade de economizar', status: 'bom', pontos: 5, descricao: 'Conseguindo guardar dinheiro' }); recomendacoes.push('Considere começar a investir') }
-  else { indicadores.push({ categoria: 'Capacidade de economizar', status: 'atencao', pontos: 0, descricao: 'Ainda sem dinheiro guardado' }); recomendacoes.push('Busque formas de reduzir gastos e guardar um pouco todo mês') }
-
-  const pontuacao = maximo > 0 ? Math.round((pontos / maximo) * 100) : 0
   return {
-    pontuacao, ...nivelDaPontuacao(pontuacao), indicadores, recomendacoes: recomendacoes.slice(0, 5), alertas, temDados: true,
-    metricas: {
-      pctComprometido: pctComprometido === null ? 0 : Math.round(pctComprometido),
-      mesesReserva: mesesCobertos === null ? 0 : Math.floor(mesesCobertos),
-      totalDividas: dividas, totalInvestido: investido,
-    },
+    temDados: true, pontuacao, parcial: avaliados.length < indicadores.length, avaliados: avaliados.length,
+    ...nivelDaPontuacao(pontuacao), indicadores, pendencias, recomendacoes: recomendacoes.slice(0, 4), metricas: metricas(),
+  }
+
+  function metricas() {
+    return {
+      pctComprometido: pctComprometido === null ? null : Math.round(pctComprometido),
+      mesesReserva, renda: receita, custo, custoEssencial: essencial, reserva: reservaValor,
+    }
   }
 }
