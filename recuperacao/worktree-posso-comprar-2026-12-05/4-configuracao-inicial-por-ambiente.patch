@@ -1,0 +1,496 @@
+diff --git a/src/components/CardConfiguracaoInicial.jsx b/src/components/CardConfiguracaoInicial.jsx
+index 16b922d..7128233 100644
+--- a/src/components/CardConfiguracaoInicial.jsx
++++ b/src/components/CardConfiguracaoInicial.jsx
+@@ -16,19 +16,17 @@ import { supabase } from '../lib/supabase'
+  * - Desaparece quando todas as etapas aplicáveis forem concluídas
+  * - Preserva dados de usuários existentes
+  * - Reutiliza fluxos e componentes existentes
+- * - Pode ser recolhido (mas não dispensado enquanto faltarem dados essenciais)
++ * - Sempre inicia fechado (não persiste estado de abertura entre sessões)
+  * 
+- * Estado persistido em perfis.preferencias.configuracao_inicial:
++ * Estado persistido em perfis.preferencias.configuracao_inicial por ambiente e grupo:
+  * {
+- *   recolhido: boolean,            // usuário recolheu o card
+- *   nao_possui: {                  // usuário marcou que não possui
+- *     receitas: boolean,
+- *     despesas: boolean,
+- *     beneficios: boolean,
+- *     cartoes: boolean
+- *   },
+- *   completado: boolean            // todas etapas aplicáveis concluídas
++ *   config_pessoal: { nao_possui: {}, etapas_manuais: {}, completado: false },
++ *   config_familia_{grupoId}: { ... },
++ *   config_empresas_{grupoId}: { ... }
+  * }
++ * 
++ * @param {string} ambiente - 'pessoal', 'familia' ou 'empresas'
++ * @param {string|null} grupoId - ID do grupo familiar ou empresa (null para Individual)
+  */
+ 
+ // Etapas da configuração inicial
+@@ -105,17 +103,24 @@ const ETAPAS = [
+   },
+ ]
+ 
+-export default function CardConfiguracaoInicial({ ambiente = 'pessoal' }) {
++export default function CardConfiguracaoInicial({ ambiente = 'pessoal', grupoId = null }) {
+   const { usuario, perfil, atualizarPerfilOpcional } = useAuth()
+   const [dados, setDados] = useState(null)
+   const [carregando, setCarregando] = useState(true)
+   const [salvando, setSalvando] = useState(false)
+   const [recolhido, setRecolhido] = useState(false)
+ 
+-  const config = perfil?.preferencias?.configuracao_inicial || {
+-    recolhido: false,
++  // Config por ambiente E grupo (quando aplicável)
++  // Para Individual: config_pessoal
++  // Para Família: config_familia_{grupoId}
++  // Para Empresas: config_empresas_{grupoId}
++  const sufixoGrupo = grupoId ? `_${grupoId}` : ''
++  const chaveAmbiente = `config_${ambiente}${sufixoGrupo}`
++  const configGeral = perfil?.preferencias?.configuracao_inicial || {}
++  const config = configGeral[chaveAmbiente] || {
+     nao_possui: {},
+     completado: false,
++    etapas_manuais: {}, // Para rastrear conclusões manuais separadamente
+   }
+ 
+   useEffect(() => {
+@@ -123,18 +128,21 @@ export default function CardConfiguracaoInicial({ ambiente = 'pessoal' }) {
+ 
+     async function verificarDados() {
+       try {
++        // Filtrar por ambiente quando a coluna existir
++        const filtroAmbiente = { usuario_id: usuario.id, ambiente }
++        
+         const [
+-          { data: receitas },
+-          { data: despesas },
+-          { data: beneficios },
+-          { data: cartoes },
+-          { data: investimentos },
++          { count: contReceitas },
++          { count: contDespesas },
++          { count: contBeneficios },
++          { count: contCartoes },
++          { count: contInvestimentos },
+         ] = await Promise.all([
+-          supabase.from('receitas').select('id', { count: 'exact', head: true }).eq('usuario_id', usuario.id).limit(1),
+-          supabase.from('despesas').select('id', { count: 'exact', head: true }).eq('usuario_id', usuario.id).limit(1),
+-          supabase.from('beneficios').select('id', { count: 'exact', head: true }).eq('usuario_id', usuario.id).limit(1),
+-          supabase.from('cartoes').select('id', { count: 'exact', head: true }).eq('usuario_id', usuario.id).limit(1),
+-          supabase.from('investimentos').select('id', { count: 'exact', head: true }).eq('usuario_id', usuario.id).limit(1),
++          supabase.from('receitas').select('id', { count: 'exact', head: true }).match(filtroAmbiente),
++          supabase.from('despesas').select('id', { count: 'exact', head: true }).match(filtroAmbiente),
++          supabase.from('beneficios').select('id', { count: 'exact', head: true }).match(filtroAmbiente),
++          supabase.from('cartoes').select('id', { count: 'exact', head: true }).match(filtroAmbiente),
++          supabase.from('investimentos').select('id', { count: 'exact', head: true }).match(filtroAmbiente),
+         ])
+ 
+         const pwaInstalado = window.matchMedia('(display-mode: standalone)').matches ||
+@@ -144,32 +152,55 @@ export default function CardConfiguracaoInicial({ ambiente = 'pessoal' }) {
+           Notification.permission === 'granted'
+ 
+         setDados({
+-          temSaldo: perfil?.saldo_base != null,
+-          temReceitas: (receitas?.length || 0) > 0,
+-          temDespesas: (despesas?.length || 0) > 0,
+-          temBeneficios: (beneficios?.length || 0) > 0,
+-          temCartoes: (cartoes?.length || 0) > 0,
+-          temReserva: (investimentos?.length || 0) > 0 || (perfil?.preferencias?.percentual_reserva_emergencia != null),
++          temSaldo: perfil?.saldo_base != null && Number(perfil.saldo_base) >= 0, // Aceita zero como informado
++          temReceitas: (contReceitas || 0) > 0,
++          temDespesas: (contDespesas || 0) > 0,
++          temBeneficios: (contBeneficios || 0) > 0,
++          temCartoes: (contCartoes || 0) > 0,
++          temReserva: (contInvestimentos || 0) > 0 || perfil?.meta_reserva != null,
+           pwaInstalado,
+           notificacoesAtivadas,
+         })
+       } catch (error) {
+         console.error('[CardConfiguracaoInicial] Erro ao verificar dados:', error)
++        setDados({
++          temSaldo: perfil?.saldo_base != null && Number(perfil.saldo_base) >= 0, // Aceita zero como informado
++          temReceitas: false,
++          temDespesas: false,
++          temBeneficios: false,
++          temCartoes: false,
++          temReserva: perfil?.meta_reserva != null,
++          pwaInstalado: false,
++          notificacoesAtivadas: false,
++        })
+       } finally {
+         setCarregando(false)
+       }
+     }
+ 
+     verificarDados()
+-  }, [usuario?.id, perfil])
++    
++    // Recarregar ao voltar para a página
++    const intervalo = setInterval(verificarDados, 10000)
++    return () => clearInterval(intervalo)
++  }, [usuario?.id, perfil, ambiente])
+ 
+   const progresso = useMemo(() => {
+     if (!dados) return { total: 0, concluidas: 0, percentual: 0, faltamEssenciais: false }
+ 
+     const naoPossui = config.nao_possui || {}
+-    const aplicaveis = ETAPAS.filter(e => !e.podeNaoPossuir || !naoPossui[e.id])
+-    const concluidas = ETAPAS.filter(e => e.verificar(dados, naoPossui))
+-    const faltamEssenciais = ETAPAS.some(e => e.essencial && !e.verificar(dados, naoPossui))
++    const etapasManuais = config.etapas_manuais || {}
++    
++    // Uma etapa está concluída se: tem dados verificados OU foi marcada manualmente OU foi marcada como "não possuo"
++    const verificarEtapa = (etapa) => {
++      if (naoPossui[etapa.id]) return true // Marcado "não possuo"
++      if (etapasManuais[etapa.id]) return true // Marcado manualmente como feito
++      return etapa.verificar(dados, naoPossui) // Verificação automática (dados reais)
++    }
++    
++    const aplicaveis = ETAPAS
++    const concluidas = ETAPAS.filter(verificarEtapa)
++    const faltamEssenciais = ETAPAS.some(e => e.essencial && !verificarEtapa(e))
+ 
+     return {
+       total: aplicaveis.length,
+@@ -178,7 +209,7 @@ export default function CardConfiguracaoInicial({ ambiente = 'pessoal' }) {
+       etapasConcluidas: concluidas.map(e => e.id),
+       faltamEssenciais,
+     }
+-  }, [dados, config.nao_possui])
++  }, [dados, config.nao_possui, config.etapas_manuais])
+ 
+   useEffect(() => {
+     if (!dados || salvando || config.completado) return
+@@ -188,19 +219,30 @@ export default function CardConfiguracaoInicial({ ambiente = 'pessoal' }) {
+   }, [progresso, dados, config.completado, salvando])
+ 
+   useEffect(() => {
+-    setRecolhido(config.recolhido || false)
+-  }, [config.recolhido])
++    // Sempre inicia fechado a cada sessão (não persiste o estado de abertura)
++    setRecolhido(true)
++  }, [])
++
++  // Recolhe o card sempre que o ambiente ou grupo mudar
++  useEffect(() => {
++    setRecolhido(true)
++  }, [chaveAmbiente])
+ 
+   async function salvarConfig(atualizacoes) {
+     if (salvando) return
+     setSalvando(true)
+ 
+     try {
+-      const novaConfig = { ...config, ...atualizacoes }
++      const novaConfigAmbiente = { ...config, ...atualizacoes }
++      const novaConfigGeral = {
++        ...configGeral,
++        [chaveAmbiente]: novaConfigAmbiente,
++      }
++      
+       await atualizarPerfilOpcional({
+         preferencias: {
+           ...perfil?.preferencias,
+-          configuracao_inicial: novaConfig,
++          configuracao_inicial: novaConfigGeral,
+         },
+       })
+     } catch (error) {
+@@ -210,6 +252,20 @@ export default function CardConfiguracaoInicial({ ambiente = 'pessoal' }) {
+     }
+   }
+ 
++  async function marcarComoFeito(etapaId) {
++    await salvarConfig({
++      etapas_manuais: {
++        ...(config.etapas_manuais || {}),
++        [etapaId]: true,
++      },
++    })
++  }
++
++  async function desmarcarComoFeito(etapaId) {
++    const { [etapaId]: _, ...resto } = config.etapas_manuais || {}
++    await salvarConfig({ etapas_manuais: resto })
++  }
++
+   async function marcarNaoPossui(etapaId) {
+     await salvarConfig({
+       nao_possui: {
+@@ -225,9 +281,8 @@ export default function CardConfiguracaoInicial({ ambiente = 'pessoal' }) {
+   }
+ 
+   async function alternarRecolhido() {
+-    const novoEstado = !recolhido
+-    setRecolhido(novoEstado)
+-    await salvarConfig({ recolhido: novoEstado })
++    // Apenas alterna visualmente, sem persistir entre sessões
++    setRecolhido(!recolhido)
+   }
+ 
+   async function solicitarNotificacoes() {
+@@ -252,11 +307,17 @@ export default function CardConfiguracaoInicial({ ambiente = 'pessoal' }) {
+     alert('Para adicionar à tela inicial:\n\niOS: Toque em "Compartilhar" e depois "Adicionar à Tela de Início"\n\nAndroid/Chrome: Toque no menu (⋮) e depois "Instalar app" ou "Adicionar à tela inicial"')
+   }
+ 
+-  if (!usuario || !perfil || carregando || config.completado) {
++  if (!usuario || !perfil || carregando) {
+     return null
+   }
+ 
+-  if (dados?.temSaldo && (dados?.temReceitas || config.nao_possui?.receitas) && progresso.percentual > 70) {
++  // Ocultar se completado
++  if (config.completado && progresso.percentual === 100) {
++    return null
++  }
++
++  // Ocultar se já tem o básico configurado
++  if (dados?.temSaldo && dados?.temReceitas && dados?.temDespesas && progresso.percentual >= 60) {
+     return null
+   }
+ 
+@@ -265,30 +326,50 @@ export default function CardConfiguracaoInicial({ ambiente = 'pessoal' }) {
+ 
+   return (
+     <div className="card bg-gradient-to-br from-marca/5 to-marca/10 border-2 border-marca/20">
+-      <div className="flex items-start justify-between gap-3 mb-3">
++      <div className="flex items-start justify-between gap-3">
+         <div className="flex-1 min-w-0">
+-          <h3 className="text-base font-bold text-gray-900 mb-1">
+-            Configure seu Almeida Finance
++          <h3 className="text-base font-bold text-gray-900 mb-1 flex items-center gap-2">
++            Complete sua experiência
++            <button
++              type="button"
++              onClick={alternarRecolhido}
++              className="text-gray-400 hover:text-gray-600 transition-colors"
++              aria-label={recolhido ? 'Expandir' : 'Recolher'}
++            >
++              {recolhido ? <ChevronDown size={18} /> : <ChevronUp size={18} />}
++            </button>
+           </h3>
+-          <p className="text-sm text-gray-600">
+-            {faltamEssenciais
+-              ? 'Complete as informações essenciais para cálculos precisos'
+-              : `${progresso.concluidas} de ${progresso.total} etapas concluídas`}
+-          </p>
++          
++          {/* Quando recolhido: mostra apenas progresso compacto */}
++          {recolhido && (
++            <div className="space-y-1">
++              <p className="text-xs text-gray-600">
++                {progresso.concluidas} de {progresso.total} etapas concluídas
++              </p>
++              <div className="h-1.5 bg-gray-200 rounded-full overflow-hidden">
++                <div
++                  className="h-full bg-marca transition-all duration-500"
++                  style={{ width: `${progresso.percentual}%` }}
++                />
++              </div>
++            </div>
++          )}
++          
++          {/* Quando expandido: mostra descrição */}
++          {!recolhido && (
++            <p className="text-sm text-gray-600">
++              {faltamEssenciais
++                ? 'Complete as informações essenciais para cálculos precisos'
++                : `${progresso.concluidas} de ${progresso.total} etapas concluídas`}
++            </p>
++          )}
+         </div>
+-        <button
+-          type="button"
+-          onClick={alternarRecolhido}
+-          className="p-1 text-gray-400 hover:text-gray-600 rounded-lg hover:bg-white/50"
+-          aria-label={recolhido ? 'Expandir' : 'Recolher'}
+-        >
+-          {recolhido ? <ChevronDown size={18} /> : <ChevronUp size={18} />}
+-        </button>
+       </div>
+ 
+       {!recolhido && (
+         <>
+-          <div className="mb-4">
++          {/* Barra de progresso completa quando expandido */}
++          <div className="mb-4 mt-3">
+             <div className="h-2 bg-gray-200 rounded-full overflow-hidden">
+               <div
+                 className="h-full bg-marca transition-all duration-500"
+@@ -302,22 +383,26 @@ export default function CardConfiguracaoInicial({ ambiente = 'pessoal' }) {
+ 
+           <div className="space-y-2">
+             {ETAPAS.map((etapa) => {
+-              const concluida = etapa.verificar(dados, naoPossui)
++              const naoPossui = config.nao_possui || {}
++              const etapasManuais = config.etapas_manuais || {}
++              
++              const temDadosReais = etapa.verificar(dados, naoPossui)
++              const marcadaManualmente = etapasManuais[etapa.id]
+               const marcadaNaoPossui = naoPossui[etapa.id]
++              const concluida = temDadosReais || marcadaManualmente || marcadaNaoPossui
++              
+               const Icone = etapa.icone
+ 
+               return (
+                 <div
+                   key={etapa.id}
+-                  className={`flex items-center gap-3 p-3 rounded-lg transition-all ${
++                  className={`flex items-start gap-3 p-3 rounded-lg transition-all ${
+                     concluida
+                       ? 'bg-green-50 border border-green-200'
+-                      : marcadaNaoPossui
+-                      ? 'bg-gray-50 border border-gray-200 opacity-60'
+                       : 'bg-white border border-gray-200 hover:border-marca/30'
+                   }`}
+                 >
+-                  <div className="flex-shrink-0">
++                  <div className="flex-shrink-0 mt-0.5">
+                     {concluida ? (
+                       <CheckCircle2 size={20} className="text-green-600" />
+                     ) : (
+@@ -326,7 +411,7 @@ export default function CardConfiguracaoInicial({ ambiente = 'pessoal' }) {
+                   </div>
+ 
+                   <div className="flex-1 min-w-0">
+-                    <div className="flex items-center gap-2 flex-wrap">
++                    <div className="flex items-center gap-2 flex-wrap mb-1">
+                       <Icone size={16} className="text-marca flex-shrink-0" />
+                       <span className={`text-sm font-medium ${
+                         concluida ? 'text-green-700' : 'text-gray-700'
+@@ -345,46 +430,84 @@ export default function CardConfiguracaoInicial({ ambiente = 'pessoal' }) {
+                       )}
+                     </div>
+ 
+-                    {etapa.podeNaoPossuir && !concluida && (
++                    {/* Botões de ação quando NÃO concluída */}
++                    {!concluida && (
++                      <div className="flex items-center gap-2 flex-wrap mt-2">
++                        {etapa.rota && (
++                          <Link
++                            to={etapa.rota}
++                            className="text-xs text-white bg-marca hover:bg-marca/90 font-medium px-3 py-1.5 rounded-lg transition-colors"
++                          >
++                            Configurar
++                          </Link>
++                        )}
++                        
++                        {etapa.id === 'notificacoes' && (
++                          <button
++                            type="button"
++                            onClick={solicitarNotificacoes}
++                            className="text-xs text-white bg-marca hover:bg-marca/90 font-medium px-3 py-1.5 rounded-lg"
++                          >
++                            Ativar
++                          </button>
++                        )}
++                        
++                        {etapa.id === 'pwa' && (
++                          <button
++                            type="button"
++                            onClick={solicitarPWA}
++                            className="text-xs text-white bg-marca hover:bg-marca/90 font-medium px-3 py-1.5 rounded-lg"
++                          >
++                            Instalar
++                          </button>
++                        )}
++
++                        {/* Botão "Marcar como feito" */}
++                        <button
++                          type="button"
++                          onClick={() => marcarComoFeito(etapa.id)}
++                          className="text-xs text-marca hover:text-marca/80 font-medium underline"
++                          title="Marcar esta etapa como concluída manualmente"
++                        >
++                          ✓ Marcar como feito
++                        </button>
++
++                        {/* Botão "Não possuo" apenas para etapas opcionais */}
++                        {etapa.podeNaoPossuir && (
++                          <button
++                            type="button"
++                            onClick={() => marcarNaoPossui(etapa.id)}
++                            className="text-xs text-gray-500 hover:text-gray-700 font-medium underline"
++                            title="Marcar que você não possui este item"
++                          >
++                            Não possuo
++                          </button>
++                        )}
++                      </div>
++                    )}
++
++                    {/* Botão "Desfazer" quando concluída manualmente ou marcada como "não possuo" */}
++                    {(marcadaManualmente || marcadaNaoPossui) && (
+                       <button
+                         type="button"
+-                        onClick={() => marcadaNaoPossui ? desmarcarNaoPossui(etapa.id) : marcarNaoPossui(etapa.id)}
+-                        className="text-xs text-marca hover:underline mt-1"
++                        onClick={() => {
++                          if (marcadaManualmente) desmarcarComoFeito(etapa.id)
++                          if (marcadaNaoPossui) desmarcarNaoPossui(etapa.id)
++                        }}
++                        className="text-xs text-gray-500 hover:text-gray-700 font-medium underline mt-2"
++                        title="Desfazer esta marcação"
+                       >
+-                        {marcadaNaoPossui ? '↻ Desfazer' : 'Não possuo'}
++                        ↻ Desfazer
+                       </button>
+                     )}
+-                  </div>
+ 
+-                  {!concluida && !marcadaNaoPossui && (
+-                    <div className="flex-shrink-0">
+-                      {etapa.rota ? (
+-                        <Link
+-                          to={etapa.rota}
+-                          className="p-2 text-marca hover:bg-marca/10 rounded-lg transition-colors"
+-                          aria-label={`Ir para ${etapa.titulo}`}
+-                        >
+-                          <ChevronRight size={18} />
+-                        </Link>
+-                      ) : etapa.id === 'notificacoes' ? (
+-                        <button
+-                          type="button"
+-                          onClick={solicitarNotificacoes}
+-                          className="text-xs text-marca font-medium px-3 py-1 rounded-lg border border-marca hover:bg-marca/5"
+-                        >
+-                          Ativar
+-                        </button>
+-                      ) : etapa.id === 'pwa' ? (
+-                        <button
+-                          type="button"
+-                          onClick={solicitarPWA}
+-                          className="text-xs text-marca font-medium px-3 py-1 rounded-lg border border-marca hover:bg-marca/5"
+-                        >
+-                          Instalar
+-                        </button>
+-                      ) : null}
+-                    </div>
+-                  )}
++                    {/* Indicador quando foi concluída automaticamente pelos dados */}
++                    {temDadosReais && !marcadaManualmente && !marcadaNaoPossui && (
++                      <p className="text-xs text-green-600 mt-1">
++                        ✓ Detectado automaticamente
++                      </p>
++                    )}
++                  </div>
+                 </div>
+               )
+             })}
+diff --git a/src/pages/EmpresaHome.jsx b/src/pages/EmpresaHome.jsx
+index 81b0f6a..b21e336 100644
+--- a/src/pages/EmpresaHome.jsx
++++ b/src/pages/EmpresaHome.jsx
+@@ -37,7 +37,7 @@ export default function EmpresaHome() {
+       <CabecalhoHome subtitulo={atual ? `${atual.nome} • ${rotuloPapel(atual.papel)}` : 'Gestão financeira da empresa'} />
+       
+       {/* Card de configuração inicial */}
+-      {!somenteLeitura && <CardConfiguracaoInicial ambiente="empresas" />}
++      {!somenteLeitura && <CardConfiguracaoInicial ambiente="empresas" grupoId={atual?.id} />}
+       
+       {empresas.length > 1 && (
+         <label className="block text-xs text-gray-500">Empresa

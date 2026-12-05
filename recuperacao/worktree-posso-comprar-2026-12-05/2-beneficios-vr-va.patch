@@ -1,0 +1,159 @@
+diff --git a/src/pages/Beneficios.jsx b/src/pages/Beneficios.jsx
+index 8913e7e..482c27e 100644
+--- a/src/pages/Beneficios.jsx
++++ b/src/pages/Beneficios.jsx
+@@ -28,8 +28,19 @@ function FormBeneficio({ inicial, onSalvar, onCancelar, salvando }) {
+     recarga_valor: inicial?.recarga_valor != null ? String(inicial.recarga_valor) : '',
+     recarga_dia: inicial?.recarga_dia ?? '',
+     recarga_recorrente: inicial?.recarga_recorrente ?? false,
++    cor: inicial?.cor ?? (inicial?.tipo === 'VA' ? '#059669' : '#f97316'), // Verde para VA, laranja para VR
+   })
+   const ehEdicao = !!inicial
++  
++  const CORES_BENEFICIO = [
++    { valor: '#f97316', nome: 'Laranja', tipo: 'VR' },
++    { valor: '#059669', nome: 'Verde', tipo: 'VA' },
++    { valor: '#3b82f6', nome: 'Azul' },
++    { valor: '#8b5cf6', nome: 'Roxo' },
++    { valor: '#ef4444', nome: 'Vermelho' },
++    { valor: '#eab308', nome: 'Amarelo' },
++  ]
++  
+   function handleSubmit(e) {
+     e.preventDefault()
+     if (!form.nome.trim()) return
+@@ -39,6 +50,7 @@ function FormBeneficio({ inicial, onSalvar, onCancelar, salvando }) {
+       recarga_valor: Number(form.recarga_valor) || 0,
+       recarga_dia: form.recarga_dia ? Math.min(31, Math.max(1, Number(form.recarga_dia))) : null,
+       recarga_recorrente: !!form.recarga_recorrente,
++      cor: form.cor,
+     }
+     if (!ehEdicao) dados.saldo_inicial = Number(form.saldo_inicial) || 0
+     onSalvar(dados)
+@@ -56,7 +68,7 @@ function FormBeneficio({ inicial, onSalvar, onCancelar, salvando }) {
+         <div className="grid grid-cols-2 gap-2">
+           {[{ v: 'VR', t: 'Vale-Refeição' }, { v: 'VA', t: 'Vale-Alimentação' }].map(op => (
+             <button key={op.v} type="button"
+-              onClick={() => setForm(p => ({ ...p, tipo: op.v }))}
++              onClick={() => setForm(p => ({ ...p, tipo: op.v, cor: op.v === 'VA' ? '#059669' : '#f97316' }))}
+               className={`rounded-xl border p-2.5 text-sm font-medium transition-colors ${
+                 form.tipo === op.v ? 'border-marca bg-marca-100 text-marca' : 'border-gray-200 text-gray-600 hover:border-gray-300'
+               }`}>
+@@ -65,6 +77,28 @@ function FormBeneficio({ inicial, onSalvar, onCancelar, salvando }) {
+           ))}
+         </div>
+       </div>
++      
++      {/* Seletor de cor */}
++      <div>
++        <label className="label">Cor do benefício</label>
++        <div className="flex flex-wrap gap-2 mt-1">
++          {CORES_BENEFICIO.map(c => (
++            <button key={c.valor} type="button" title={c.nome}
++              onClick={() => setForm(p => ({ ...p, cor: c.valor }))}
++              className={`w-9 h-9 rounded-full border-2 transition-transform ${form.cor === c.valor ? 'border-gray-900 scale-110' : 'border-transparent'}`}
++              style={{ backgroundColor: c.valor }}
++              aria-label={c.nome}
++              aria-pressed={form.cor === c.valor}
++            />
++          ))}
++        </div>
++        <div className="mt-3 rounded-xl p-3 flex items-center gap-2 text-sm font-medium"
++          style={{ background: form.cor, color: '#fff' }}>
++          {form.tipo === 'VR' ? <UtensilsCrossed size={16} /> : <ShoppingBag size={16} />}
++          {form.nome || `Vale-${form.tipo === 'VR' ? 'Refeição' : 'Alimentação'}`}
++        </div>
++      </div>
++      
+       {!ehEdicao && (
+         <div>
+           <label className="label">Saldo inicial</label>
+diff --git a/supabase/functions/push-notificacoes/index.ts b/supabase/functions/push-notificacoes/index.ts
+index 125e0e0..358e036 100644
+--- a/supabase/functions/push-notificacoes/index.ts
++++ b/supabase/functions/push-notificacoes/index.ts
+@@ -33,7 +33,7 @@ Deno.serve(async req=>{
+  if(!endpointSeguro(s.subscription)){status='endpoint_invalido';return}
+  // Manhã: valor calculado agora, com os dados atuais e o motor da Home.
+  const limite=r.periodo==='manha'?await limiteDaManha(db,r.uid,new Date()):null
+- const payload=montarNotificacao({periodo:r.periodo,primeiroNome:r.primeiro_nome,limiteCentavos:limite?.limiteCentavos??null,estado:limite?.estado??null})
++ const payload=montarNotificacao({periodo:r.periodo,primeiroNome:r.primeiro_nome,limiteCentavos:limite?.limiteCentavos??null,estado:limite?.estado??null,beneficios:limite?.beneficios??null})
+  await webpush.sendNotification(s.subscription,JSON.stringify(payload),{TTL:3600,urgency:'normal',timeout:8000})
+  status='aceito';enviados++
+  }catch(e:any){falhas++;if([404,410].includes(e?.statusCode)){status='expirado';await db.from('push_subscriptions').update({ativo:false,af_diario:false}).eq('id',r.sub_id)} }
+diff --git a/supabase/functions/push-notificacoes/limite.js b/supabase/functions/push-notificacoes/limite.js
+index a2f30a4..be31021 100644
+--- a/supabase/functions/push-notificacoes/limite.js
++++ b/supabase/functions/push-notificacoes/limite.js
+@@ -36,7 +36,31 @@ export async function limiteDaManha(db, uid, instante = new Date()) {
+       perfil, instante,
+     })
+     if (!r.saldoConfigurado || !Number.isFinite(r.disponivelHoje)) return null
+-    return { limiteCentavos: Math.max(0, Math.round(r.disponivelHoje * 100)), estado: estadoDoValor(r), dia: r.hoje }
++    
++    // Buscar benefícios (VR/VA) do usuário
++    const beneficios = []
++    const { data: beneficiosData } = await db.from('beneficios').select('id, tipo, nome').eq('usuario_id', uid)
++    if (beneficiosData && beneficiosData.length > 0) {
++      for (const b of beneficiosData) {
++        const { data: movs } = await db.from('beneficios_movimentacoes').select('tipo, valor').eq('beneficio_id', b.id).eq('usuario_id', uid)
++        if (movs) {
++          let saldo = 0
++          for (const m of movs) {
++            saldo += m.tipo === 'recarga' ? Number(m.valor) : -Number(m.valor)
++          }
++          if (saldo > 0) {
++            beneficios.push({ tipo: String(b.tipo).toUpperCase(), saldo: Math.round(saldo * 100) })
++          }
++        }
++      }
++    }
++    
++    return { 
++      limiteCentavos: Math.max(0, Math.round(r.disponivelHoje * 100)), 
++      estado: estadoDoValor(r), 
++      dia: r.hoje,
++      beneficios: beneficios.length > 0 ? beneficios : null
++    }
+   } catch {
+     return null
+   }
+diff --git a/supabase/functions/push-notificacoes/mensagem.js b/supabase/functions/push-notificacoes/mensagem.js
+index 322ef88..257071b 100644
+--- a/supabase/functions/push-notificacoes/mensagem.js
++++ b/supabase/functions/push-notificacoes/mensagem.js
+@@ -3,7 +3,7 @@
+ // de hoje (mesma lógica da Home). Sem cálculo válido, não exibe valores.
+ const moeda = c => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(c / 100).replace(/\u00a0/g, ' ')
+ 
+-export function montarNotificacao({ periodo, primeiroNome, limiteCentavos, estado }) {
++export function montarNotificacao({ periodo, primeiroNome, limiteCentavos, estado, beneficios = null }) {
+   const nome = String(primeiroNome || '').trim().split(/\s+/)[0].slice(0, 40)
+   if (periodo === 'noite') {
+     return {
+@@ -15,10 +15,22 @@ export function montarNotificacao({ periodo, primeiroNome, limiteCentavos, estad
+   const title = nome ? `Bom dia, ${nome}! ☀️` : 'Bom dia! ☀️'
+   const valor = Number(limiteCentavos)
+   const valido = Number.isSafeInteger(valor) && valor >= 0 && ['positivo', 'zerado', 'negativo'].includes(estado)
++  
++  // Adicionar saldos de VR/VA se disponíveis
++  let parteBeneficios = ''
++  if (beneficios && Array.isArray(beneficios) && beneficios.length > 0) {
++    const partes = beneficios
++      .filter(b => b.saldo > 0)
++      .map(b => `${b.tipo}: ${moeda(b.saldo)}`)
++    if (partes.length > 0) {
++      parteBeneficios = ' | ' + partes.join(', ')
++    }
++  }
++  
+   let body
+   if (!valido) body = 'Abra o Almeida Finance para ver quanto você pode gastar hoje.'
+-  else if (estado === 'negativo') body = 'Atenção aos próximos compromissos. Evite novos gastos hoje.'
+-  else if (estado === 'zerado' || valor === 0) body = 'Seu limite disponível hoje é R$ 0,00. Priorize a economia.'
+-  else body = `Você pode gastar ${moeda(valor)} hoje.`
++  else if (estado === 'negativo') body = `Atenção aos próximos compromissos. Evite novos gastos hoje.${parteBeneficios}`
++  else if (estado === 'zerado' || valor === 0) body = `Seu limite disponível hoje é R$ 0,00. Priorize a economia.${parteBeneficios}`
++  else body = `Você pode gastar ${moeda(valor)} hoje.${parteBeneficios}`
+   return { title, body, url: '/', tag: 'af-diario-manha' }
+ }
