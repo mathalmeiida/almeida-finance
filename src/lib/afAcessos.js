@@ -11,6 +11,15 @@ export async function empresaAcao(acao, args = {}) {
   return data
 }
 export const rotuloPapel = papel => ({ titular:'Titular', admin:'Administrador', membro:'Membro', gestor:'Gestor', colaborador:'Colaborador' })[papel] || 'Membro'
+
+// Regras de papéis e permissões do Almeida Empresas (puras, testáveis em Node).
+export { PERMISSOES_EMPRESA, permissoesPadrao, permissoesEfetivas, ehAdminEmpresa, papeisConviteEmpresa, papeisAlteracaoEmpresa } from './empresaPermissoes.js'
+// Permissões individuais: o servidor valida quem pode listar e definir.
+export async function empresaPermissoesAcao(acao, empresaId, membroId = null, permissoes = null) {
+  const { data, error } = await supabase.rpc('af_empresa_permissoes_acao', { p_acao: acao, p_empresa: empresaId, p_membro: membroId, p_permissoes: permissoes })
+  if (error) throw error
+  return data
+}
 export const mensagemAcesso = erro => {
   if (erro?.code === 'PGRST202' || erro?.code === '42P01' || erro?.code === '42883') return 'O ambiente ainda não possui a atualização de acessos. Confirme as migrations no Supabase DEV.'
   return erro?.message || (typeof erro === 'string' ? erro : 'Não foi possível concluir a operação.')

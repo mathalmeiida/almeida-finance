@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { Pencil, Trash2, Plus, Download, Search, Wallet, History, Check } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import Modal from './Modal'
+import { permissoesEfetivas } from '../lib/afAcessos'
 import { categoriasDisponiveis, rotuloCategoria, realizado, emAberto, statusLancamento, ROTULO_STATUS, resumoEmpresa, fluxoCaixa, porCategoria, resumoMensal, mesAnterior, variacao, filtrarLancamentos, gerarCSV, validarLancamento, centavosDe, hojeLocal, podeExcluirLancamento } from '../lib/empresaFinanceiro.js'
 
 // Financeiro do Almeida Empresas. Isolado por empresa (RLS por papel);
@@ -13,8 +14,21 @@ const CAMPOS = 'id,tipo,descricao,valor_centavos,data,categoria,situacao,vencime
 const ABAS = [['painel', 'Painel'], ['lancamentos', 'Lançamentos'], ['contas', 'Contas'], ['fluxo', 'Fluxo de caixa'], ['relatorios', 'Relatórios'], ['historico', 'Histórico']]
 const ACOES = { criou: 'criou', editou: 'editou', excluiu: 'excluiu', pagamento: 'registrou pagamento em', estorno: 'estornou pagamento em' }
 
+// Formulário inicial aberto por ?novo= (atalho "Registrar" e card "Configure sua empresa").
+const NOVO = {
+  '1': { situacao: 'realizado' },
+  receita: { situacao: 'realizado', tipo: 'receita', categoria: 'vendas' },
+  despesa: { situacao: 'realizado', tipo: 'despesa', categoria: 'fornecedores' },
+  cartao: { situacao: 'previsto', tipo: 'despesa', categoria: 'cartao', descricao: 'Fatura do cartão empresarial' },
+  'pro-labore': { situacao: 'previsto', tipo: 'despesa', categoria: 'pro_labore', descricao: 'Pró-labore' },
+}
+
 export default function EmpresaFinanceiro({ empresaId, papel, abrirNovoAoCarregar = false }) {
-  const pode = ['titular', 'admin', 'gestor'].includes(papel)
+  // Permissões individuais validadas no servidor (RLS e RPCs); aqui só escondem o que não é permitido.
+  const [permServidor, setPermServidor] = useState(null)
+  const perm = permissoesEfetivas(papel, permServidor)
+  const pode = perm.lancar
+  const podePagar = perm.pagar
   const podeExcluir = ['titular', 'admin'].includes(papel)
   const hoje = hojeLocal()
   const [aba, setAba] = useState('painel')
@@ -48,7 +62,7 @@ export default function EmpresaFinanceiro({ empresaId, papel, abrirNovoAoCarrega
     ])
     setMovs(m.data || [])
     setCats(c.data || [])
-    if (!cfg.error && cfg.data) setConfig({ saldo: Number(cfg.data.saldo_inicial_centavos) || 0, data: cfg.data.saldo_inicial_data || null })
+    if (!cfg.error && cfg.data) { setConfig({ saldo: Number(cfg.data.saldo_inicial_centavos) || 0, data: cfg.data.saldo_inicial_data || null }); setPermServidor(cfg.data.permissoes || null) }
     setErro([m.error, c.error, cfg.error].filter(Boolean).map(e => e.message).join(' • '))
     setCarregando(false)
   }
@@ -61,10 +75,17 @@ export default function EmpresaFinanceiro({ empresaId, papel, abrirNovoAoCarrega
   // Atalho "Registrar" do Almeida Empresas: abre o formulário após carregar.
   const novoAberto = useRef(false)
   useEffect(() => {
-    if (abrirNovoAoCarregar && pode && !carregando && !novoAberto.current) { novoAberto.current = true; abrirNovo('realizado') }
+    const chave = abrirNovoAoCarregar === true ? '1' : abrirNovoAoCarregar
+    const preset = chave && NOVO[chave]
+    if (preset && pode && !carregando && !novoAberto.current) {
+      novoAberto.current = true
+      if (preset.situacao === 'previsto') setAba('contas')
+      // Banco sem o financeiro v2 só registra lançamentos realizados.
+      abrirNovo(legado ? 'realizado' : preset.situacao, legado ? { tipo: preset.tipo, descricao: preset.descricao } : preset)
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [abrirNovoAoCarregar, pode, carregando])
-  useEffect(() => { if (aba === 'historico' && pode && !legado) carregarHistorico() }, [aba, empresaId, legado])
+  useEffect(() => { if (aba === 'historico' && perm.relatorios && !legado) carregarHistorico() }, [aba, empresaId, legado, perm.relatorios])
 
   // Uma ação por vez: evita lançamentos ou pagamentos duplicados por toque repetido.
   async function executar(fn, msg) {
@@ -81,7 +102,11 @@ export default function EmpresaFinanceiro({ empresaId, papel, abrirNovoAoCarrega
   const contas = useMemo(() => dados.filter(l => l.situacao === 'previsto').sort((a, b) => String(a.vencimento).localeCompare(String(b.vencimento))), [dados])
   const todasCats = useMemo(() => categoriasDisponiveis('', cats), [cats])
 
-  function abrirNovo(situacao) { setErro(''); setForm({ tipo: 'receita', situacao, descricao: '', categoria: 'vendas', valor: '', data: hoje, vencimento: situacao === 'previsto' ? hoje : '', pago: 0 }) }
+  function abrirNovo(situacao, preset = {}) {
+    setErro('')
+    const tipo = preset.tipo || 'receita'
+    setForm({ tipo, situacao, descricao: preset.descricao || '', categoria: preset.categoria || (tipo === 'receita' ? 'vendas' : 'fornecedores'), valor: '', data: hoje, vencimento: situacao === 'previsto' ? hoje : '', pago: 0 })
+  }
   function abrirEdicao(l) { setErro(''); setForm({ id: l.id, tipo: l.tipo, situacao: l.situacao, descricao: l.descricao, categoria: l.categoria || 'outros', valor: (l.valor_centavos / 100).toFixed(2), data: l.data, vencimento: l.vencimento || '', pago: l.valor_realizado_centavos || 0 }) }
   async function salvar(e) {
     e.preventDefault()
@@ -161,10 +186,10 @@ export default function EmpresaFinanceiro({ empresaId, papel, abrirNovoAoCarrega
         <strong className={l.tipo === 'receita' ? 'af-valor-receita' : 'af-valor-despesa'}>{l.tipo === 'receita' ? '+ ' : '− '}{moeda(l.valor_centavos)}</strong>
         <div className={'mt-1'}><Status l={l} /></div>
       </div>
-      {!legado && pode && (
+      {!legado && (pode || podePagar) && (
         <div className={'af-acesso-actions w-full sm:w-auto justify-end'}>
-          {l.situacao === 'previsto' && emAberto(l) > 0 && <button className={'btn-secondary text-sm'} disabled={busy} onClick={() => { setErro(''); setPagamento({ conta: l, valor: (emAberto(l) / 100).toFixed(2), data: hoje }) }}>{l.tipo === 'receita' ? 'Receber' : 'Pagar'}</button>}
-          <button className={'touch-target rounded-lg text-gray-500 hover:bg-gray-100'} aria-label={'Editar lançamento'} title={'Editar'} disabled={busy} onClick={() => abrirEdicao(l)}><Pencil size={16} /></button>
+          {podePagar && l.situacao === 'previsto' && emAberto(l) > 0 && <button className={'btn-secondary text-sm'} disabled={busy} onClick={() => { setErro(''); setPagamento({ conta: l, valor: (emAberto(l) / 100).toFixed(2), data: hoje }) }}>{l.tipo === 'receita' ? 'Receber' : 'Pagar'}</button>}
+          {pode && <button className={'touch-target rounded-lg text-gray-500 hover:bg-gray-100'} aria-label={'Editar lançamento'} title={'Editar'} disabled={busy} onClick={() => abrirEdicao(l)}><Pencil size={16} /></button>}
           {podeExcluir && <button className={'touch-target rounded-lg text-red-600 hover:bg-red-50'} aria-label={'Excluir lançamento'} title={podeExcluirLancamento(l, movs) ? 'Excluir' : 'Estorne os pagamentos antes de excluir'} disabled={busy || !podeExcluirLancamento(l, movs)} onClick={() => excluir(l)}><Trash2 size={16} /></button>}
         </div>
       )}
@@ -206,7 +231,7 @@ export default function EmpresaFinanceiro({ empresaId, papel, abrirNovoAoCarrega
         <p className={'text-xs text-gray-500'}>{filtrados.length} de {dados.length} lançamentos</p>
         <div className={'af-acesso-actions'}>
           {pode && <button className={'btn-primary inline-flex items-center gap-2'} disabled={busy} onClick={() => abrirNovo('realizado')}><Plus size={16} /> Novo lançamento</button>}
-          <button className={'btn-secondary inline-flex items-center gap-2'} disabled={!filtrados.length} onClick={exportar}><Download size={16} /> Exportar CSV</button>
+          {perm.relatorios && <button className={'btn-secondary inline-flex items-center gap-2'} disabled={!filtrados.length} onClick={exportar}><Download size={16} /> Exportar CSV</button>}
         </div>
       </div>
       {filtrados.length ? filtrados.map(l => <Linha key={l.id} l={l} />) : <p className={'text-sm text-gray-500'}>Nenhum lançamento encontrado.</p>}
@@ -269,12 +294,17 @@ export default function EmpresaFinanceiro({ empresaId, papel, abrirNovoAoCarrega
     </div>
   )
 
-  const historicoAba = !pode ? <p className="text-sm text-gray-500">O histórico é visível para titular, administrador e gestor.</p>
+  const historicoAba = !perm.relatorios ? <p className="text-sm text-gray-500">O histórico é visível para administradores e para quem tem a permissão de relatórios.</p>
     : legado ? <div className="af-alerta af-alerta-aviso">O histórico fica disponível após a atualização do banco de dados.</div>
     : historico.length ? <div>{historico.map(h => <div key={h.id} className="af-acesso-member"><History size={18} className="text-marca shrink-0" /><div className="flex-1 min-w-0"><p className="text-sm"><strong>{h.usuario_nome}</strong> {ACOES[h.acao] || h.acao} <strong>{h.descricao || 'lançamento'}</strong>{h.valor_centavos != null ? ' — ' + moeda(h.valor_centavos) : ''}</p><p className="text-xs text-gray-500">{new Date(h.criado_em).toLocaleString('pt-BR')}</p></div></div>)}</div>
     : <p className="text-sm text-gray-500">Nenhuma movimentação registrada.</p>
 
-  const conteudo = { painel, lancamentos, contas: contasAba, fluxo: fluxoAba, relatorios, historico: historicoAba }[aba]
+  // Fluxo, relatórios e histórico dependem da permissão de relatórios.
+  const abasVisiveis = ABAS.filter(([id]) => perm.relatorios || !['fluxo', 'relatorios', 'historico'].includes(id))
+  const abaAtual = abasVisiveis.some(([id]) => id === aba) ? aba : 'painel'
+  const conteudo = !perm.ver_financeiro
+    ? <p className="text-sm text-gray-500">Seu acesso a esta empresa não inclui a visualização financeira. Peça ao administrador para liberar, se precisar.</p>
+    : { painel, lancamentos, contas: contasAba, fluxo: fluxoAba, relatorios, historico: historicoAba }[abaAtual]
   const fecharSe = fn => () => { if (!busy) fn(null) }
 
   return (
@@ -283,7 +313,7 @@ export default function EmpresaFinanceiro({ empresaId, papel, abrirNovoAoCarrega
       {legado && <div className="af-alerta af-alerta-aviso">Este banco ainda não recebeu a atualização do financeiro empresarial. Edição, contas, categorias e histórico ficam disponíveis após a migration.</div>}
       {erro && <div role="alert" className="af-acesso-error">{erro}</div>}
       {aviso && <div role="status" className="af-alerta af-alerta-sucesso"><Check size={16} className="shrink-0" /><span>{aviso}</span></div>}
-      <div className="af-acesso-tabs" role="tablist">{ABAS.map(([id, nome]) => <button type="button" role="tab" key={id} aria-selected={aba === id} onClick={() => setAba(id)}>{nome}</button>)}</div>
+      {perm.ver_financeiro && <div className="af-acesso-tabs" role="tablist">{abasVisiveis.map(([id, nome]) => <button type="button" role="tab" key={id} aria-selected={abaAtual === id} onClick={() => setAba(id)}>{nome}</button>)}</div>}
       {carregando && !dados.length ? <p className="text-sm text-gray-500">Carregando financeiro…</p> : conteudo}
 
       {form && <Modal aberto={true} onFechar={fecharSe(setForm)} titulo={form.id ? 'Editar lançamento' : form.situacao === 'previsto' ? 'Nova conta a pagar ou receber' : 'Novo lançamento'}>

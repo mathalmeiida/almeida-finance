@@ -25,7 +25,7 @@ export default function EmpresaFinanceiroPage() {
       {erro && <p role="alert" className="text-sm text-red-700 bg-red-50 rounded-xl p-3">{erro}</p>}
       {carregando ? <p className="text-sm text-gray-500">Carregando…</p>
         : !atual ? <div className="card space-y-2"><p className="text-sm">Nenhuma empresa ativa nesta conta.</p><Link className="btn-primary inline-flex" to="/acessos?aba=empresas">Usuários e acessos</Link></div>
-        : <EmpresaFinanceiro key={atual.id} empresaId={atual.id} papel={atual.papel} abrirNovoAoCarregar={params.get('novo') === '1'} />}
+        : <EmpresaFinanceiro key={atual.id} empresaId={atual.id} papel={atual.papel} abrirNovoAoCarregar={params.get('novo') || false} />}
     </div>
   )
 }

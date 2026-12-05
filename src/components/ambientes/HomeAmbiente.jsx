@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
-import { SlidersHorizontal, Eye, EyeOff, ChevronUp, ChevronDown } from 'lucide-react'
+import { SlidersHorizontal, Eye, EyeOff, ChevronUp, ChevronDown, X } from 'lucide-react'
 import FotoPerfil from '../FotoPerfil'
 import SeletorFotoPerfil from '../SeletorFotoPerfil'
 import SeletorAmbiente from '../SeletorAmbiente'
@@ -51,9 +51,22 @@ export function CabecalhoHome({ subtitulo, direita }) {
 
 // Grade de atalhos que abre UM painel de detalhe por vez (no lugar de vários cards expansíveis).
 // itens: { id, label, icone, rota? }. ativo/onSelecionar controlados pelo pai.
-export const GradeAbas = React.forwardRef(function GradeAbas({ titulo, itens, ativo, onSelecionar, children, colunas = 'grid-cols-3 sm:grid-cols-5' }, ref) {
+// semGrade: mostra só o painel do item ativo (aberto pelo carrossel de atalhos), com botão de fechar.
+export const GradeAbas = React.forwardRef(function GradeAbas({ titulo, itens, ativo, onSelecionar, children, colunas = 'grid-cols-3 sm:grid-cols-5', semGrade = false }, ref) {
   const navigate = useNavigate()
   const atual = itens.find(i => i.id === ativo)
+  if (semGrade) {
+    if (!atual || atual.rota) return null
+    return (
+      <section ref={ref} className="card space-y-2 scroll-mt-20" role="region" aria-label={atual.label} data-testid="painel-atalho">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-sm font-semibold text-gray-900 flex items-center gap-2"><span className="w-8 h-8 rounded-xl flex items-center justify-center bg-marca-100 text-marca"><atual.icone size={16} strokeWidth={1.8} /></span>{atual.label}</h2>
+          <button type="button" onClick={() => onSelecionar(null)} aria-label={`Fechar ${atual.label}`} className="touch-target rounded-lg text-gray-400 hover:text-gray-700 hover:bg-gray-100"><X size={18} /></button>
+        </div>
+        {children}
+      </section>
+    )
+  }
   return (
     <section ref={ref} className="card space-y-3 scroll-mt-20" aria-label={titulo}>
       <h2 className="text-sm font-semibold text-gray-900">{titulo}</h2>
