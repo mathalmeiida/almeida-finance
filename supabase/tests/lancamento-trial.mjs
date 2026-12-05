@@ -53,7 +53,7 @@ await db.exec(`
   CREATE FUNCTION public.validar_insert_perfil() RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
   BEGIN
     IF NOT public.e_admin() THEN
-      NEW.papel := 'user';
+      NEW.papel := 'usuario'; -- mesmo valor usado em produção
       IF auth.uid() IS NOT NULL THEN NEW.subscription_plan := 'free'; ELSE NEW.subscription_plan := COALESCE(NEW.subscription_plan, 'free'); END IF;
       NEW.plano_override := FALSE; NEW.ativo := TRUE;
     END IF;

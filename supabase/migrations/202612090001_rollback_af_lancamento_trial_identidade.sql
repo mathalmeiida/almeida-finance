@@ -37,19 +37,27 @@ DROP FUNCTION IF EXISTS public.af_trial_avisos_reservar();
 DROP FUNCTION IF EXISTS public.af_importacao_posicoes_desfazer(uuid);
 -- Histórico de posições e colunas do CRM são preservados (ver bloco opcional).
 
--- Versões anteriores restauradas.
-CREATE OR REPLACE FUNCTION public.prevenir_escalacao_privilegios()
-RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
-BEGIN
-  IF NOT public.e_admin() THEN
-    IF OLD.papel IS DISTINCT FROM NEW.papel THEN RAISE EXCEPTION 'Apenas administradores podem alterar o papel do usuário.'; END IF;
-    IF OLD.subscription_plan IS DISTINCT FROM NEW.subscription_plan THEN RAISE EXCEPTION 'Apenas administradores podem alterar o plano de assinatura.'; END IF;
-    IF OLD.plano_override IS DISTINCT FROM NEW.plano_override THEN RAISE EXCEPTION 'Apenas administradores podem alterar o override de plano.'; END IF;
-    IF OLD.ativo IS DISTINCT FROM NEW.ativo THEN RAISE EXCEPTION 'Apenas administradores podem ativar/desativar contas.'; END IF;
+DROP TRIGGER IF EXISTS zz_af_trial_proteger_perfil ON public.perfis;
+DROP FUNCTION IF EXISTS public.af_trial_proteger_perfil();
+
+-- Versões anteriores restauradas (prevenir_escalacao_privilegios só onde existir).
+DO $do$ BEGIN
+  IF to_regprocedure('public.prevenir_escalacao_privilegios()') IS NOT NULL THEN
+    EXECUTE $f$
+    CREATE OR REPLACE FUNCTION public.prevenir_escalacao_privilegios()
+    RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+    BEGIN
+      IF NOT public.e_admin() THEN
+        IF OLD.papel IS DISTINCT FROM NEW.papel THEN RAISE EXCEPTION 'Apenas administradores podem alterar o papel do usuário.'; END IF;
+        IF OLD.subscription_plan IS DISTINCT FROM NEW.subscription_plan THEN RAISE EXCEPTION 'Apenas administradores podem alterar o plano de assinatura.'; END IF;
+        IF OLD.plano_override IS DISTINCT FROM NEW.plano_override THEN RAISE EXCEPTION 'Apenas administradores podem alterar o override de plano.'; END IF;
+        IF OLD.ativo IS DISTINCT FROM NEW.ativo THEN RAISE EXCEPTION 'Apenas administradores podem ativar/desativar contas.'; END IF;
+      END IF;
+      RETURN NEW;
+    END; $$;
+    $f$;
   END IF;
-  RETURN NEW;
-END;
-$$;
+END $do$;
 CREATE OR REPLACE FUNCTION public.af_admin_atribuir_plano(p_usuario uuid, p_plano text)
 RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$ BEGIN
  IF NOT public.af_acessos_admin_real() THEN RAISE EXCEPTION 'Acesso negado' USING ERRCODE = '42501'; END IF;

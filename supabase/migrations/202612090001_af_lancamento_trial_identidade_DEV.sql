@@ -64,37 +64,52 @@ ALTER TABLE public.af_trial_registros ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON TABLE public.af_campanhas, public.af_trial_registros FROM PUBLIC, anon, authenticated;
 
 -- ── 2. Proteção de plano: libera só as funções de servidor do teste ─────────
--- Mesmo comportamento anterior para usuários. A exceção usa uma marca de
--- transação (set_config local) que só as funções SECURITY DEFINER abaixo
--- definem: a API (PostgREST) não expõe set_config nem permite SQL livre.
-CREATE OR REPLACE FUNCTION public.prevenir_escalacao_privilegios()
-RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+-- Onde existir (DEV/staging), a função antiga recebe a exceção para a marca
+-- de transação (set_config local) que só as funções SECURITY DEFINER abaixo
+-- definem; a API (PostgREST) não expõe set_config nem SQL livre. Em produção
+-- ela não existe e não é criada (a proteção de plano lá é
+-- zz_af_acessos_proteger_perfil, que já libera execuções do servidor).
+DO $do$ BEGIN
+  IF to_regprocedure('public.prevenir_escalacao_privilegios()') IS NOT NULL THEN
+    EXECUTE $f$
+    CREATE OR REPLACE FUNCTION public.prevenir_escalacao_privilegios()
+    RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+    BEGIN
+      IF coalesce(current_setting('af.servidor_plano', true), '') = '1' THEN RETURN NEW; END IF;
+      IF NOT public.e_admin() THEN
+        IF OLD.papel IS DISTINCT FROM NEW.papel THEN RAISE EXCEPTION 'Apenas administradores podem alterar o papel do usuário.'; END IF;
+        IF OLD.subscription_plan IS DISTINCT FROM NEW.subscription_plan THEN RAISE EXCEPTION 'Apenas administradores podem alterar o plano de assinatura.'; END IF;
+        IF OLD.plano_override IS DISTINCT FROM NEW.plano_override THEN RAISE EXCEPTION 'Apenas administradores podem alterar o override de plano.'; END IF;
+        IF OLD.ativo IS DISTINCT FROM NEW.ativo THEN RAISE EXCEPTION 'Apenas administradores podem ativar/desativar contas.'; END IF;
+      END IF;
+      RETURN NEW;
+    END; $$;
+    $f$;
+  END IF;
+END $do$;
+
+-- Proteção própria das colunas do período experimental (em todos os ambientes):
+-- usuários da API nunca alteram datas, estado ou avisos do teste.
+CREATE OR REPLACE FUNCTION public.af_trial_proteger_perfil()
+RETURNS trigger LANGUAGE plpgsql SECURITY INVOKER SET search_path = '' AS $$
 BEGIN
-  IF coalesce(current_setting('af.servidor_plano', true), '') = '1' THEN
+  IF TG_OP = 'INSERT' THEN
+    IF current_user IN ('authenticated', 'anon') THEN
+      NEW.trial_inicio := NULL; NEW.trial_fim := NULL; NEW.trial_plano := NULL; NEW.trial_status := NULL; NEW.trial_avisos := '{}'::jsonb;
+    END IF;
     RETURN NEW;
   END IF;
-  IF NOT public.e_admin() THEN
-    IF OLD.papel IS DISTINCT FROM NEW.papel THEN
-      RAISE EXCEPTION 'Apenas administradores podem alterar o papel do usuário.';
-    END IF;
-    IF OLD.subscription_plan IS DISTINCT FROM NEW.subscription_plan THEN
-      RAISE EXCEPTION 'Apenas administradores podem alterar o plano de assinatura.';
-    END IF;
-    IF OLD.plano_override IS DISTINCT FROM NEW.plano_override THEN
-      RAISE EXCEPTION 'Apenas administradores podem alterar o override de plano.';
-    END IF;
-    IF OLD.ativo IS DISTINCT FROM NEW.ativo THEN
-      RAISE EXCEPTION 'Apenas administradores podem ativar/desativar contas.';
-    END IF;
-    IF OLD.trial_inicio IS DISTINCT FROM NEW.trial_inicio OR OLD.trial_fim IS DISTINCT FROM NEW.trial_fim
-       OR OLD.trial_plano IS DISTINCT FROM NEW.trial_plano OR OLD.trial_status IS DISTINCT FROM NEW.trial_status
-       OR OLD.trial_avisos IS DISTINCT FROM NEW.trial_avisos THEN
-      RAISE EXCEPTION 'O período experimental é administrado pelo servidor.';
-    END IF;
+  IF current_user IN ('authenticated', 'anon') AND coalesce(current_setting('af.servidor_plano', true), '') <> '1'
+     AND (NEW.trial_inicio IS DISTINCT FROM OLD.trial_inicio OR NEW.trial_fim IS DISTINCT FROM OLD.trial_fim
+       OR NEW.trial_plano IS DISTINCT FROM OLD.trial_plano OR NEW.trial_status IS DISTINCT FROM OLD.trial_status
+       OR NEW.trial_avisos IS DISTINCT FROM OLD.trial_avisos) THEN
+    RAISE EXCEPTION 'O período experimental é administrado pelo servidor.' USING ERRCODE = '42501';
   END IF;
   RETURN NEW;
-END;
-$$;
+END $$;
+DROP TRIGGER IF EXISTS zz_af_trial_proteger_perfil ON public.perfis;
+CREATE TRIGGER zz_af_trial_proteger_perfil BEFORE INSERT OR UPDATE ON public.perfis
+  FOR EACH ROW EXECUTE FUNCTION public.af_trial_proteger_perfil();
 
 -- ── 3. Concessão, vencimento e consulta ─────────────────────────────────────
 CREATE OR REPLACE FUNCTION public.af_trial_hash_email(p_email text)
@@ -111,7 +126,8 @@ BEGIN
   SELECT * INTO p FROM public.perfis WHERE id = p_uid FOR UPDATE;
   IF NOT FOUND THEN RETURN 'sem_perfil'; END IF;
   IF p.trial_status IS NOT NULL THEN RETURN 'ja_concedido'; END IF;
-  IF coalesce(p.papel, 'user') <> 'user' OR p.ativo IS NOT TRUE OR coalesce(p.plano_override, false)
+  -- Produção usa papel 'usuario'; versões antigas, 'user'. Só admin fica de fora.
+  IF coalesce(p.papel, '') = 'admin' OR p.ativo IS NOT TRUE OR coalesce(p.plano_override, false)
      OR coalesce(p.subscription_plan, 'free') <> 'free' THEN RETURN 'inelegivel'; END IF;
   SELECT email INTO v_email FROM auth.users WHERE id = p_uid AND email_confirmed_at IS NOT NULL;
   IF v_email IS NULL THEN RETURN 'email_nao_confirmado'; END IF;
