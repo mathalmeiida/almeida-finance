@@ -1490,7 +1490,8 @@ function VisaoAdmin({ usuarios, metricas, carregando, erro, statusPorCliente, ca
   const clientes = usuarios.filter(u => statusPorCliente[u.id]?.status === 'autorizado' && u.ativo !== false)
   const agora = new Date().toLocaleTimeString('pt-BR', {timeZone:'America/Sao_Paulo', hour:'2-digit',minute:'2-digit',hourCycle:'h23'})
   const hoje = hojeISO()
-  const proximos = agendamentos.filter(a => a.status === 'agendado' && (a.data > hoje || (a.data === hoje && String(a.horario || '').slice(0,5) >= agora))).slice(0,4)
+  // 'agendado' é o status legado (antes da migration 202612070101, que o converte em 'confirmado').
+  const proximos = agendamentos.filter(a => ['agendado', 'pendente', 'confirmado', 'em_andamento'].includes(a.status) && (a.data > hoje || (a.data === hoje && String(a.horario || '').slice(0,5) >= agora))).slice(0,4)
   const valor = (v, indisponivel) => indisponivel ? '—' : v
   return <div className="space-y-5">
     <IndicadoresPush />

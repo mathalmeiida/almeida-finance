@@ -1,114 +1,60 @@
-import { useNavigate } from 'react-router-dom';
-import { usePlanosFinanceiros } from '../../hooks/usePlanosFinanceiros';
-import { useAuth } from '../../contexts/AuthContext';
-import { FiTarget, FiTrendingUp, FiChevronRight } from 'react-icons/fi';
+import React from 'react'
+import { Link } from 'react-router-dom'
+import { ChevronRight, Circle, Target } from 'lucide-react'
+import { usePlanosFinanceiros } from '../../hooks/usePlanosFinanceiros'
+import { useProgressoPlano } from '../../hooks/useProgressoPlano'
+import { proximasAcoes } from '../../lib/progressoPlano'
+import PainelPlano from './PainelPlano'
 
-export default function CardMeuPlano() {
-  const navigate = useNavigate();
-  const { usuario } = useAuth();
-  const { planoAtivo, carregando } = usePlanosFinanceiros(usuario?.id);
+const painel = 'rounded-2xl border border-marca/15 bg-white shadow-sm'
 
-  if (carregando || !planoAtivo) {
-    return null;
-  }
-
-  // Calcular progresso geral
-  const objetivosConcluidos = planoAtivo.plano_objetivos?.filter(obj => 
-    obj.progresso_percentual === 100
-  ).length || 0;
-  const totalObjetivos = planoAtivo.plano_objetivos?.length || 0;
-  const progressoGeral = totalObjetivos > 0 
-    ? Math.round((objetivosConcluidos / totalObjetivos) * 100)
-    : 0;
-
-  // Próximas tarefas pendentes
-  const tarefasPendentes = planoAtivo.plano_objetivos?.filter(obj =>
-    obj.tarefas_manuais && !obj.concluido_manualmente && obj.progresso_percentual < 100
-  ).slice(0, 2) || [];
-
+function Resumo({ plano, onVerTudo }) {
+  const { resumo } = useProgressoPlano(plano.plano_objetivos)
+  const acoes = proximasAcoes(plano.plano_objetivos, 2)
   return (
-    <div className="bg-gradient-to-br from-purple-50 to-blue-50 dark:from-purple-900/20 dark:to-blue-900/20 rounded-2xl p-6 border border-purple-200 dark:border-purple-800">
-      {/* Header */}
-      <div className="flex items-start justify-between mb-4">
-        <div className="flex items-center gap-3">
-          <div className="p-3 bg-purple-600 rounded-xl">
-            <FiTarget className="w-6 h-6 text-white" />
-          </div>
-          <div>
-            <h3 className="font-bold text-gray-900 dark:text-white">
-              Meu Plano Financeiro
-            </h3>
-            <p className="text-sm text-gray-600 dark:text-gray-400">
-              {planoAtivo.titulo}
-            </p>
-          </div>
-        </div>
-        <button
-          onClick={() => navigate('/planos/meu')}
-          className="p-2 hover:bg-white/50 dark:hover:bg-gray-700/50 rounded-lg transition-colors"
-        >
-          <FiChevronRight className="w-5 h-5 text-gray-600 dark:text-gray-400" />
-        </button>
-      </div>
-
-      {/* Progresso Geral */}
-      <div className="mb-4">
-        <div className="flex items-center justify-between text-sm mb-2">
-          <span className="text-gray-700 dark:text-gray-300 font-medium">
-            Progresso Geral
-          </span>
-          <span className="text-purple-600 dark:text-purple-400 font-bold">
-            {progressoGeral}%
-          </span>
-        </div>
-        <div className="h-3 bg-gray-200 dark:bg-gray-700 rounded-full overflow-hidden">
-          <div
-            className="h-full bg-gradient-to-r from-purple-600 to-blue-600 transition-all duration-500"
-            style={{ width: `${progressoGeral}%` }}
-          />
-        </div>
-        <div className="flex items-center gap-2 mt-2 text-xs text-gray-600 dark:text-gray-400">
-          <FiTrendingUp className="w-4 h-4" />
-          <span>
-            {objetivosConcluidos} de {totalObjetivos} objetivos concluídos
-          </span>
-        </div>
-      </div>
-
-      {/* Descrição */}
-      {planoAtivo.descricao && (
-        <p className="text-sm text-gray-600 dark:text-gray-400 mb-4 line-clamp-2">
-          {planoAtivo.descricao}
-        </p>
-      )}
-
-      {/* Tarefas Pendentes */}
-      {tarefasPendentes.length > 0 && (
-        <div className="space-y-2 mb-4">
-          <p className="text-xs font-medium text-gray-700 dark:text-gray-300 uppercase">
-            Próximas Ações
+    <section className={`${painel} p-5`}>
+      <div className="flex items-start gap-3">
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-marca-100 text-marca"><Target size={20} /></span>
+        <div className="min-w-0 flex-1">
+          <p className="text-xs font-semibold uppercase tracking-wide text-marca">Meu Plano Financeiro</p>
+          <p className="truncate text-base font-bold text-gray-900">{plano.titulo}</p>
+          <p className="mt-0.5 text-sm text-gray-600">
+            <strong className="text-gray-900">{resumo.cumpridos} de {resumo.total}</strong> objetivos cumpridos
+            {resumo.atencao > 0 && <> · <span className="text-amber-700">{resumo.atencao} pedem atenção</span></>}
           </p>
-          {tarefasPendentes.map(tarefa => (
-            <div
-              key={tarefa.id}
-              className="flex items-center gap-2 p-2 bg-white/60 dark:bg-gray-800/60 rounded-lg"
-            >
-              <div className="w-2 h-2 bg-orange-500 rounded-full flex-shrink-0" />
-              <span className="text-sm text-gray-700 dark:text-gray-300 line-clamp-1">
-                {tarefa.titulo}
-              </span>
-            </div>
-          ))}
         </div>
+      </div>
+      {acoes.length > 0 && (
+        <ul className="mt-3 space-y-1.5">
+          {acoes.map(a => <li key={a.id} className="flex items-center gap-2 text-sm text-gray-700"><Circle size={12} className="shrink-0 text-marca" /><span className="truncate">{a.titulo}</span></li>)}
+        </ul>
       )}
+      {onVerTudo
+        ? <button type="button" onClick={onVerTudo} className="mt-4 inline-flex items-center gap-1 text-sm font-semibold text-marca">Ver plano completo <ChevronRight size={15} /></button>
+        : <Link to="/planos/meu" className="mt-4 inline-flex items-center gap-1 text-sm font-semibold text-marca">Ver plano completo <ChevronRight size={15} /></Link>}
+    </section>
+  )
+}
 
-      {/* CTA */}
-      <button
-        onClick={() => navigate('/planos/meu')}
-        className="w-full py-3 bg-purple-600 hover:bg-purple-700 text-white font-medium rounded-xl transition-colors"
-      >
-        Ver Detalhes do Plano
-      </button>
-    </div>
-  );
+// Cartão do plano ativo (Home e Central do Cliente). Sem plano e sem
+// `mostrarVazio`, não ocupa espaço. `detalhado` mostra o plano completo.
+export default function CardMeuPlano({ mostrarVazio = false, detalhado = false, onVerTudo }) {
+  const { planoAtivo, carregando, erro } = usePlanosFinanceiros()
+  if (detalhado) return <PainelPlano />
+  if (carregando || erro) return null
+  if (!planoAtivo) {
+    if (!mostrarVazio) return null
+    return (
+      <section className={`${painel} p-5`}>
+        <div className="flex items-start gap-3">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-marca-100 text-marca"><Target size={20} /></span>
+          <div className="min-w-0">
+            <p className="text-sm font-bold text-gray-900">Meu Plano Financeiro</p>
+            <p className="mt-0.5 text-sm text-gray-600">Seu plano personalizado é publicado aqui depois da consultoria, com objetivos acompanhados pelos seus dados.</p>
+          </div>
+        </div>
+      </section>
+    )
+  }
+  return <Resumo plano={planoAtivo} onVerTudo={onVerTudo} />
 }

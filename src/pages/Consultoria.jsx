@@ -290,7 +290,7 @@ export default function Consultoria() {
             <button type="button" onClick={irParaAgendamentos} className="btn-primary flex w-full items-center justify-center gap-2 rounded-xl py-3 font-semibold">
 
               <Calendar size={18} />
-              Agendar consultoria
+              Abrir a Central do Cliente
 
             </button>
 
@@ -298,7 +298,7 @@ export default function Consultoria() {
 
               <CheckCircle2 size={21} className="mt-0.5 shrink-0 text-emerald-700" />
 
-              <p className="text-sm text-gray-700"><strong className="text-gray-900">Interesse registrado.</strong> Acesse seus agendamentos para confirmar horários e datas.</p>
+              <p className="text-sm text-gray-700"><strong className="text-gray-900">Interesse registrado.</strong> Na Central do Cliente você escolhe o horário, acompanha seu plano financeiro e entra na videochamada.</p>
 
             </div>
 
@@ -333,6 +333,12 @@ export default function Consultoria() {
             <button type="submit" disabled={salvando} className="btn-primary flex w-full items-center justify-center gap-2 rounded-xl py-3 font-semibold disabled:opacity-60">
 
               {salvando ? <><Loader2 size={17} className="animate-spin" /> Registrando...</> : <>Quero saber mais sobre a consultoria <ArrowRight size={17} /></>}
+
+            </button>
+
+            <button type="button" onClick={irParaAgendamentos} className="flex w-full items-center justify-center gap-2 rounded-xl py-2 text-sm font-semibold text-marca hover:opacity-85">
+
+              Já sou cliente: abrir a Central do Cliente <ArrowRight size={15} />
 
             </button>
 

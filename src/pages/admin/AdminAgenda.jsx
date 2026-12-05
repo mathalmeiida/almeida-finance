@@ -1,359 +1,110 @@
-import React, { useState, useMemo } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import {
-  Calendar, Clock, Settings, Users, CheckCircle2, XCircle, AlertCircle,
-  Plus, Trash2, Edit2, Video, Eye, ChevronLeft, ChevronRight
+  ArrowLeft, Bell, CalendarClock, CalendarDays, CalendarPlus, CheckCircle2, ClipboardList, Clock, Loader2,
+  MessageCircle, Plus, RefreshCw, StickyNote, Trash2, Video, XCircle,
 } from 'lucide-react'
-import { useAgendamentos, useDisponibilidade, useBloqueios } from '../../hooks/useAgendamentos'
 import { useAuth } from '../../contexts/AuthContext'
+import { useAgendamentos, useBloqueios, useDisponibilidade, useNotasConsultoria } from '../../hooks/useAgendamentos'
+import { useNotificacoesConsultoria } from '../../hooks/useNotificacoesConsultoria'
+import { useGestaoPlanos } from '../../hooks/usePlanosFinanceiros'
 import Modal from '../../components/Modal'
 import ReagendarConsultoria from '../../components/consultoria/ReagendarConsultoria'
+import SalaEspera from '../../components/consultoria/SalaEspera'
+import VideoConsultoria from '../../components/consultoria/VideoConsultoria'
+import ListaNotificacoes from '../../components/consultoria/ListaNotificacoes'
+import { Aviso, Campo, Carregando, Chip, ChipStatus, EstadoVazio, TituloSecao, botaoPerigo, painel } from '../../components/consultoria/ui'
+import {
+  OBJETIVOS, ROTULO_OBJETIVO, STATUS_ATIVOS, diaISO, formatarDataCurta, formatarDataHora, formatarDataLonga,
+  formatarHora, inicioAgendamento, situacaoSala,
+} from '../../lib/consultoria'
+import { linkWhatsApp, mascararTelefone } from '../../lib/utils'
 import { traduzirErro } from '../../lib/errosAmigaveis'
-
-const OBJETIVOS = {
-  organizacao_financeira: 'Organização financeira',
-  sair_dividas: 'Sair das dívidas',
-  planejamento_investimentos: 'Planejamento de investimentos',
-  planejamento_familiar: 'Planejamento familiar',
-  gestao_empresarial: 'Gestão empresarial',
-  outros: 'Outros',
-}
-
-const STATUS_CONFIG = {
-  pendente: { label: 'Pendente', cor: 'text-amber-600', bg: 'bg-amber-50', border: 'border-amber-200' },
-  confirmado: { label: 'Confirmado', cor: 'text-green-600', bg: 'bg-green-50', border: 'border-green-200' },
-  em_andamento: { label: 'Em andamento', cor: 'text-blue-600', bg: 'bg-blue-50', border: 'border-blue-200' },
-  concluido: { label: 'Concluído', cor: 'text-gray-600', bg: 'bg-gray-50', border: 'border-gray-200' },
-  cancelado: { label: 'Cancelado', cor: 'text-red-600', bg: 'bg-red-50', border: 'border-red-200' },
-  reagendado: { label: 'Reagendado', cor: 'text-purple-600', bg: 'bg-purple-50', border: 'border-purple-200' },
-}
+import { supabase } from '../../lib/supabase'
 
 const DIAS_SEMANA = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado']
+const ABAS = [
+  { id: 'agenda', label: 'Agenda', icone: CalendarDays },
+  { id: 'planos', label: 'Planos financeiros', icone: ClipboardList },
+  { id: 'disponibilidade', label: 'Disponibilidade', icone: Clock },
+  { id: 'bloqueios', label: 'Bloqueios', icone: CalendarClock },
+  { id: 'avisos', label: 'Avisos', icone: Bell },
+]
+const FILTROS = [
+  { id: 'proximos', label: 'Próximos' }, { id: 'pendentes', label: 'A confirmar' },
+  { id: 'hoje', label: 'Hoje' }, { id: 'historico', label: 'Histórico' },
+]
+// Rota declarada em App.jsx: /admin/planos/editar/:id
+const rotaEditarPlano = id => `/admin/planos/editar/${encodeURIComponent(id)}`
+const STATUS_PLANO = {
+  rascunho: { label: 'Rascunho', classe: 'bg-gray-100 text-gray-700' }, ativo: { label: 'Publicado', classe: 'bg-emerald-50 text-emerald-700' },
+  concluido: { label: 'Concluído', classe: 'bg-marca-100 text-marca' }, arquivado: { label: 'Arquivado', classe: 'bg-gray-100 text-gray-500' },
+}
 
-export default function AdminAgenda() {
-  const { ehAdmin } = useAuth()
-  const { agendamentos, confirmarAgendamento, cancelarAgendamento, reagendarAgendamento, iniciarConsultoria, finalizarConsultoria } = useAgendamentos()
-  const [aba, setAba] = useState('agendamentos') // agendamentos, disponibilidade, bloqueios
-  const [filtroStatus, setFiltroStatus] = useState('todos')
-  const [mesAtual, setMesAtual] = useState(() => {
-    const hoje = new Date()
-    return new Date(hoje.getFullYear(), hoje.getMonth(), 1)
-  })
+// ── Modal de um agendamento ─────────────────────────────────────────────────
+function ModalAgendamento({ ag, onFechar, acoes, onAbrirSala, modoInicial = 'ver' }) {
+  const navigate = useNavigate()
+  const [modo, setModo] = useState(modoInicial) // ver | cancelar | reagendar | concluir
+  const [texto, setTexto] = useState({ motivo: '', resumo: ag.resumo_cliente || '', proximos: ag.proximos_passos || '', nota: '' })
+  const [salvando, setSalvando] = useState(false)
+  const [erro, setErro] = useState('')
+  const notas = useNotasConsultoria(ag.cliente_id)
+  const sala = situacaoSala(ag, new Date(), { ehAdmin: true })
 
-  if (!ehAdmin) {
+  async function executar(fn) {
+    setSalvando(true); setErro('')
+    try { await fn(); return true } catch (e) { setErro(traduzirErro(e)); return false } finally { setSalvando(false) }
+  }
+
+  if (modo === 'reagendar') {
+    return <ReagendarConsultoria agendamento={ag} aberto porConsultor onFechar={() => setModo('ver')}
+      onConfirmar={async (d, h) => { await acoes.reagendar(ag.id, d, h); onFechar() }} />
+  }
+
+  if (modo === 'cancelar') {
     return (
-      <div className="card">
-        <p className="text-sm text-red-600">Acesso restrito a administradores</p>
-      </div>
+      <Modal aberto onFechar={() => setModo('ver')} titulo="Cancelar consultoria">
+        <div className="space-y-4">
+          <p className="text-sm text-gray-600">O cliente recebe um aviso com o motivo informado.</p>
+          <div><label htmlFor="adm-motivo" className="label">Motivo</label>
+            <textarea id="adm-motivo" className="input resize-none" rows={3} maxLength={500} value={texto.motivo} onChange={e => setTexto(t => ({ ...t, motivo: e.target.value }))} /></div>
+          {erro && <Aviso>{erro}</Aviso>}
+          <div className="flex gap-3">
+            <button type="button" className="btn-secondary flex-1" onClick={() => setModo('ver')}>Voltar</button>
+            <button type="button" className={`${botaoPerigo} flex-1`} disabled={salvando || !texto.motivo.trim()}
+              onClick={async () => { if (await executar(() => acoes.cancelar(ag.id, texto.motivo))) onFechar() }}>Cancelar consultoria</button>
+          </div>
+        </div>
+      </Modal>
     )
   }
 
-  const agendamentosFiltrados = useMemo(() => {
-    if (filtroStatus === 'todos') return agendamentos
-
-    return agendamentos.filter(a => {
-      if (filtroStatus === 'ativos') {
-        return ['pendente', 'confirmado'].includes(a.status)
-      }
-      return a.status === filtroStatus
-    })
-  }, [agendamentos, filtroStatus])
-
-  const estatisticas = useMemo(() => {
-    return {
-      pendentes: agendamentos.filter(a => a.status === 'pendente').length,
-      confirmados: agendamentos.filter(a => a.status === 'confirmado').length,
-      realizados: agendamentos.filter(a => a.status === 'concluido').length,
-      cancelados: agendamentos.filter(a => a.status === 'cancelado').length,
-    }
-  }, [agendamentos])
-
-  return (
-    <div className="max-w-6xl mx-auto space-y-4 pb-mobilenav">
-      {/* Header */}
-      <div className="card">
-        <div className="flex items-center justify-between gap-4 mb-4">
-          <div>
-            <h1 className="text-xl font-bold text-gray-900">Agenda Administrativa</h1>
-            <p className="text-sm text-gray-600 mt-1">
-              Gerenciamento de agendamentos e disponibilidade
-            </p>
-          </div>
-        </div>
-
-        {/* Estatísticas */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-          <div className="p-3 bg-amber-50 rounded-lg border border-amber-200">
-            <p className="text-xs text-amber-700 mb-1">Pendentes</p>
-            <p className="text-2xl font-bold text-amber-900">{estatisticas.pendentes}</p>
-          </div>
-          <div className="p-3 bg-green-50 rounded-lg border border-green-200">
-            <p className="text-xs text-green-700 mb-1">Confirmados</p>
-            <p className="text-2xl font-bold text-green-900">{estatisticas.confirmados}</p>
-          </div>
-          <div className="p-3 bg-gray-50 rounded-lg border border-gray-200">
-            <p className="text-xs text-gray-700 mb-1">Realizados</p>
-            <p className="text-2xl font-bold text-gray-900">{estatisticas.realizados}</p>
-          </div>
-          <div className="p-3 bg-red-50 rounded-lg border border-red-200">
-            <p className="text-xs text-red-700 mb-1">Cancelados</p>
-            <p className="text-2xl font-bold text-red-900">{estatisticas.cancelados}</p>
-          </div>
-        </div>
-      </div>
-
-      {/* Abas */}
-      <div className="card !p-0">
-        <div className="flex border-b border-gray-200">
-          <button
-            onClick={() => setAba('agendamentos')}
-            className={`flex-1 px-4 py-3 text-sm font-medium transition-colors ${
-              aba === 'agendamentos'
-                ? 'text-marca border-b-2 border-marca'
-                : 'text-gray-600 hover:text-gray-900'
-            }`}
-          >
-            <Calendar size={16} className="inline mr-2" />
-            Agendamentos
-          </button>
-          <button
-            onClick={() => setAba('disponibilidade')}
-            className={`flex-1 px-4 py-3 text-sm font-medium transition-colors ${
-              aba === 'disponibilidade'
-                ? 'text-marca border-b-2 border-marca'
-                : 'text-gray-600 hover:text-gray-900'
-            }`}
-          >
-            <Clock size={16} className="inline mr-2" />
-            Disponibilidade
-          </button>
-          <button
-            onClick={() => setAba('bloqueios')}
-            className={`flex-1 px-4 py-3 text-sm font-medium transition-colors ${
-              aba === 'bloqueios'
-                ? 'text-marca border-b-2 border-marca'
-                : 'text-gray-600 hover:text-gray-900'
-            }`}
-          >
-            <Settings size={16} className="inline mr-2" />
-            Bloqueios
-          </button>
-        </div>
-
-        <div className="p-4">
-          {aba === 'agendamentos' && (
-            <AbaAgendamentos
-              agendamentos={agendamentosFiltrados}
-              filtroStatus={filtroStatus}
-              onFiltroChange={setFiltroStatus}
-              onConfirmar={confirmarAgendamento}
-              onCancelar={cancelarAgendamento}
-              onReagendar={reagendarAgendamento}
-              onIniciar={iniciarConsultoria}
-              onFinalizar={finalizarConsultoria}
-            />
-          )}
-
-          {aba === 'disponibilidade' && <AbaDisponibilidade />}
-
-          {aba === 'bloqueios' && <AbaBloqueios />}
-        </div>
-      </div>
-    </div>
-  )
-}
-
-function AbaAgendamentos({ agendamentos, filtroStatus, onFiltroChange, onConfirmar, onCancelar, onReagendar, onIniciar, onFinalizar }) {
-  const [agendamentoSelecionado, setAgendamentoSelecionado] = useState(null)
-
-  return (
-    <div className="space-y-4">
-      {/* Filtros */}
-      <div className="flex flex-wrap gap-2">
-        {[
-          { value: 'todos', label: 'Todos' },
-          { value: 'ativos', label: 'Ativos' },
-          { value: 'pendente', label: 'Pendentes' },
-          { value: 'confirmado', label: 'Confirmados' },
-          { value: 'concluido', label: 'Concluídos' },
-          { value: 'cancelado', label: 'Cancelados' },
-        ].map(filtro => (
-          <button
-            key={filtro.value}
-            onClick={() => onFiltroChange(filtro.value)}
-            className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${
-              filtroStatus === filtro.value
-                ? 'bg-marca text-white'
-                : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-            }`}
-          >
-            {filtro.label}
-          </button>
-        ))}
-      </div>
-
-      {/* Lista */}
-      {agendamentos.length === 0 ? (
-        <div className="text-center py-8 text-gray-500">
-          <Calendar size={48} className="mx-auto mb-3 text-gray-300" />
-          <p className="text-sm">Nenhum agendamento encontrado</p>
-        </div>
-      ) : (
-        <div className="space-y-2">
-          {agendamentos.map(agendamento => (
-            <AgendamentoCardAdmin
-              key={agendamento.id}
-              agendamento={agendamento}
-              onClick={() => setAgendamentoSelecionado(agendamento)}
-            />
-          ))}
-        </div>
-      )}
-
-      {agendamentoSelecionado && (
-        <ModalAgendamentoAdmin
-          agendamento={agendamentoSelecionado}
-          aberto={!!agendamentoSelecionado}
-          onFechar={() => setAgendamentoSelecionado(null)}
-          onConfirmar={onConfirmar}
-          onCancelar={onCancelar}
-          onReagendar={onReagendar}
-          onIniciar={onIniciar}
-          onFinalizar={onFinalizar}
-        />
-      )}
-    </div>
-  )
-}
-
-function AgendamentoCardAdmin({ agendamento, onClick }) {
-  const config = STATUS_CONFIG[agendamento.status]
-
-  return (
-    <button
-      onClick={onClick}
-      className={`w-full text-left p-4 rounded-lg border-2 hover:shadow-md transition-all ${config.border} ${config.bg}`}
-    >
-      <div className="flex items-start justify-between gap-3 mb-2">
-        <div className="flex-1 min-w-0">
-          <p className="text-sm font-semibold text-gray-900 mb-1">
-            {agendamento.nome}
-          </p>
-          <p className="text-xs text-gray-600">
-            {OBJETIVOS[agendamento.objetivo] || 'Consultoria'}
-          </p>
-        </div>
-        <span className={`px-2 py-1 rounded-full text-xs font-medium ${config.bg} ${config.cor} border ${config.border}`}>
-          {config.label}
-        </span>
-      </div>
-
-      <div className="flex items-center gap-4 text-xs text-gray-600">
-        <span className="flex items-center gap-1">
-          <Calendar size={12} />
-          {formatarData(agendamento.data)}
-        </span>
-        <span className="flex items-center gap-1">
-          <Clock size={12} />
-          {formatarHora(agendamento.horario)}
-        </span>
-        {agendamento.duracao_minutos && (
-          <span>{agendamento.duracao_minutos}min</span>
-        )}
-      </div>
-    </button>
-  )
-}
-
-function ModalAgendamentoAdmin({ agendamento, aberto, onFechar, onConfirmar, onCancelar, onReagendar, onIniciar, onFinalizar }) {
-  const [acao, setAcao] = useState(null) // 'confirmar', 'cancelar', 'reagendar', 'iniciar', 'finalizar'
-  const [motivo, setMotivo] = useState('')
-  const [salvando, setSalvando] = useState(false)
-  const [erro, setErro] = useState('')
-
-  async function handleConfirmar() {
-    setSalvando(true)
-    setErro('')
-    try {
-      await onConfirmar(agendamento.id)
-      onFechar()
-    } catch (err) {
-      setErro(traduzirErro(err))
-    } finally {
-      setSalvando(false)
-    }
-  }
-
-  async function handleCancelar() {
-    if (!motivo.trim()) {
-      setErro('Informe o motivo do cancelamento')
-      return
-    }
-
-    setSalvando(true)
-    setErro('')
-    try {
-      await onCancelar(agendamento.id, motivo.trim())
-      onFechar()
-    } catch (err) {
-      setErro(traduzirErro(err))
-    } finally {
-      setSalvando(false)
-    }
-  }
-
-  async function handleIniciar() {
-    setSalvando(true)
-    setErro('')
-    try {
-      await onIniciar(agendamento.id)
-      onFechar()
-    } catch (err) {
-      setErro(traduzirErro(err))
-    } finally {
-      setSalvando(false)
-    }
-  }
-
-  async function handleFinalizar() {
-    setSalvando(true)
-    setErro('')
-    try {
-      await onFinalizar(agendamento.id)
-      onFechar()
-    } catch (err) {
-      setErro(traduzirErro(err))
-    } finally {
-      setSalvando(false)
-    }
-  }
-
-  if (acao === 'cancelar') {
+  if (modo === 'concluir') {
+    const jaConcluido = ag.status === 'concluido'
     return (
-      <Modal aberto={aberto} onFechar={() => setAcao(null)} titulo="Cancelar agendamento">
+      <Modal aberto onFechar={() => setModo('ver')} titulo={jaConcluido ? 'Resumo do atendimento' : 'Concluir atendimento'} tamanho="lg">
         <div className="space-y-4">
-          <div>
-            <label className="label">Motivo do cancelamento</label>
-            <textarea
-              value={motivo}
-              onChange={(e) => setMotivo(e.target.value)}
-              className="input resize-none"
-              rows={3}
-              placeholder="Informe o motivo..."
-            />
-          </div>
-
-          {erro && (
-            <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-800">
-              {erro}
-            </div>
-          )}
-
+          <div><label htmlFor="adm-resumo" className="label">Resumo para o cliente</label>
+            <textarea id="adm-resumo" className="input resize-none" rows={4} maxLength={5000} value={texto.resumo} onChange={e => setTexto(t => ({ ...t, resumo: e.target.value }))}
+              placeholder="Principais pontos conversados e conclusões." /></div>
+          <div><label htmlFor="adm-proximos" className="label">Próximos passos</label>
+            <textarea id="adm-proximos" className="input resize-none" rows={3} maxLength={5000} value={texto.proximos} onChange={e => setTexto(t => ({ ...t, proximos: e.target.value }))}
+              placeholder="O que o cliente deve fazer até o próximo encontro." /></div>
+          <div><label htmlFor="adm-nota" className="label">Nota interna (o cliente não vê)</label>
+            <textarea id="adm-nota" className="input resize-none" rows={2} maxLength={5000} value={texto.nota} onChange={e => setTexto(t => ({ ...t, nota: e.target.value }))} /></div>
+          {erro && <Aviso>{erro}</Aviso>}
           <div className="flex gap-3">
-            <button onClick={() => setAcao(null)} disabled={salvando} className="btn-secondary flex-1">
-              Voltar
-            </button>
-            <button onClick={handleCancelar} disabled={salvando} className="btn-danger flex-1">
-              {salvando ? 'Cancelando...' : 'Confirmar cancelamento'}
+            <button type="button" className="btn-secondary flex-1" onClick={() => setModo('ver')}>Voltar</button>
+            <button type="button" className="btn-primary flex flex-1 items-center justify-center gap-2" disabled={salvando}
+              onClick={async () => {
+                const ok = await executar(async () => {
+                  if (jaConcluido) await acoes.registrarResumo(ag.id, texto)
+                  else await acoes.concluir(ag.id, texto)
+                  if (texto.nota.trim() && ag.cliente_id) await notas.adicionar(texto.nota, ag.id)
+                })
+                if (ok) onFechar()
+              }}>
+              {salvando ? <Loader2 size={16} className="animate-spin" /> : <CheckCircle2 size={16} />} {jaConcluido ? 'Salvar resumo' : 'Concluir e enviar resumo'}
             </button>
           </div>
         </div>
@@ -361,412 +112,372 @@ function ModalAgendamentoAdmin({ agendamento, aberto, onFechar, onConfirmar, onC
     )
   }
 
-  if (acao === 'reagendar') {
-    return (
-      <ReagendarConsultoria
-        agendamento={agendamento}
-        aberto={aberto}
-        onFechar={() => setAcao(null)}
-        onConfirmar={onReagendar}
-      />
-    )
-  }
-
-  const config = STATUS_CONFIG[agendamento.status]
-
+  const ativo = STATUS_ATIVOS.includes(ag.status)
   return (
-    <Modal aberto={aberto} onFechar={onFechar} titulo="Detalhes do agendamento" tamanho="lg">
-      <div className="space-y-4">
-        <div className="flex items-center justify-between">
-          <span className={`px-4 py-2 rounded-full text-sm font-medium ${config.bg} ${config.cor} border ${config.border}`}>
-            {config.label}
-          </span>
+    <Modal aberto onFechar={onFechar} titulo="Consultoria" tamanho="lg">
+      <div className="space-y-5">
+        <div className="flex flex-wrap items-center gap-2"><ChipStatus status={ag.status} />{ag.reagendado_de && <Chip classe="bg-gray-100 text-gray-600">Reagendada</Chip>}</div>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <Campo rotulo="Cliente" valor={ag.nome} />
+          <Campo rotulo="WhatsApp" valor={ag.whatsapp ? <a className="text-marca underline" href={linkWhatsApp(ag.whatsapp)} target="_blank" rel="noopener noreferrer">{mascararTelefone(ag.whatsapp)}</a> : null} />
+          <Campo rotulo="Data" valor={<span className="capitalize">{formatarDataLonga(ag.data)}</span>} />
+          <Campo rotulo="Horário" valor={`${formatarHora(ag.horario)} · ${ag.duracao_minutos || 60} min`} />
+          <Campo rotulo="Objetivo" valor={ROTULO_OBJETIVO[ag.objetivo]} />
+          {ag.status === 'cancelado' && <Campo rotulo="Cancelada por" valor={ag.cancelado_por === 'cliente' ? 'Cliente' : 'Consultor'} />}
         </div>
+        {ag.observacoes && <Campo rotulo="Pedido do cliente" valor={<span className="whitespace-pre-line font-normal text-gray-700">{ag.observacoes}</span>} />}
+        {ag.motivo_cancelamento && <Aviso tipo="alerta">Motivo do cancelamento: {ag.motivo_cancelamento}</Aviso>}
+        {ag.resumo_cliente && <Campo rotulo="Resumo enviado ao cliente" valor={<span className="whitespace-pre-line font-normal text-gray-700">{ag.resumo_cliente}</span>} />}
+        {!ag.cliente_id && <Aviso tipo="info">Agendamento sem conta vinculada: a sala de vídeo e os avisos do app ficam indisponíveis. Use o WhatsApp.</Aviso>}
 
-        <div className="grid grid-cols-2 gap-4">
-          <div>
-            <p className="text-xs text-gray-500 mb-1">Cliente</p>
-            <p className="text-sm font-semibold text-gray-900">{agendamento.nome}</p>
-          </div>
-
-          <div>
-            <p className="text-xs text-gray-500 mb-1">WhatsApp</p>
-            <p className="text-sm text-gray-700">{agendamento.whatsapp || '—'}</p>
-          </div>
-
-          <div>
-            <p className="text-xs text-gray-500 mb-1">Data</p>
-            <p className="text-sm font-medium text-gray-900">{formatarData(agendamento.data)}</p>
-          </div>
-
-          <div>
-            <p className="text-xs text-gray-500 mb-1">Horário</p>
-            <p className="text-sm font-medium text-gray-900">{formatarHora(agendamento.horario)}</p>
-          </div>
-
-          <div className="col-span-2">
-            <p className="text-xs text-gray-500 mb-1">Objetivo</p>
-            <p className="text-sm text-gray-700">{OBJETIVOS[agendamento.objetivo] || '—'}</p>
-          </div>
-
-          {agendamento.observacoes && (
-            <div className="col-span-2">
-              <p className="text-xs text-gray-500 mb-1">Observações</p>
-              <p className="text-sm text-gray-700">{agendamento.observacoes}</p>
-            </div>
-          )}
-        </div>
-
-        {erro && (
-          <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-800">
-            {erro}
-          </div>
-        )}
+        {erro && <Aviso>{erro}</Aviso>}
 
         <div className="flex flex-wrap gap-2">
-          {agendamento.status === 'pendente' && (
-            <>
-              <button onClick={handleConfirmar} disabled={salvando} className="btn-primary flex-1">
-                <CheckCircle2 size={16} className="inline mr-2" />
-                Confirmar
-              </button>
-              <button onClick={() => setAcao('cancelar')} disabled={salvando} className="btn-danger flex-1">
-                <XCircle size={16} className="inline mr-2" />
-                Cancelar
-              </button>
-            </>
+          {ag.status === 'pendente' && <button type="button" className="btn-primary inline-flex items-center gap-2" disabled={salvando} onClick={() => executar(() => acoes.confirmar(ag.id))}><CheckCircle2 size={16} /> Confirmar</button>}
+          {['confirmado', 'em_andamento'].includes(ag.status) && ag.cliente_id && (
+            sala.podeEntrar
+              ? <button type="button" className="btn-primary inline-flex items-center gap-2" onClick={() => onAbrirSala(ag)}><Video size={16} /> {ag.status === 'em_andamento' ? 'Voltar à sala' : 'Abrir sala'}</button>
+              : <span className="self-center text-xs text-gray-500">{sala.motivo}</span>
           )}
-
-          {agendamento.status === 'confirmado' && (
-            <>
-              <button onClick={handleIniciar} disabled={salvando} className="btn-primary flex-1">
-                <Video size={16} className="inline mr-2" />
-                Iniciar consultoria
-              </button>
-              <button onClick={() => setAcao('reagendar')} disabled={salvando} className="btn-secondary">
-                Reagendar
-              </button>
-              <button onClick={() => setAcao('cancelar')} disabled={salvando} className="btn-secondary">
-                Cancelar
-              </button>
-            </>
-          )}
-
-          {agendamento.status === 'em_andamento' && (
-            <button onClick={handleFinalizar} disabled={salvando} className="btn-primary w-full">
-              <CheckCircle2 size={16} className="inline mr-2" />
-              Finalizar consultoria
-            </button>
-          )}
+          {['confirmado', 'em_andamento'].includes(ag.status) && <button type="button" className="btn-secondary inline-flex items-center gap-2" onClick={() => setModo('concluir')}><CheckCircle2 size={16} /> Concluir</button>}
+          {ag.status === 'concluido' && <button type="button" className="btn-secondary inline-flex items-center gap-2" onClick={() => setModo('concluir')}><StickyNote size={16} /> {ag.resumo_cliente ? 'Editar resumo' : 'Registrar resumo'}</button>}
+          {['pendente', 'confirmado'].includes(ag.status) && <button type="button" className="btn-secondary inline-flex items-center gap-2" onClick={() => setModo('reagendar')}><CalendarClock size={16} /> Reagendar</button>}
+          {ativo && <button type="button" className="inline-flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold text-red-700 hover:bg-red-50" onClick={() => setModo('cancelar')}><XCircle size={16} /> Cancelar</button>}
+          {ag.cliente_id && <button type="button" className="btn-secondary inline-flex items-center gap-2" onClick={() => navigate(`/admin/planos/criar?cliente=${ag.cliente_id}&agendamento=${ag.id}`)}><ClipboardList size={16} /> Criar plano</button>}
         </div>
+
+        {ag.cliente_id && (
+          <div className="border-t border-gray-100 pt-4">
+            <p className="text-sm font-semibold text-gray-900">Notas internas sobre o cliente</p>
+            <form className="mt-2 flex gap-2" onSubmit={async e => { e.preventDefault(); if (!texto.nota.trim()) return; if (await executar(() => notas.adicionar(texto.nota, ag.id))) setTexto(t => ({ ...t, nota: '' })) }}>
+              <input className="input flex-1" maxLength={5000} value={texto.nota} onChange={e => setTexto(t => ({ ...t, nota: e.target.value }))} placeholder="Anotação visível só para você" aria-label="Nova nota interna" />
+              <button type="submit" className="btn-secondary" disabled={salvando || !texto.nota.trim()}>Salvar</button>
+            </form>
+            {notas.carregando ? <Carregando /> : notas.notas.length > 0 && (
+              <ul className="mt-3 max-h-48 space-y-2 overflow-y-auto">
+                {notas.notas.map(n => <li key={n.id} className="rounded-xl bg-gray-50 p-2.5 text-sm text-gray-700"><span className="block text-[11px] text-gray-400">{formatarDataHora(n.criado_em)}</span><span className="whitespace-pre-line">{n.texto}</span></li>)}
+              </ul>
+            )}
+          </div>
+        )}
       </div>
     </Modal>
   )
 }
 
-function AbaDisponibilidade() {
-  const { disponibilidade, criarDisponibilidade, removerDisponibilidade } = useDisponibilidade()
-  const [modalAberto, setModalAberto] = useState(false)
-  const [form, setForm] = useState({ dia_semana: 1, hora_inicio: '09:00', hora_fim: '18:00' })
+// ── Novo agendamento pelo consultor (a partir de um interesse ou manual) ──
+function ModalNovoAgendamento({ interesse, onFechar, criar }) {
+  const [f, setF] = useState({
+    nome: interesse?.nome || '', whatsapp: interesse?.whatsapp || '', data: diaISO(1), horario: '10:00',
+    objetivo: 'organizacao_financeira', observacoes: '', duracao_minutos: 60,
+  })
   const [salvando, setSalvando] = useState(false)
   const [erro, setErro] = useState('')
-
-  async function handleSalvar() {
-    setSalvando(true)
-    setErro('')
+  async function salvar(e) {
+    e.preventDefault()
+    if (!f.nome.trim() || !f.data || !f.horario) return setErro('Informe nome, data e horário.')
+    setSalvando(true); setErro('')
     try {
-      await criarDisponibilidade({
-        dia_semana: parseInt(form.dia_semana),
-        hora_inicio: form.hora_inicio + ':00',
-        hora_fim: form.hora_fim + ':00',
-        ativo: true,
-      })
-      setModalAberto(false)
-      setForm({ dia_semana: 1, hora_inicio: '09:00', hora_fim: '18:00' })
-    } catch (err) {
-      setErro(traduzirErro(err))
-    } finally {
-      setSalvando(false)
-    }
+      await criar({ ...f, nome: f.nome.trim(), whatsapp: String(f.whatsapp).replace(/\D/g, '') || null, cliente_id: interesse?.usuario_id, interesse_id: interesse?.id })
+      onFechar()
+    } catch (err) { setErro(traduzirErro(err)) } finally { setSalvando(false) }
   }
+  return (
+    <Modal aberto onFechar={onFechar} titulo="Novo agendamento" tamanho="lg">
+      <form className="space-y-4" onSubmit={salvar}>
+        {interesse ? <Aviso tipo="info">A partir do interesse de <strong>{interesse.nome}</strong>. O cliente recebe a confirmação no app.</Aviso>
+          : <Aviso tipo="info">Sem conta vinculada, o atendimento é combinado pelo WhatsApp (sem sala no app).</Aviso>}
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div><label className="label" htmlFor="na-nome">Nome</label><input id="na-nome" className="input" maxLength={120} value={f.nome} onChange={e => setF({ ...f, nome: e.target.value })} /></div>
+          <div><label className="label" htmlFor="na-whats">WhatsApp</label><input id="na-whats" className="input" inputMode="numeric" value={mascararTelefone(f.whatsapp)} onChange={e => setF({ ...f, whatsapp: e.target.value })} /></div>
+          <div><label className="label" htmlFor="na-data">Data</label><input id="na-data" type="date" min={diaISO(0)} className="input" value={f.data} onChange={e => setF({ ...f, data: e.target.value })} /></div>
+          <div><label className="label" htmlFor="na-hora">Horário</label><input id="na-hora" type="time" step={900} className="input" value={f.horario} onChange={e => setF({ ...f, horario: e.target.value })} /></div>
+          <div><label className="label" htmlFor="na-obj">Objetivo</label>
+            <select id="na-obj" className="input" value={f.objetivo} onChange={e => setF({ ...f, objetivo: e.target.value })}>{OBJETIVOS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}</select></div>
+          <div><label className="label" htmlFor="na-dur">Duração</label>
+            <select id="na-dur" className="input" value={f.duracao_minutos} onChange={e => setF({ ...f, duracao_minutos: Number(e.target.value) })}>{[30, 45, 60, 90].map(m => <option key={m} value={m}>{m} minutos</option>)}</select></div>
+        </div>
+        <div><label className="label" htmlFor="na-obs">Observações</label><textarea id="na-obs" className="input resize-none" rows={2} maxLength={1000} value={f.observacoes} onChange={e => setF({ ...f, observacoes: e.target.value })} /></div>
+        {erro && <Aviso>{erro}</Aviso>}
+        <div className="flex gap-3">
+          <button type="button" className="btn-secondary flex-1" onClick={onFechar}>Cancelar</button>
+          <button type="submit" className="btn-primary flex-1" disabled={salvando}>{salvando ? 'Salvando...' : 'Agendar e confirmar'}</button>
+        </div>
+      </form>
+    </Modal>
+  )
+}
 
-  async function handleRemover(id) {
-    if (!confirm('Remover este horário?')) return
-    try {
-      await removerDisponibilidade(id)
-    } catch (err) {
-      alert(traduzirErro(err))
-    }
+// ── Abas ──────────────────────────────────────────────────────────────────
+function AbaAgenda({ ag, onAbrir, onNovo }) {
+  const [filtro, setFiltro] = useState('proximos')
+  const hoje = diaISO(0)
+  const agora = Date.now()
+  const lista = useMemo(() => {
+    const ativos = ag.agendamentos.filter(a => STATUS_ATIVOS.includes(a.status))
+    const futuro = a => (inicioAgendamento(a)?.getTime() || 0) + ((a.duracao_minutos || 60) + 60) * 60000 >= agora
+    if (filtro === 'pendentes') return ativos.filter(a => a.status === 'pendente' && futuro(a))
+    if (filtro === 'hoje') return ag.agendamentos.filter(a => a.data === hoje && a.status !== 'reagendado')
+    if (filtro === 'historico') return ag.agendamentos.filter(a => a.status !== 'reagendado' && (!STATUS_ATIVOS.includes(a.status) || !futuro(a))).reverse()
+    return ativos.filter(futuro)
+  }, [ag.agendamentos, filtro, hoje, agora])
+
+  const contagem = {
+    pendentes: ag.agendamentos.filter(a => a.status === 'pendente').length,
+    hoje: ag.agendamentos.filter(a => a.data === hoje && STATUS_ATIVOS.includes(a.status)).length,
+    confirmadas: ag.agendamentos.filter(a => a.status === 'confirmado' && a.data >= hoje).length,
+    concluidas: ag.agendamentos.filter(a => a.status === 'concluido').length,
   }
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <p className="text-sm text-gray-600">Configure os horários disponíveis para agendamento</p>
-        <button onClick={() => setModalAberto(true)} className="btn-primary flex items-center gap-2">
-          <Plus size={16} />
-          Adicionar horário
-        </button>
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {[['A confirmar', contagem.pendentes], ['Hoje', contagem.hoje], ['Confirmadas', contagem.confirmadas], ['Concluídas', contagem.concluidas]].map(([r, v]) => (
+          <div key={r} className="rounded-xl border border-gray-100 bg-white p-3"><p className="text-xs text-gray-500">{r}</p><p className="text-xl font-extrabold text-gray-900">{v}</p></div>
+        ))}
       </div>
-
-      {disponibilidade.length === 0 ? (
-        <div className="text-center py-8 text-gray-500">
-          <Clock size={48} className="mx-auto mb-3 text-gray-300" />
-          <p className="text-sm">Nenhum horário configurado</p>
-        </div>
-      ) : (
-        <div className="space-y-2">
-          {disponibilidade.map(d => (
-            <div key={d.id} className="flex items-center justify-between p-3 bg-gray-50 rounded-lg border border-gray-200">
-              <div>
-                <p className="text-sm font-medium text-gray-900">{DIAS_SEMANA[d.dia_semana]}</p>
-                <p className="text-xs text-gray-600">
-                  {formatarHora(d.hora_inicio)} às {formatarHora(d.hora_fim)}
-                </p>
-              </div>
-              <button
-                onClick={() => handleRemover(d.id)}
-                className="p-2 text-red-600 hover:bg-red-50 rounded-lg"
-              >
-                <Trash2 size={16} />
-              </button>
-            </div>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap gap-1.5">
+          {FILTROS.map(f => (
+            <button key={f.id} type="button" onClick={() => setFiltro(f.id)} aria-pressed={filtro === f.id}
+              className={`rounded-xl px-3 py-1.5 text-sm font-semibold ${filtro === f.id ? 'bg-marca text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'}`}>{f.label}</button>
           ))}
         </div>
+        <div className="flex gap-2">
+          <button type="button" className="btn-secondary inline-flex items-center gap-1.5" onClick={() => ag.recarregar()} aria-label="Atualizar agenda"><RefreshCw size={15} /></button>
+          <button type="button" className="btn-primary inline-flex items-center gap-1.5" onClick={onNovo}><CalendarPlus size={16} /> Novo</button>
+        </div>
+      </div>
+      {ag.erro && <Aviso>{ag.erro}</Aviso>}
+      {ag.carregando ? <Carregando /> : !lista.length ? <EstadoVazio icone={CalendarDays} titulo="Nada por aqui" texto="Nenhum agendamento neste filtro." /> : (
+        <ul className="space-y-2">
+          {lista.map(a => (
+            <li key={a.id}>
+              <button type="button" onClick={() => onAbrir(a)} className="flex w-full flex-wrap items-center gap-3 rounded-xl border border-gray-100 bg-white p-3 text-left transition-colors hover:border-marca/30">
+                <span className="w-20 shrink-0 text-sm"><span className="block font-bold text-gray-900">{formatarDataCurta(a.data).slice(0, 5)}</span><span className="text-gray-500">{formatarHora(a.horario)}</span></span>
+                <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold text-gray-900">{a.nome}</span><span className="block truncate text-xs text-gray-500">{ROTULO_OBJETIVO[a.objetivo] || 'Consultoria'}</span></span>
+                <ChipStatus status={a.status} />
+              </button>
+            </li>
+          ))}
+        </ul>
       )}
+    </div>
+  )
+}
 
-      {modalAberto && (
-        <Modal aberto={modalAberto} onFechar={() => setModalAberto(false)} titulo="Adicionar horário">
-          <div className="space-y-4">
-            <div>
-              <label className="label">Dia da semana</label>
-              <select
-                value={form.dia_semana}
-                onChange={(e) => setForm({ ...form, dia_semana: e.target.value })}
-                className="input"
-              >
-                {DIAS_SEMANA.map((dia, i) => (
-                  <option key={i} value={i}>{dia}</option>
-                ))}
-              </select>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="label">Horário início</label>
-                <input
-                  type="time"
-                  value={form.hora_inicio}
-                  onChange={(e) => setForm({ ...form, hora_inicio: e.target.value })}
-                  className="input"
-                />
-              </div>
-              <div>
-                <label className="label">Horário fim</label>
-                <input
-                  type="time"
-                  value={form.hora_fim}
-                  onChange={(e) => setForm({ ...form, hora_fim: e.target.value })}
-                  className="input"
-                />
-              </div>
-            </div>
-
-            {erro && (
-              <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-800">
-                {erro}
-              </div>
-            )}
-
-            <div className="flex gap-3">
-              <button onClick={() => setModalAberto(false)} disabled={salvando} className="btn-secondary flex-1">
-                Cancelar
-              </button>
-              <button onClick={handleSalvar} disabled={salvando} className="btn-primary flex-1">
-                {salvando ? 'Salvando...' : 'Salvar'}
-              </button>
-            </div>
-          </div>
-        </Modal>
+function AbaDisponibilidade() {
+  const { disponibilidade, carregando, erro, criarDisponibilidade, atualizarDisponibilidade, removerDisponibilidade } = useDisponibilidade()
+  const [f, setF] = useState({ dia_semana: 1, hora_inicio: '09:00', hora_fim: '18:00' })
+  const [msg, setMsg] = useState('')
+  async function add(e) {
+    e.preventDefault(); setMsg('')
+    if (f.hora_fim <= f.hora_inicio) return setMsg('O horário final precisa ser depois do inicial.')
+    try { await criarDisponibilidade({ dia_semana: Number(f.dia_semana), hora_inicio: f.hora_inicio, hora_fim: f.hora_fim, ativo: true }) } catch (err) { setMsg(traduzirErro(err)) }
+  }
+  const porDia = DIAS_SEMANA.map((nome, i) => ({ nome, itens: disponibilidade.filter(d => d.dia_semana === i) }))
+  return (
+    <div className="space-y-4">
+      <p className="text-sm text-gray-600">Janelas em que os clientes podem marcar atendimentos de 60 minutos (horário de Brasília, antecedência mínima de 2 horas).</p>
+      <form onSubmit={add} className="grid grid-cols-1 gap-2 rounded-xl bg-gray-50 p-3 sm:grid-cols-[1fr_1fr_1fr_auto] sm:items-end">
+        <div><label className="label" htmlFor="d-dia">Dia</label><select id="d-dia" className="input" value={f.dia_semana} onChange={e => setF({ ...f, dia_semana: e.target.value })}>{DIAS_SEMANA.map((d, i) => <option key={d} value={i}>{d}</option>)}</select></div>
+        <div><label className="label" htmlFor="d-ini">Início</label><input id="d-ini" type="time" className="input" value={f.hora_inicio} onChange={e => setF({ ...f, hora_inicio: e.target.value })} /></div>
+        <div><label className="label" htmlFor="d-fim">Fim</label><input id="d-fim" type="time" className="input" value={f.hora_fim} onChange={e => setF({ ...f, hora_fim: e.target.value })} /></div>
+        <button type="submit" className="btn-primary inline-flex items-center justify-center gap-1.5"><Plus size={16} /> Adicionar</button>
+      </form>
+      {(msg || erro) && <Aviso>{msg || erro}</Aviso>}
+      {carregando ? <Carregando /> : (
+        <ul className="divide-y divide-gray-100 rounded-xl border border-gray-100 bg-white">
+          {porDia.map(d => (
+            <li key={d.nome} className="flex flex-wrap items-center gap-2 px-4 py-3">
+              <span className="w-24 shrink-0 text-sm font-semibold text-gray-900">{d.nome}</span>
+              {d.itens.length ? d.itens.map(it => (
+                <span key={it.id} className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold ${it.ativo ? 'bg-marca-100 text-marca' : 'bg-gray-100 text-gray-400 line-through'}`}>
+                  <button type="button" title={it.ativo ? 'Pausar' : 'Reativar'} onClick={() => atualizarDisponibilidade(it.id, { ativo: !it.ativo }).catch(err => setMsg(traduzirErro(err)))}>{formatarHora(it.hora_inicio)}–{formatarHora(it.hora_fim)}</button>
+                  <button type="button" aria-label="Remover janela" onClick={() => { if (window.confirm('Remover esta janela?')) removerDisponibilidade(it.id).catch(err => setMsg(traduzirErro(err))) }}><Trash2 size={12} /></button>
+                </span>
+              )) : <span className="text-xs text-gray-400">Sem atendimento</span>}
+            </li>
+          ))}
+        </ul>
       )}
     </div>
   )
 }
 
 function AbaBloqueios() {
-  const { bloqueios, criarBloqueio, removerBloqueio } = useBloqueios()
-  const [modalAberto, setModalAberto] = useState(false)
-  const [form, setForm] = useState({
-    data_inicio: '',
-    data_fim: '',
-    hora_inicio: '',
-    hora_fim: '',
-    motivo: '',
-  })
-  const [salvando, setSalvando] = useState(false)
-  const [erro, setErro] = useState('')
-
-  async function handleSalvar() {
-    if (!form.data_inicio || !form.data_fim) {
-      setErro('Informe o período')
-      return
-    }
-
-    setSalvando(true)
-    setErro('')
+  const { bloqueios, carregando, erro, criarBloqueio, removerBloqueio } = useBloqueios()
+  const [f, setF] = useState({ data_inicio: diaISO(1), data_fim: diaISO(1), hora_inicio: '', hora_fim: '', motivo: '' })
+  const [msg, setMsg] = useState('')
+  async function add(e) {
+    e.preventDefault(); setMsg('')
+    if (f.data_fim < f.data_inicio) return setMsg('A data final precisa ser igual ou depois da inicial.')
+    if (!!f.hora_inicio !== !!f.hora_fim || (f.hora_inicio && f.hora_fim <= f.hora_inicio)) return setMsg('Informe os dois horários (fim depois do início) ou deixe ambos vazios para o dia inteiro.')
     try {
-      await criarBloqueio({
-        data_inicio: form.data_inicio,
-        data_fim: form.data_fim,
-        hora_inicio: form.hora_inicio ? form.hora_inicio + ':00' : null,
-        hora_fim: form.hora_fim ? form.hora_fim + ':00' : null,
-        motivo: form.motivo.trim() || null,
-      })
-      setModalAberto(false)
-      setForm({ data_inicio: '', data_fim: '', hora_inicio: '', hora_fim: '', motivo: '' })
-    } catch (err) {
-      setErro(traduzirErro(err))
-    } finally {
-      setSalvando(false)
-    }
+      await criarBloqueio({ data_inicio: f.data_inicio, data_fim: f.data_fim, hora_inicio: f.hora_inicio || null, hora_fim: f.hora_fim || null, motivo: f.motivo.trim() || null })
+      setF(v => ({ ...v, motivo: '' }))
+    } catch (err) { setMsg(traduzirErro(err)) }
   }
-
-  async function handleRemover(id) {
-    if (!confirm('Remover este bloqueio?')) return
-    try {
-      await removerBloqueio(id)
-    } catch (err) {
-      alert(traduzirErro(err))
-    }
-  }
-
+  const futuros = bloqueios.filter(b => b.data_fim >= diaISO(0))
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <p className="text-sm text-gray-600">Bloqueie períodos indisponíveis (férias, feriados)</p>
-        <button onClick={() => setModalAberto(true)} className="btn-primary flex items-center gap-2">
-          <Plus size={16} />
-          Adicionar bloqueio
-        </button>
-      </div>
-
-      {bloqueios.length === 0 ? (
-        <div className="text-center py-8 text-gray-500">
-          <Settings size={48} className="mx-auto mb-3 text-gray-300" />
-          <p className="text-sm">Nenhum bloqueio configurado</p>
-        </div>
-      ) : (
-        <div className="space-y-2">
-          {bloqueios.map(b => (
-            <div key={b.id} className="flex items-center justify-between p-3 bg-gray-50 rounded-lg border border-gray-200">
-              <div>
-                <p className="text-sm font-medium text-gray-900">
-                  {formatarData(b.data_inicio)} até {formatarData(b.data_fim)}
-                </p>
-                {b.hora_inicio && b.hora_fim && (
-                  <p className="text-xs text-gray-600">
-                    {formatarHora(b.hora_inicio)} às {formatarHora(b.hora_fim)}
-                  </p>
-                )}
-                {b.motivo && (
-                  <p className="text-xs text-gray-500 mt-1">{b.motivo}</p>
-                )}
+      <p className="text-sm text-gray-600">Férias, feriados e compromissos. Horários bloqueados somem da agenda dos clientes.</p>
+      <form onSubmit={add} className="grid grid-cols-1 gap-2 rounded-xl bg-gray-50 p-3 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1fr_1fr_1.4fr_auto] lg:items-end">
+        <div><label className="label" htmlFor="b-di">De</label><input id="b-di" type="date" className="input" value={f.data_inicio} onChange={e => setF({ ...f, data_inicio: e.target.value })} /></div>
+        <div><label className="label" htmlFor="b-df">Até</label><input id="b-df" type="date" className="input" value={f.data_fim} onChange={e => setF({ ...f, data_fim: e.target.value })} /></div>
+        <div><label className="label" htmlFor="b-hi">Das (opcional)</label><input id="b-hi" type="time" className="input" value={f.hora_inicio} onChange={e => setF({ ...f, hora_inicio: e.target.value })} /></div>
+        <div><label className="label" htmlFor="b-hf">Às (opcional)</label><input id="b-hf" type="time" className="input" value={f.hora_fim} onChange={e => setF({ ...f, hora_fim: e.target.value })} /></div>
+        <div><label className="label" htmlFor="b-m">Motivo</label><input id="b-m" className="input" maxLength={200} value={f.motivo} onChange={e => setF({ ...f, motivo: e.target.value })} placeholder="Ex.: feriado" /></div>
+        <button type="submit" className="btn-primary inline-flex items-center justify-center gap-1.5"><Plus size={16} /> Bloquear</button>
+      </form>
+      {(msg || erro) && <Aviso>{msg || erro}</Aviso>}
+      {carregando ? <Carregando /> : !futuros.length ? <EstadoVazio icone={CalendarClock} titulo="Nenhum bloqueio futuro" /> : (
+        <ul className="divide-y divide-gray-100 rounded-xl border border-gray-100 bg-white">
+          {futuros.map(b => (
+            <li key={b.id} className="flex items-center justify-between gap-3 px-4 py-3">
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-gray-900">{formatarDataCurta(b.data_inicio)}{b.data_fim !== b.data_inicio ? ` a ${formatarDataCurta(b.data_fim)}` : ''}</p>
+                <p className="text-xs text-gray-500">{b.hora_inicio ? `${formatarHora(b.hora_inicio)} às ${formatarHora(b.hora_fim)}` : 'Dia inteiro'}{b.motivo ? ` · ${b.motivo}` : ''}</p>
               </div>
-              <button
-                onClick={() => handleRemover(b.id)}
-                className="p-2 text-red-600 hover:bg-red-50 rounded-lg"
-              >
-                <Trash2 size={16} />
-              </button>
-            </div>
+              <button type="button" className="touch-target rounded-lg text-red-600 hover:bg-red-50" aria-label="Remover bloqueio" onClick={() => { if (window.confirm('Remover este bloqueio?')) removerBloqueio(b.id).catch(err => setMsg(traduzirErro(err))) }}><Trash2 size={16} /></button>
+            </li>
           ))}
-        </div>
-      )}
-
-      {modalAberto && (
-        <Modal aberto={modalAberto} onFechar={() => setModalAberto(false)} titulo="Adicionar bloqueio">
-          <div className="space-y-4">
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="label">Data início</label>
-                <input
-                  type="date"
-                  value={form.data_inicio}
-                  onChange={(e) => setForm({ ...form, data_inicio: e.target.value })}
-                  className="input"
-                />
-              </div>
-              <div>
-                <label className="label">Data fim</label>
-                <input
-                  type="date"
-                  value={form.data_fim}
-                  onChange={(e) => setForm({ ...form, data_fim: e.target.value })}
-                  className="input"
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="label">Horário início (opcional)</label>
-                <input
-                  type="time"
-                  value={form.hora_inicio}
-                  onChange={(e) => setForm({ ...form, hora_inicio: e.target.value })}
-                  className="input"
-                />
-              </div>
-              <div>
-                <label className="label">Horário fim (opcional)</label>
-                <input
-                  type="time"
-                  value={form.hora_fim}
-                  onChange={(e) => setForm({ ...form, hora_fim: e.target.value })}
-                  className="input"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="label">Motivo (opcional)</label>
-              <input
-                type="text"
-                value={form.motivo}
-                onChange={(e) => setForm({ ...form, motivo: e.target.value })}
-                className="input"
-                placeholder="Ex.: Férias, feriado..."
-              />
-            </div>
-
-            {erro && (
-              <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-800">
-                {erro}
-              </div>
-            )}
-
-            <div className="flex gap-3">
-              <button onClick={() => setModalAberto(false)} disabled={salvando} className="btn-secondary flex-1">
-                Cancelar
-              </button>
-              <button onClick={handleSalvar} disabled={salvando} className="btn-primary flex-1">
-                {salvando ? 'Salvando...' : 'Salvar'}
-              </button>
-            </div>
-          </div>
-        </Modal>
+        </ul>
       )}
     </div>
   )
 }
 
-function formatarData(data) {
-  if (!data) return ''
-  const [ano, mes, dia] = data.split('-')
-  return `${dia}/${mes}/${ano}`
+function AbaPlanos() {
+  const navigate = useNavigate()
+  const gestao = useGestaoPlanos()
+  const [planos, setPlanos] = useState([])
+  const [nomes, setNomes] = useState({})
+  const [carregando, setCarregando] = useState(true)
+  const [erro, setErro] = useState('')
+
+  async function carregar() {
+    setCarregando(true); setErro('')
+    try {
+      const lista = await gestao.listar()
+      setPlanos(lista)
+      const ids = [...new Set(lista.map(p => p.cliente_id))]
+      if (ids.length) {
+        const { data } = await supabase.from('perfis').select('id, nome').in('id', ids)
+        setNomes(Object.fromEntries((data || []).map(p => [p.id, p.nome])))
+      }
+    } catch (e) { setErro(traduzirErro(e)) } finally { setCarregando(false) }
+  }
+  useEffect(() => { carregar() }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function acao(fn) { setErro(''); try { await fn(); await carregar() } catch (e) { setErro(traduzirErro(e)) } }
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm text-gray-600">Planos personalizados publicados para os clientes. Cada cliente tem um plano ativo por vez.</p>
+        <button type="button" className="btn-primary inline-flex items-center gap-1.5" onClick={() => navigate('/admin/planos/criar')}><Plus size={16} /> Novo plano</button>
+      </div>
+      {erro && <Aviso>{erro}</Aviso>}
+      {carregando ? <Carregando /> : !planos.length ? <EstadoVazio icone={ClipboardList} titulo="Nenhum plano criado" texto="Crie um plano a partir de uma consultoria concluída." /> : (
+        <ul className="space-y-2">
+          {planos.map(p => {
+            const st = STATUS_PLANO[p.status] || STATUS_PLANO.rascunho
+            const tarefas = (p.plano_objetivos || []).filter(o => o.tipo === 'tarefa')
+            return (
+              <li key={p.id} className="rounded-xl border border-gray-100 bg-white p-4">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-gray-900">{p.titulo}</p>
+                    <p className="text-xs text-gray-500">{nomes[p.cliente_id] || 'Cliente'} · {(p.plano_objetivos || []).length} objetivos · {tarefas.filter(t => t.concluido_em).length}/{tarefas.length} tarefas concluídas</p>
+                  </div>
+                  <Chip classe={st.classe}>{st.label}</Chip>
+                </div>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <Link to={rotaEditarPlano(p.id)} className="btn-secondary">Editar</Link>
+                  {p.status === 'rascunho' && <button type="button" className="btn-primary" onClick={() => acao(() => gestao.publicar(p.id))}>Publicar</button>}
+                  {p.status === 'ativo' && <button type="button" className="btn-secondary" onClick={() => acao(() => gestao.alterarStatus(p.id, 'concluido'))}>Marcar concluído</button>}
+                  {p.status === 'rascunho' && <button type="button" className="rounded-xl px-3 py-2 text-sm font-semibold text-red-700 hover:bg-red-50" onClick={() => { if (window.confirm('Excluir este rascunho?')) acao(() => gestao.excluirRascunho(p.id)) }}>Excluir</button>}
+                </div>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+    </div>
+  )
 }
 
-function formatarHora(hora) {
-  if (!hora) return ''
-  return hora.substring(0, 5)
+// ── Página ────────────────────────────────────────────────────────────────
+export default function AdminAgenda({ interesseParaAgendar = null, onConsumido }) {
+  const { ehAdmin } = useAuth()
+  const { pathname } = useLocation()
+  const paginaPropria = pathname === '/admin/agenda'
+  const ag = useAgendamentos({ todos: true })
+  const avisos = useNotificacoesConsultoria()
+  const [aba, setAba] = useState('agenda')
+  const [abertoId, setAbertoId] = useState(null)
+  const [novo, setNovo] = useState(null) // { interesse } | null
+  const [esperaPara, setEsperaPara] = useState(null)
+  const [chamada, setChamada] = useState(null)
+  const [modoInicial, setModoInicial] = useState('ver')
+
+  useEffect(() => {
+    if (interesseParaAgendar) { setAba('agenda'); setNovo({ interesse: interesseParaAgendar }); onConsumido?.() }
+  }, [interesseParaAgendar]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (!ehAdmin) return <div className="card"><p className="text-sm text-red-700">Acesso restrito ao consultor.</p></div>
+
+  const aberto = ag.agendamentos.find(a => a.id === abertoId) || null
+  const acoes = { confirmar: ag.confirmar, cancelar: ag.cancelar, reagendar: ag.reagendar, concluir: ag.concluir, registrarResumo: ag.registrarResumo }
+
+  return (
+    <div className={`w-full min-w-0 space-y-4 text-gray-900 ${paginaPropria ? 'mx-auto max-w-6xl p-4 pb-10 sm:p-6' : ''}`}>
+      {paginaPropria && <Link to="/admin" className="inline-flex items-center gap-2 rounded-xl px-2 py-1.5 text-sm font-semibold text-gray-700 hover:bg-gray-100"><ArrowLeft size={17} /> Central administrativa</Link>}
+      <section className={`${painel} overflow-hidden`}>
+        <div className="p-5 sm:p-6">
+          <TituloSecao icone={MessageCircle} titulo="Almeida Consultoria" descricao="Agenda, salas de vídeo, planos financeiros e avisos dos clientes." />
+        </div>
+        <nav className="flex gap-1 overflow-x-auto border-t border-gray-100 px-3 py-2" aria-label="Seções da consultoria">
+          {ABAS.map(({ id, label, icone: Icone }) => (
+            <button key={id} type="button" onClick={() => setAba(id)} aria-current={aba === id ? 'page' : undefined}
+              className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3 py-2 text-sm font-semibold ${aba === id ? 'bg-marca-100 text-marca' : 'text-gray-600 hover:bg-gray-50'}`}>
+              <Icone size={16} /> {label}{id === 'avisos' && avisos.naoLidas > 0 && <span className="rounded-full bg-marca px-1.5 text-[11px] text-white">{avisos.naoLidas}</span>}
+            </button>
+          ))}
+        </nav>
+      </section>
+
+      <section className={`${painel} p-4 sm:p-5`}>
+        {aba === 'agenda' && <AbaAgenda ag={ag} onAbrir={a => setAbertoId(a.id)} onNovo={() => setNovo({ interesse: null })} />}
+        {aba === 'planos' && <AbaPlanos />}
+        {aba === 'disponibilidade' && <AbaDisponibilidade />}
+        {aba === 'bloqueios' && <AbaBloqueios />}
+        {aba === 'avisos' && (
+          <div className="space-y-2">
+            {avisos.naoLidas > 0 && <div className="flex justify-end"><button type="button" className="btn-secondary" onClick={() => avisos.marcarLidas()}>Marcar todos como lidos</button></div>}
+            <ListaNotificacoes notificacoes={avisos.notificacoes} onMarcarLidas={avisos.marcarLidas}
+              onAbrir={n => { if (n.agendamento_id) { setAba('agenda'); setAbertoId(n.agendamento_id) } else if (n.plano_id) setAba('planos') }} />
+          </div>
+        )}
+      </section>
+
+      {aberto && !esperaPara && !chamada && (
+        <ModalAgendamento key={aberto.id + aberto.status} ag={aberto} acoes={acoes} modoInicial={modoInicial}
+          onFechar={() => { setAbertoId(null); setModoInicial('ver') }}
+          onAbrirSala={a => { setAbertoId(null); setEsperaPara(a) }} />
+      )}
+      {novo && <ModalNovoAgendamento interesse={novo.interesse} onFechar={() => setNovo(null)} criar={ag.criarComoConsultor} />}
+      {esperaPara && (
+        <SalaEspera agendamento={esperaPara} aberto ehConsultor onFechar={() => setEsperaPara(null)}
+          antesDeEntrar={() => (esperaPara.status === 'confirmado' ? ag.iniciar(esperaPara.id) : null)}
+          onEntrar={sala => { setChamada({ agendamento: esperaPara, sala }); setEsperaPara(null) }} />
+      )}
+      {chamada && (
+        <VideoConsultoria agendamento={chamada.agendamento} sala={chamada.sala} ehConsultor
+          onSair={() => setChamada(null)}
+          onConcluir={() => { setModoInicial('concluir'); setAbertoId(chamada.agendamento.id); setChamada(null) }} />
+      )}
+    </div>
+  )
 }
