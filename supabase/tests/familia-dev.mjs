@@ -372,5 +372,21 @@ ok('avisos pendentes de ex-integrante são cancelados, não enviados', r.rows.ev
 r = await como(null, `SELECT count(*) FROM public.af_familia_mesadas`)
 ok('anônimo sem acesso', !!r.erro)
 
+console.log('\n# rollback e reaplicação')
+try { await db.exec(ler('rollback/202612060000_rollback_familia_DEV.sql')); ok('rollback aplica sem erro', true) }
+catch (e) { await db.exec('ROLLBACK').catch(() => {}); ok('rollback aplica sem erro', false, `→ ${e.message.split('\n')[0]}`) }
+r = await db.query(`SELECT count(*)::int n FROM pg_proc WHERE proname IN ('af_familia_modelo_definir','af_familia_quitar_acerto','af_familia_pagar_acerto','af_familia_mesada_pagar','af_familia_notif_reservar','af_familia_rendas_listar','af_familia_notif_evento')`)
+ok('rollback remove as RPCs e gatilhos novos', r.rows[0].n === 0)
+r = await db.query(`SELECT (SELECT count(*)::int FROM public.af_familia_compras) c, (SELECT count(*)::int FROM public.af_familia_acertos) a, (SELECT count(*)::int FROM public.family_goals) g`)
+ok('rollback preserva os dados', r.rows[0].a > 0 && r.rows[0].g > 0, JSON.stringify(r.rows[0]))
+r = await como(A, `SELECT public.af_familia_fin_config($1) c`, [G])
+ok('configuração volta ao formato anterior e continua funcionando', !r.erro && !('modelo_financeiro' in (um(r) || {})) && um(r)?.papel === 'admin', r.erro || '')
+await db.exec(`INSERT INTO public.despesas (id, usuario_id, descricao, valor, data) VALUES ('00000000-0000-4000-8000-0000000000d2','${A}','Pós-rollback',10,'2026-12-03')`)
+r = await como(A, `SELECT public.af_familia_compartilhar($1, 'despesa', '00000000-0000-4000-8000-0000000000d2')`, [G])
+ok('compartilhamento Pessoal → Família intacto após o rollback', !r.erro, r.erro || '')
+for (const arq of NOVAS) await aplicar(arq, `reaplicar ${arq} após rollback`)
+r = await como(A, `SELECT public.af_familia_fin_config($1) c`, [G])
+ok('reaplicação recupera o modelo financeiro gravado (parcial)', !r.erro && um(r)?.modelo_financeiro === 'parcial', r.erro || JSON.stringify(um(r)))
+
 console.log(falhas === 0 ? `\nOK — ${total} verificações aprovadas` : `\n${falhas} FALHA(S) de ${total}`)
 if (falhas) process.exitCode = 1
