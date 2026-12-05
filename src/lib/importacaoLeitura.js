@@ -1569,8 +1569,8 @@ const TIPOS_ATIVO = [
 // Categoria correspondente na estrutura atual de investimentos.
 const CATEGORIA_POR_TIPO = {
   tesouro: 'tesouro', cdb: 'cdb', lci: 'lci', lca: 'lca', fii: 'fii', fundo: 'fundo',
-  etf: 'etf', acoes: 'acoes', bdr: 'acoes', previdencia: 'previdencia',
-  rdb: 'outro', cri: 'outro', cra: 'outro', debenture: 'outro', poupanca: 'outro',
+  etf: 'etf', acoes: 'acoes', bdr: 'bdr', previdencia: 'previdencia',
+  rdb: 'rdb', cri: 'cri', cra: 'cra', debenture: 'debenture', poupanca: 'poupanca',
 }
 
 const RE_TICKER = /\b([A-Z]{4}(?:3[2-5]|11|[3-8]))\b/
@@ -1630,7 +1630,6 @@ export function extrairPosicoesInvestimento(linhas) {
       avisos.push('Vários valores na linha: confira qual é o valor atual')
     }
     if (valorAplicado == null) avisos.push('Valor aplicado não consta no documento')
-    if (CATEGORIA_POR_TIPO[tipo[0]] === 'outro') avisos.push(`${tipo[1]} será registrado na categoria Outros`)
     if (/ ou /.test(tipo[1])) { confianca = 'baixa'; avisos.push('Confirme se o ativo é FII, ETF ou unit') }
 
     posicoes.push({

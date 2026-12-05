@@ -30,6 +30,14 @@ export const CATEGORIAS_INVESTIMENTO = [
   { v: 'etf', t: 'ETFs' },
   { v: 'fundo', t: 'Fundos de Investimento' },
   { v: 'previdencia', t: 'Previdência Privada' },
+  // Acrescentadas no relançamento (categoria é texto validado no app; as
+  // existentes não mudam).
+  { v: 'rdb', t: 'RDB' },
+  { v: 'cri', t: 'CRI' },
+  { v: 'cra', t: 'CRA' },
+  { v: 'debenture', t: 'Debêntures' },
+  { v: 'poupanca', t: 'Poupança' },
+  { v: 'bdr', t: 'BDRs' },
   { v: 'outro', t: 'Outros' },
 ]
 

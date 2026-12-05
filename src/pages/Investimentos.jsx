@@ -106,7 +106,7 @@ function FormInvestimento({ inicial, onSalvar, onCancelar, salvando }) {
   })
 
   // Categorias com quantidade/preço (renda variável)
-  const usaQtd = ['acoes', 'fii', 'etf', 'fundo'].includes(form.categoria)
+  const usaQtd = ['acoes', 'fii', 'etf', 'fundo', 'bdr'].includes(form.categoria)
 
   function handleSubmit(e) {
 

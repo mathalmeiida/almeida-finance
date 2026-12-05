@@ -1,7 +1,7 @@
 import {createClient} from 'npm:@supabase/supabase-js@2.49.4'
 import webpush from 'npm:web-push@3.6.7'
 import {timingSafeEqual} from 'node:crypto'
-import {montarNotificacao} from './mensagem.js'
+import {montarNotificacao,montarAvisoTeste} from './mensagem.js'
 import {limiteDaManha} from './limite.js'
 const encoder = new TextEncoder()
 function autorizado(req:Request){
@@ -39,6 +39,21 @@ Deno.serve(async req=>{
  }catch(e:any){falhas++;if([404,410].includes(e?.statusCode)){status='expirado';await db.from('push_subscriptions').update({ativo:false,af_diario:false}).eq('id',r.sub_id)} }
  finally{await db.from('af_push_diario_log').update({status}).eq('usuario_id',r.uid).eq('dia',r.dia).eq('periodo',r.periodo)}
  }))
- return Response.json({reservados:rows.length,enviados,falhas})
+ // Avisos do período experimental (7, 3 e 1 dia). A RPC reserva cada marco
+ // uma única vez por usuário (sem duplicar) e só devolve aparelhos ativos com
+ // as notificações do app ligadas. Sem a migration, a etapa é ignorada.
+ let avisosTeste=0
+ const {data:avisos,error:erroAvisos}=await db.rpc('af_trial_avisos_reservar')
+ if(!erroAvisos) for(const a of (avisos||[])){
+ try{
+ const {data:s}=await db.from('push_subscriptions').select('ativo,af_diario,subscription').eq('id',a.sub_id).eq('usuario_id',a.uid).maybeSingle()
+ if(!s?.ativo||!s.af_diario||!endpointSeguro(s.subscription))continue
+ const payload=montarAvisoTeste({marco:a.marco,primeiroNome:a.primeiro_nome})
+ if(!payload)continue
+ await webpush.sendNotification(s.subscription,JSON.stringify(payload),{TTL:43200,urgency:'normal',timeout:8000})
+ avisosTeste++
+ }catch(e:any){if([404,410].includes(e?.statusCode))await db.from('push_subscriptions').update({ativo:false,af_diario:false}).eq('id',a.sub_id)}
+ }
+ return Response.json({reservados:rows.length,enviados,falhas,avisosTeste})
  }catch{return Response.json({erro:'Falha no processamento. Confira configuração e migrations.'},{status:500})}
 })

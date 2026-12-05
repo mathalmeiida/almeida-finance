@@ -33,6 +33,9 @@ DROP FUNCTION IF EXISTS public.af_admin_campanha(boolean, integer);
 DROP FUNCTION IF EXISTS public.af_ambiente_identidade(text, uuid);
 DROP FUNCTION IF EXISTS public.af_ambiente_definir_foto(text, uuid, text);
 DROP FUNCTION IF EXISTS public.af_ambiente_papel_pasta(text);
+DROP FUNCTION IF EXISTS public.af_trial_avisos_reservar();
+DROP FUNCTION IF EXISTS public.af_importacao_posicoes_desfazer(uuid);
+-- Histórico de posições e colunas do CRM são preservados (ver bloco opcional).
 
 -- Versões anteriores restauradas.
 CREATE OR REPLACE FUNCTION public.prevenir_escalacao_privilegios()
@@ -68,3 +71,5 @@ NOTIFY pgrst, 'reload schema';
 -- ALTER TABLE public.family_groups DROP CONSTRAINT IF EXISTS family_groups_foto_caminho_check, DROP COLUMN IF EXISTS foto_caminho;
 -- ALTER TABLE public.af_empresas DROP CONSTRAINT IF EXISTS af_empresas_logo_caminho_check, DROP COLUMN IF EXISTS logo_caminho;
 -- DROP TABLE IF EXISTS public.af_trial_registros; DROP TABLE IF EXISTS public.af_campanhas;
+-- DROP TABLE IF EXISTS public.af_importacao_posicoes;
+-- ALTER TABLE public.consultoria_interesses DROP COLUMN IF EXISTS ultimo_contato_em, DROP COLUMN IF EXISTS proximo_contato;

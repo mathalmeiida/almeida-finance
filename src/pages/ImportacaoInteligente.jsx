@@ -566,6 +566,11 @@ export default function ImportacaoInteligente({
         setEtapa('posicoes')
         return
       }
+      // Documento misto: movimentações primeiro; as posições ficam para uma
+      // conferência separada depois (valor atual absoluto, sem somar de novo).
+      setPosicoesLidas(dados.posicoes?.length
+        ? { posicoes: dados.posicoes, instituicao: dados.instituicao || null, nome: file.name, pendente: true }
+        : null)
 
       if (!dados.transacoes?.length) {
         throw new Error('Nenhum lançamento válido encontrado.')
@@ -1183,6 +1188,7 @@ export default function ImportacaoInteligente({
     setContextoConfirmado(false)
     setPendenteSenha(null)
     setSenhaPdf('')
+    setPosicoesLidas(null)
   }
 
   // CADASTRO DE CARTÃO (inline na importação)
@@ -2360,6 +2366,19 @@ export default function ImportacaoInteligente({
             </div>
           </div>
         </div>
+      )}
+
+      {/* Documento misto: aviso na prévia e conferência das posições depois */}
+      {(etapa === 'previa' || etapa === 'concluido') && posicoesLidas?.pendente && (
+        <section className="card mx-auto max-w-2xl flex flex-wrap items-center justify-between gap-3" data-testid="posicoes-pendentes">
+          <p className="text-sm text-gray-600 min-w-0 flex-1">
+            Este documento também traz {posicoesLidas.posicoes.length} posição(ões) de investimento.
+            {etapa === 'previa' ? ' Salve primeiro as movimentações; depois confira as posições separadamente.' : ' Confira agora para atualizar o valor atual, sem somar as movimentações de novo.'}
+          </p>
+          {etapa === 'concluido' && (
+            <button type="button" className="btn-primary" onClick={() => { setPosicoesLidas(p => ({ ...p, pendente: false })); setEtapa('posicoes') }}>Conferir posições</button>
+          )}
+        </section>
       )}
 
       {/* ETAPA 3 — RESULTADO */}

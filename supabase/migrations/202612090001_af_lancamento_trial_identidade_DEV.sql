@@ -391,6 +391,121 @@ GRANT EXECUTE ON FUNCTION public.af_trial_meu_status(), public.af_trial_marcar_a
   public.af_admin_campanha(boolean, integer), public.af_admin_atribuir_plano(uuid, text),
   public.af_ambiente_identidade(text, uuid), public.af_ambiente_definir_foto(text, uuid, text) TO authenticated;
 
+-- ── 6b. Push de vencimento do teste (7, 3 e 1 dia) ─────────────────────────
+-- Chamada só pela Edge Function push-notificacoes (service_role). Reserva o
+-- marco em trial_avisos (chave push_N) antes de devolver: nunca envia duas
+-- vezes o mesmo aviso. Só aparelhos ativos com notificações do app ligadas.
+CREATE OR REPLACE FUNCTION public.af_trial_avisos_reservar()
+RETURNS TABLE (uid uuid, sub_id uuid, marco integer, primeiro_nome text)
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE p record; v_marco integer; v_dias integer;
+BEGIN
+  PERFORM set_config('af.servidor_plano', '1', true);
+  FOR p IN SELECT id, nome, trial_fim, trial_avisos FROM public.perfis
+            WHERE trial_status = 'ativo' AND trial_fim > now() AND trial_fim <= now() + interval '7 days' AND ativo IS TRUE
+            FOR UPDATE SKIP LOCKED
+  LOOP
+    v_dias := ceil(extract(epoch FROM (p.trial_fim - now())) / 86400)::int;
+    v_marco := CASE WHEN v_dias <= 1 THEN 1 WHEN v_dias <= 3 THEN 3 ELSE 7 END;
+    IF coalesce(p.trial_avisos, '{}'::jsonb) ? ('push_' || v_marco) THEN CONTINUE; END IF;
+    UPDATE public.perfis SET trial_avisos = coalesce(trial_avisos, '{}'::jsonb) || jsonb_build_object('push_' || v_marco, now()) WHERE id = p.id;
+    RETURN QUERY SELECT p.id, s.id, v_marco, split_part(coalesce(p.nome, ''), ' ', 1)
+      FROM public.push_subscriptions s WHERE s.usuario_id = p.id AND s.ativo IS TRUE AND s.af_diario IS TRUE;
+  END LOOP;
+  PERFORM set_config('af.servidor_plano', '', true);
+END $$;
+REVOKE ALL ON FUNCTION public.af_trial_avisos_reservar() FROM PUBLIC, anon, authenticated;
+DO $$ BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'service_role') THEN
+    GRANT EXECUTE ON FUNCTION public.af_trial_avisos_reservar() TO service_role;
+  END IF;
+END $$;
+
+-- ── 6c. Mini CRM: último e próximo contato do interessado ───────────────────
+-- Atualização continua restrita ao admin (policy "Interesses: atualizar").
+DO $$ BEGIN
+  IF to_regclass('public.consultoria_interesses') IS NOT NULL THEN
+    ALTER TABLE public.consultoria_interesses
+      ADD COLUMN IF NOT EXISTS ultimo_contato_em timestamptz,
+      ADD COLUMN IF NOT EXISTS proximo_contato date;
+  END IF;
+END $$;
+
+-- ── 6d. Histórico das importações de posições de investimento ───────────────
+-- Uma linha por investimento atualizado/cadastrado a partir de uma posição
+-- consolidada, ligada a public.importacoes do mesmo usuário. Permite desfazer
+-- depois, somente sem conflito (valor atual ainda igual ao importado).
+DO $$ BEGIN
+  IF to_regclass('public.importacoes') IS NOT NULL THEN
+    CREATE TABLE IF NOT EXISTS public.af_importacao_posicoes (
+      id              uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+      importacao_id   uuid NOT NULL,
+      usuario_id      uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+      investimento_id uuid NOT NULL,
+      acao            text NOT NULL CHECK (acao IN ('atualizado', 'criado')),
+      valor_anterior  numeric(14,2),
+      valor_novo      numeric(14,2) NOT NULL CHECK (valor_novo >= 0),
+      desfeito_em     timestamptz,
+      criado_em       timestamptz NOT NULL DEFAULT now(),
+      CONSTRAINT af_importacao_posicoes_imp_fk FOREIGN KEY (importacao_id, usuario_id)
+        REFERENCES public.importacoes (id, usuario_id) ON DELETE CASCADE
+    );
+    ALTER TABLE public.af_importacao_posicoes ENABLE ROW LEVEL SECURITY;
+    DROP POLICY IF EXISTS af_imp_pos_select ON public.af_importacao_posicoes;
+    CREATE POLICY af_imp_pos_select ON public.af_importacao_posicoes FOR SELECT TO authenticated USING (usuario_id = auth.uid());
+    DROP POLICY IF EXISTS af_imp_pos_insert ON public.af_importacao_posicoes;
+    CREATE POLICY af_imp_pos_insert ON public.af_importacao_posicoes FOR INSERT TO authenticated
+      WITH CHECK (usuario_id = auth.uid() AND EXISTS (SELECT 1 FROM public.investimentos i WHERE i.id = investimento_id AND i.usuario_id = auth.uid()));
+    DROP POLICY IF EXISTS af_imp_pos_update ON public.af_importacao_posicoes;
+    CREATE POLICY af_imp_pos_update ON public.af_importacao_posicoes FOR UPDATE TO authenticated
+      USING (usuario_id = auth.uid()) WITH CHECK (usuario_id = auth.uid());
+    REVOKE ALL ON TABLE public.af_importacao_posicoes FROM PUBLIC, anon, authenticated;
+    GRANT SELECT, INSERT ON TABLE public.af_importacao_posicoes TO authenticated;
+    GRANT UPDATE (desfeito_em) ON TABLE public.af_importacao_posicoes TO authenticated;
+    CREATE INDEX IF NOT EXISTS af_imp_pos_importacao_idx ON public.af_importacao_posicoes (importacao_id);
+  END IF;
+END $$;
+
+-- Desfaz uma importação de posições (SECURITY INVOKER: a RLS de investimentos
+-- vale). Restaura o valor anterior só quando o valor atual ainda é o importado
+-- e não fica abaixo da reserva vinculada; remove investimentos criados só se
+-- não tiverem movimentações. O restante é devolvido como conflito.
+CREATE OR REPLACE FUNCTION public.af_importacao_posicoes_desfazer(p_importacao uuid)
+RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path = '' AS $$
+DECLARE r record; v_inv record; v_ok integer := 0; v_conflitos jsonb := '[]'::jsonb;
+BEGIN
+  IF auth.uid() IS NULL THEN RAISE EXCEPTION 'Acesso negado' USING ERRCODE = '42501'; END IF;
+  FOR r IN SELECT * FROM public.af_importacao_posicoes
+            WHERE importacao_id = p_importacao AND usuario_id = auth.uid() AND desfeito_em IS NULL FOR UPDATE
+  LOOP
+    SELECT id, nome, valor_atual, reserva_valor INTO v_inv FROM public.investimentos WHERE id = r.investimento_id AND usuario_id = auth.uid() FOR UPDATE;
+    IF NOT FOUND THEN
+      v_conflitos := v_conflitos || jsonb_build_object('investimento_id', r.investimento_id, 'motivo', 'Investimento não encontrado');
+    ELSIF v_inv.valor_atual <> r.valor_novo THEN
+      v_conflitos := v_conflitos || jsonb_build_object('nome', v_inv.nome, 'motivo', 'Valor alterado depois da importação');
+    ELSIF r.acao = 'atualizado' THEN
+      IF coalesce(v_inv.reserva_valor, 0) > coalesce(r.valor_anterior, 0) THEN
+        v_conflitos := v_conflitos || jsonb_build_object('nome', v_inv.nome, 'motivo', 'Reserva vinculada maior que o valor anterior');
+        CONTINUE;
+      END IF;
+      UPDATE public.investimentos SET valor_atual = coalesce(r.valor_anterior, 0) WHERE id = v_inv.id AND usuario_id = auth.uid();
+      UPDATE public.af_importacao_posicoes SET desfeito_em = now() WHERE id = r.id;
+      v_ok := v_ok + 1;
+    ELSE
+      IF EXISTS (SELECT 1 FROM public.investimentos_movimentacoes m WHERE m.investimento_id = v_inv.id) THEN
+        v_conflitos := v_conflitos || jsonb_build_object('nome', v_inv.nome, 'motivo', 'Investimento já tem movimentações');
+        CONTINUE;
+      END IF;
+      DELETE FROM public.investimentos WHERE id = v_inv.id AND usuario_id = auth.uid();
+      UPDATE public.af_importacao_posicoes SET desfeito_em = now() WHERE id = r.id;
+      v_ok := v_ok + 1;
+    END IF;
+  END LOOP;
+  RETURN jsonb_build_object('desfeitos', v_ok, 'conflitos', v_conflitos);
+END $$;
+REVOKE ALL ON FUNCTION public.af_importacao_posicoes_desfazer(uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.af_importacao_posicoes_desfazer(uuid) TO authenticated;
+
 -- ── 7. Vencimento automático no servidor (pg_cron, quando instalado) ────────
 DO $$ BEGIN
   IF EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'pg_cron') THEN

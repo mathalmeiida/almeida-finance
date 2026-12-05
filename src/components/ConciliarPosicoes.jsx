@@ -1,6 +1,8 @@
 import React, { useMemo, useState } from 'react'
 import { AlertTriangle, CheckCircle2, Landmark, Loader2, RotateCcw } from 'lucide-react'
 import { useInvestimentos } from '../hooks/useInvestimentos'
+import { useAuth } from '../contexts/AuthContext'
+import { supabase } from '../lib/supabase'
 import { formatCurrency } from '../lib/utils'
 import { planejarConciliacao, validarLinha, investimentosRepetidos, montarAlteracoes } from '../lib/conciliacaoPosicoes'
 import InputMoeda from './InputMoeda'
@@ -9,7 +11,8 @@ import InputMoeda from './InputMoeda'
 // Atualiza apenas o valor atual dos investimentos escolhidos (ou cadastra
 // novos). Não cria movimentações, receitas nem altera o saldo disponível.
 export default function ConciliarPosicoes({ leitura, investimentos = [], somenteLeitura, onConcluir, onCancelar }) {
-  const { atualizar, criar, remover } = useInvestimentos()
+  const { usuario } = useAuth()
+  const { atualizar, criar, remover, recarregar, investimentos: investimentosAtuais = [] } = useInvestimentos()
   const [linhas, setLinhas] = useState(() => planejarConciliacao(leitura.posicoes, investimentos))
   const [gravando, setGravando] = useState(false)
   const [erro, setErro] = useState('')
@@ -43,22 +46,54 @@ export default function ConciliarPosicoes({ leitura, investimentos = [], somente
         desfazer.push({ tipo: 'criado', id: criado.id, nome: criado.nome, novo: dados.valor_atual })
       } catch (e) { falhas.push(`${dados.nome}: ${e?.message || 'falha ao cadastrar'}`) }
     }
-    setResultado({ desfazer, falhas })
+    const historicoId = desfazer.length ? await registrarHistorico(desfazer) : null
+    setResultado({ desfazer, falhas, historicoId })
     setGravando(false)
+  }
+
+  // Histórico persistente (importacoes + af_importacao_posicoes, migration
+  // 202612090001). Sem a migration, a importação segue sem histórico.
+  async function registrarHistorico(itens) {
+    if (!usuario?.id) return null
+    try {
+      const { data: imp, error } = await supabase.from('importacoes').insert([{
+        usuario_id: usuario.id, contexto: 'investimentos', formato: 'pdf',
+        origem: `Posição consolidada${leitura.instituicao ? ` · ${leitura.instituicao}` : ''}`.slice(0, 120),
+        qtd_lidas: leitura.posicoes.length, qtd_importadas: itens.length, qtd_ignoradas: leitura.posicoes.length - itens.length,
+        status: itens.length < leitura.posicoes.length ? 'parcial' : 'concluida',
+      }]).select('id').single()
+      if (error) return null
+      const { error: e2 } = await supabase.from('af_importacao_posicoes').insert(itens.map(d => ({
+        importacao_id: imp.id, usuario_id: usuario.id, investimento_id: d.id,
+        acao: d.tipo, valor_anterior: d.tipo === 'atualizado' ? d.anterior : null, valor_novo: d.novo,
+      })))
+      if (e2) { await supabase.from('importacoes').delete().eq('id', imp.id); return null }
+      return imp.id
+    } catch { return null }
   }
 
   // Reversão segura: só restaura o valor se ele ainda for o importado e só
   // remove investimentos criados agora (sem movimentações posteriores).
+  // Com histórico, a regra roda no banco (af_importacao_posicoes_desfazer).
   async function desfazerTudo() {
     if (!resultado || gravando) return
     if (!window.confirm('Desfazer esta atualização de investimentos?')) return
     setGravando(true)
     const pendentes = []
-    for (const d of resultado.desfazer) {
-      try {
-        if (d.tipo === 'atualizado') await atualizar(d.id, { valor_atual: d.anterior })
-        else await remover(d.id)
-      } catch (e) { pendentes.push(`${d.nome}: ${e?.message || 'não foi possível desfazer'}`) }
+    if (resultado.historicoId) {
+      const { data, error } = await supabase.rpc('af_importacao_posicoes_desfazer', { p_importacao: resultado.historicoId })
+      if (error) pendentes.push(error.message || 'Não foi possível desfazer.')
+      else (data?.conflitos || []).forEach(c => pendentes.push(`${c.nome || 'Investimento'}: ${c.motivo}`))
+      await recarregar?.().catch(() => {})
+    } else {
+      for (const d of resultado.desfazer) {
+        const atualAgora = investimentosAtuais.find(i => i.id === d.id)
+        if (atualAgora && Number(atualAgora.valor_atual) !== Number(d.novo)) { pendentes.push(`${d.nome}: valor alterado depois da importação`); continue }
+        try {
+          if (d.tipo === 'atualizado') await atualizar(d.id, { valor_atual: d.anterior })
+          else await remover(d.id)
+        } catch (e) { pendentes.push(`${d.nome}: ${e?.message || 'não foi possível desfazer'}`) }
+      }
     }
     setGravando(false)
     setResultado({ desfazer: [], falhas: pendentes, desfeito: true })
@@ -113,6 +148,7 @@ export default function ConciliarPosicoes({ leitura, investimentos = [], somente
                 <p className="text-xs text-gray-500">
                   {[l.posicao.tipoAtivoRotulo, l.posicao.ticker, l.posicao.quantidade != null ? `${l.posicao.quantidade} cotas` : null, l.posicao.taxa].filter(Boolean).join(' · ')}
                 </p>
+                {l.semMudanca && <p className="text-xs text-emerald-700">Já atualizado com este valor. Nada a gravar.</p>}
                 {l.posicao.avisos.map(a => <p key={a} className="text-xs text-amber-800">{a}</p>)}
               </div>
             </div>

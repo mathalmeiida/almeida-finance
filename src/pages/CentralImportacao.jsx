@@ -7,6 +7,7 @@ import {
 } from 'lucide-react'
 import { useAuth } from '../contexts/AuthContext'
 import { useImportacoes } from '../hooks/useImportacoes'
+import { supabase } from '../lib/supabase'
 import ImportacaoInteligente from './ImportacaoInteligente'
 
 const CONTEXTOS = {
@@ -150,6 +151,18 @@ export default function CentralImportacao() {
 📋 Total lidas: ${importacao.qtd_lidas}
 
 Status: ${importacao.status === 'concluida' ? '✅ Concluída' : '⚠️ Parcial'}`)
+    // Posição consolidada: permite desfazer depois, com regra de conflito no banco.
+    if (importacao.contexto === 'investimentos' && String(importacao.origem || '').startsWith('Posição consolidada')
+      && window.confirm('Desfazer esta atualização de posições? Valores alterados depois da importação são preservados.')) {
+      desfazerPosicoes(importacao.id)
+    }
+  }
+
+  async function desfazerPosicoes(id) {
+    const { data, error } = await supabase.rpc('af_importacao_posicoes_desfazer', { p_importacao: id })
+    if (error) { alert('Não foi possível desfazer: aplique a migration 202612090001 ou tente novamente.'); return }
+    const conflitos = (data?.conflitos || []).map(c => `• ${c.nome || 'Investimento'}: ${c.motivo}`).join('\n')
+    alert(`${data?.desfeitos || 0} investimento(s) restaurado(s).${conflitos ? `\n\nNão alterados:\n${conflitos}` : ''}`)
   }
 
   const listaFiltrada = historico.lista.filter(imp => {

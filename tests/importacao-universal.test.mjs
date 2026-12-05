@@ -144,7 +144,37 @@ const p2 = extrairPosicoesInvestimento(['LCI BANCO FICTICIO 95% CDI 8.300,00'])
 assert('LCI: só valor atual, aplicado nulo com aviso', p2[0]?.valorAtual === 8300 && p2[0]?.valorAplicado === null && p2[0]?.avisos.some(a => /aplicado/.test(a)))
 const p3 = extrairPosicoesInvestimento(['Debenture XYZ IPCA + 6,5% 2.000,00', 'Poupanca 1.500,00', 'VGBL Previdencia 9.000,00'])
 assert('debênture, poupança e previdência identificadas', p3.map(p => p.tipoAtivo).join() === 'debenture,poupanca,previdencia')
-assert('debênture e poupança na categoria Outros com aviso', p3.filter(p => p.categoria === 'outro').length === 2)
+assert('debênture, poupança e previdência em categorias próprias', p3.map(p => p.categoria).join() === 'debenture,poupanca,previdencia')
+const p4 = extrairPosicoesInvestimento(['RDB Banco Digital 102% CDI 1.000,00', 'CRI Imobiliario X IPCA + 6% 3.000,00', 'CRA Agro Y 4.000,00', 'BDR AAPL34 10 52,00 520,00'])
+assert('RDB, CRI, CRA e BDR classificados', p4.map(p => p.categoria).join() === 'rdb,cri,cra,bdr', p4.map(p => p.categoria).join())
+
+console.log('\n# Instituições adicionais (documentos sintéticos)')
+const casos = [
+  ['Nubank', 'fatura', ['Nu Pagamentos S.A.', 'Fatura do cartão', 'Vencimento 15/04/2027', '05 MAR IFOOD 42,90', '07 MAR LOJA ONLINE - Parcela 2/3 18,30', 'Total a pagar R$ 61,20']],
+  ['Banco Safra', 'fatura', ['Banco Safra', 'Fatura do cartão de crédito', 'Vencimento 20/04/2027', '02/03 RESTAURANTE BOM 120,00', '04/03 POSTO ALFA 200,00']],
+  ['Rico', 'investimentos', ['Rico Investimentos', 'Posição consolidada', 'Tesouro Selic 2029 2.500,00 2.610,40', 'BOVA11 20 120,00 2.400,00']],
+  ['Clear', 'investimentos', ['Clear Corretora', 'Resumo da carteira', 'ITSA4 300 10,20 3.060,00', 'MXRF11 100 10,50 1.050,00']],
+  ['Ágora Investimentos', 'investimentos', ['Ágora Investimentos', 'Extrato de investimentos', 'LCA Banco Z 97% CDI 5.000,00 5.180,00 10/10/2028']],
+  ['XP Investimentos', 'investimentos', ['XP Investimentos', 'Relatório de carteira', 'CDB Banco W 120% CDI 1.000,00 1.090,00 01/02/2029']],
+  ['BTG Pactual', 'investimentos', ['BTG Pactual', 'Posição consolidada', 'Debenture ABC IPCA + 7% 10.000,00 10.420,00']],
+]
+for (const [inst, tipo, linhas] of casos) {
+  const res = textoPDFParaTransacoes(linhas, { anoPadrao: 2027 })
+  const ok = res.instituicao === inst && res.tipoDocumento === tipo && (tipo === 'fatura' ? res.transacoes.length >= 2 : res.posicoes.length >= 1)
+  assert(`${inst}: ${tipo} lido`, ok, `(${res.instituicao}/${res.tipoDocumento}/${res.transacoes.length}/${res.posicoes?.length})`)
+  registrarMatriz(inst, tipo === 'fatura' ? 'Fatura (sintética)' : 'Posição (sintética)', ok)
+}
+r = textoPDFParaTransacoes(casos[0][2], { anoPadrao: 2027 })
+assert('Nubank: total a pagar conciliado', r.metadados?.conciliado === true, `dif=${r.metadados?.diferenca}`)
+
+console.log('\n# Documento misto (posições + movimentações)')
+r = textoPDFParaTransacoes(['XP Investimentos', 'Extrato de investimentos', '01/03/2027 Aplicação CDB Banco Q 1.000,00', 'CDB Banco Q 110% CDI 1.000,00 1.012,00 01/03/2029'], { anoPadrao: 2027 })
+assert('movimentação e posição separadas', r.transacoes.length === 1 && r.posicoes.length === 1, `(${r.transacoes.length}/${r.posicoes.length})`)
+assert('linha de posição não vira movimentação', !r.transacoes.some(t => t.linha === r.posicoes[0].linha))
+
+console.log('\n# Reimportação da mesma posição')
+const jaAtual = planejarConciliacao([{ ...r.posicoes[0], nome: 'CDB Banco Q' }], [{ id: 'q', nome: 'CDB Banco Q', categoria: 'cdb', valor_atual: 1012, reserva_valor: 0 }])
+assert('valor já igual: não marcado para gravar', jaAtual[0].incluir === false && jaAtual[0].semMudanca === true)
 
 // ── Caminho real do PDF (pdfjs em Node) ────────────────────────────────────
 console.log('\n# PDF real: geração, extração de texto e leitura')

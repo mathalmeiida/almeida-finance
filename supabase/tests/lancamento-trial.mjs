@@ -64,6 +64,18 @@ await db.exec(`
   CREATE TABLE public.family_groups (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), nome text, ativo boolean NOT NULL DEFAULT true, af_titular_id uuid);
   CREATE TABLE public.family_members (group_id uuid REFERENCES public.family_groups(id), user_id uuid, papel text, ativo boolean NOT NULL DEFAULT true);
   CREATE TABLE public.family_invitations (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), status text);
+  -- Push, CRM e importações (mínimo usado pela migration)
+  CREATE TABLE public.push_subscriptions (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), usuario_id uuid, ativo boolean DEFAULT true, af_diario boolean DEFAULT true);
+  CREATE TABLE public.consultoria_interesses (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), usuario_id uuid, nome text, status text DEFAULT 'novo');
+  CREATE TABLE public.importacoes (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), usuario_id uuid NOT NULL, contexto text, formato text, origem text,
+    qtd_lidas int DEFAULT 0, qtd_importadas int DEFAULT 0, qtd_ignoradas int DEFAULT 0, status text DEFAULT 'concluida', CONSTRAINT importacoes_id_usuario_unico UNIQUE (id, usuario_id));
+  CREATE TABLE public.investimentos (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), usuario_id uuid NOT NULL, nome text, categoria text,
+    valor_aplicado numeric(14,2) DEFAULT 0, valor_atual numeric(14,2) NOT NULL DEFAULT 0, reserva_valor numeric(14,2) NOT NULL DEFAULT 0, CHECK (reserva_valor <= valor_atual));
+  CREATE TABLE public.investimentos_movimentacoes (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), investimento_id uuid, usuario_id uuid);
+  ALTER TABLE public.investimentos ENABLE ROW LEVEL SECURITY;
+  CREATE POLICY dono ON public.investimentos FOR ALL TO authenticated USING (usuario_id = auth.uid()) WITH CHECK (usuario_id = auth.uid());
+  ALTER TABLE public.importacoes ENABLE ROW LEVEL SECURITY;
+  CREATE POLICY dono ON public.importacoes FOR ALL TO authenticated USING (usuario_id = auth.uid()) WITH CHECK (usuario_id = auth.uid());
   -- Storage (mínimo)
   CREATE TABLE storage.objects (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), bucket_id text, name text);
   ALTER TABLE storage.objects ENABLE ROW LEVEL SECURITY;
@@ -221,6 +233,43 @@ ok('storage: integrante lê a foto da família', r.linhas?.[0]?.n === 1)
 r = await como(FORA, `SELECT count(*)::int n FROM storage.objects WHERE name LIKE 'familia/%'`)
 ok('storage: fora da família não lê', r.linhas?.[0]?.n === 0)
 ok('foto pessoal não foi alterada', (await perfil(U1)).preferencias === null)
+
+console.log('\n# Push de vencimento (7, 3 e 1 dia)')
+const P1 = id('e1')
+await cadastrar(P1, 'push@ex.invalid')
+await db.query(`INSERT INTO public.push_subscriptions (usuario_id) VALUES ($1), ($1)`, [P1])
+await db.exec(`SET session_replication_role = replica; UPDATE public.perfis SET trial_fim = now() + interval '6 days 2 hours' WHERE id = '${P1}'; SET session_replication_role = origin;`)
+let pr = (await db.query(`SELECT * FROM public.af_trial_avisos_reservar()`)).rows.filter(x => x.uid === P1)
+ok('aviso de 7 dias para os 2 aparelhos', pr.length === 2 && pr.every(x => x.marco === 7), JSON.stringify(pr.map(x => x.marco)))
+pr = (await db.query(`SELECT * FROM public.af_trial_avisos_reservar()`)).rows.filter(x => x.uid === P1)
+ok('mesmo marco não é enviado de novo', pr.length === 0)
+await db.exec(`SET session_replication_role = replica; UPDATE public.perfis SET trial_fim = now() + interval '20 hours' WHERE id = '${P1}'; UPDATE public.push_subscriptions SET af_diario = false WHERE usuario_id = '${P1}'; SET session_replication_role = origin;`)
+pr = (await db.query(`SELECT * FROM public.af_trial_avisos_reservar()`)).rows.filter(x => x.uid === P1)
+ok('preferência desligada: nada enviado', pr.length === 0)
+r = await como(P1, `SELECT * FROM public.af_trial_avisos_reservar()`)
+ok('reserva de push fechada para usuários', !!r.erro)
+
+console.log('\n# Histórico de posições e desfazer seguro')
+const INV = id('f9'), INV2 = id('f8')
+await db.query(`INSERT INTO public.investimentos (id, usuario_id, nome, valor_atual, reserva_valor) VALUES ($1, $2, 'CDB', 1100, 0), ($3, $2, 'LCI', 2000, 0)`, [INV, U2, INV2])
+r = await como(U2, `INSERT INTO public.importacoes (usuario_id, contexto, formato, origem) VALUES ($1, 'investimentos', 'pdf', 'Posição consolidada') RETURNING id`, [U2])
+const IMP = r.linhas?.[0]?.id
+r = await como(U2, `INSERT INTO public.af_importacao_posicoes (importacao_id, usuario_id, investimento_id, acao, valor_anterior, valor_novo) VALUES ($1, $2, $3, 'atualizado', 1000, 1100), ($1, $2, $4, 'atualizado', 1900, 2000)`, [IMP, U2, INV, INV2])
+ok('histórico gravado pelo dono', !r.erro, r.erro || '')
+r = await como(U1, `INSERT INTO public.af_importacao_posicoes (importacao_id, usuario_id, investimento_id, acao, valor_novo) VALUES ($1, $2, $3, 'atualizado', 1)`, [IMP, U1, INV])
+ok('outro usuário não grava no histórico alheio', !!r.erro)
+await db.query(`UPDATE public.investimentos SET valor_atual = 2500 WHERE id = $1`, [INV2])
+r = await como(U2, `SELECT public.af_importacao_posicoes_desfazer($1) AS d`, [IMP])
+const d = r.linhas?.[0]?.d
+const vals = (await db.query(`SELECT id, valor_atual::float v FROM public.investimentos`)).rows
+ok('sem conflito: valor anterior restaurado', vals.find(x => x.id === INV)?.v === 1000, r.erro || JSON.stringify(d))
+ok('alterado depois: preservado e listado como conflito', vals.find(x => x.id === INV2)?.v === 2500 && d?.conflitos?.length === 1)
+r = await como(U1, `SELECT public.af_importacao_posicoes_desfazer($1) AS d`, [IMP])
+ok('outro usuário não desfaz', (r.linhas?.[0]?.d?.desfeitos || 0) === 0)
+
+console.log('\n# CRM')
+const cols = (await db.query(`SELECT column_name FROM information_schema.columns WHERE table_name = 'consultoria_interesses'`)).rows.map(x => x.column_name)
+ok('colunas de último e próximo contato', cols.includes('ultimo_contato_em') && cols.includes('proximo_contato'))
 
 console.log('\n# Rollback')
 await db.exec(ler(ROLLBACK))

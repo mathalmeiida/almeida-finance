@@ -36,6 +36,12 @@ export function planejarConciliacao(posicoes = [], investimentos = []) {
   return posicoes.map((p, indice) => {
     const sug = sugerirInvestimento(p, investimentos.filter(i => !usados.has(i.id)))
     if (sug) usados.add(sug.id)
+    // Reimportação do mesmo documento: valor já igual ao cadastrado → nada a gravar.
+    const atual = sug ? investimentos.find(i => i.id === sug.id) : null
+    if (atual && r2(atual.valor_atual) === r2(p.valorAtual)) {
+      return { chave: `${indice}-${p.linha}`, posicao: p, acao: 'atualizar', investimentoId: sug.id, nome: p.nome,
+        valorAtual: p.valorAtual, valorAplicado: p.valorAplicado, incluir: false, revisar: false, semMudanca: true }
+    }
     return {
       chave: `${indice}-${p.linha}`,
       posicao: p,

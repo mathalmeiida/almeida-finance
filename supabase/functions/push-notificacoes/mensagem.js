@@ -22,3 +22,17 @@ export function montarNotificacao({ periodo, primeiroNome, limiteCentavos, estad
   else body = `Você pode gastar ${moeda(valor)} hoje.`
   return { title, body, url: '/', tag: 'af-diario-manha' }
 }
+
+// Aviso de vencimento do período experimental (7, 3 e 1 dia). Mesma tag para
+// os três: o aviso mais recente substitui o anterior na bandeja.
+export function montarAvisoTeste({ marco, primeiroNome }) {
+  const nome = String(primeiroNome || '').trim().split(/\s+/)[0].slice(0, 40)
+  const m = Number(marco)
+  if (![7, 3, 1].includes(m)) return null
+  const quando = m === 1 ? 'termina amanhã' : `termina em ${m} dias`
+  return {
+    title: nome ? `${nome}, seu acesso completo ${quando}` : `Seu acesso completo ${quando}`,
+    body: 'Seus dados continuam guardados. Veja os planos para manter Família, Empresas e os recursos completos.',
+    url: '/configuracoes', tag: 'af-periodo-experimental',
+  }
+}

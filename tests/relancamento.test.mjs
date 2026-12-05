@@ -52,5 +52,21 @@ ok('aviso com os textos pedidos', aviso.includes('Você tem acesso completo ao A
 const mig = ler('supabase/migrations/202612090001_af_lancamento_trial_identidade_DEV.sql')
 ok('migration sem cobrança e com plano existente (sem quarto plano)', /'empresas'/.test(mig) && !/INSERT INTO public\.subscription_plans/.test(mig))
 
+console.log('\n# Push de vencimento e CRM')
+const { montarAvisoTeste } = await import('../supabase/functions/push-notificacoes/mensagem.js')
+ok('aviso de 1 dia', /termina amanhã/.test(montarAvisoTeste({ marco: 1, primeiroNome: 'Ana Souza' }).title))
+ok('aviso de 7 dias leva às configurações', montarAvisoTeste({ marco: 7 }).url === '/configuracoes')
+ok('marco inválido não gera aviso', montarAvisoTeste({ marco: 5 }) === null)
+const { montarLinhasCRM, contarEtapas } = await import('../src/lib/crmConsultoria.js')
+const agora2 = Date.parse('2027-03-10T12:00:00-03:00')
+const linhasCrm = montarLinhasCRM({
+  interesses: [{ id: 'i1', usuario_id: 'u1', status: 'novo' }, { id: 'i2', usuario_id: 'u2', status: 'agendado' }, { id: 'i3', usuario_id: 'u3', status: 'contatado' }, { id: 'i4', status: 'cancelado' }],
+  agendamentos: [{ cliente_id: 'u2', status: 'confirmado', data: '2027-03-12', horario: '10:00' }, { cliente_id: 'u3', status: 'concluido', data: '2027-03-01', horario: '10:00' }],
+  planos: [], usuarios: [{ id: 'u1', email: 'a@ex.invalid' }], agora: agora2,
+})
+const ce = contarEtapas(linhasCrm)
+ok('etapas do CRM derivadas dos dados reais', ce.novo === 1 && ce.agendado === 1 && ce.acompanhamento === 1 && ce.cancelado === 1, JSON.stringify(ce))
+ok('próximo atendimento identificado', linhasCrm[1].proximoAtendimento?.data === '2027-03-12')
+
 console.log(falhas ? `\n${falhas} falha(s)` : '\nOK — relançamento')
 process.exit(falhas ? 1 : 0)
