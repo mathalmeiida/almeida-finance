@@ -1,5 +1,7 @@
--- ROLLBACK de 202612070102_af_consultoria_push.sql e 202612070101_af_consultoria_central.sql
--- Volta a agenda ao modelo de 2026-10_consultoria_e_agenda (somente admin).
+-- ROLLBACK DESTRUTIVO — SOMENTE DEV. NUNCA executar em staging ou produção.
+-- Em ambientes com clientes use 202612070100_rollback_af_consultoria_preserva_dados.sql.
+-- Remove 202612070102_af_consultoria_push.sql e 202612070101_af_consultoria_central.sql
+-- e volta a agenda ao modelo de 2026-10_consultoria_e_agenda (somente admin).
 --
 -- ATENÇÃO: apaga as tabelas novas e os dados delas (planos financeiros,
 -- objetivos, notas internas, notificações, disponibilidade e bloqueios).

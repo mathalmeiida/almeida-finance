@@ -197,8 +197,36 @@ await db.exec(`INSERT INTO public.agendamentos (nome, data, horario, status) VAL
 try { await db.exec(readFileSync(new URL(NOVAS[0], dir), 'utf8')); ok('reaplica convertendo status legado', true) } catch (e) { ok('reaplica convertendo status legado', false, e.message) }
 ok('"agendado" virou "confirmado"', (await db.query(`SELECT status FROM public.agendamentos WHERE nome='Legado'`)).rows[0]?.status === 'confirmado')
 
-console.log('\n# Rollback')
-const ROLLBACK = new URL('../rollback/202612070101_rollback_af_consultoria.sql', import.meta.url)
+console.log('\n# Rollback que preserva dados (staging/produção)')
+const SEGURO = new URL('../rollback/202612070100_rollback_af_consultoria_preserva_dados.sql', import.meta.url)
+const contar = async t => (await db.query(`SELECT count(*)::int c FROM public.${t}`)).rows[0].c
+const TABELAS = ['agendamentos', 'planos_financeiros', 'plano_objetivos', 'consultoria_notas', 'consultoria_notificacoes', 'consultoria_disponibilidade', 'consultoria_bloqueios']
+const antes = {}
+for (const t of TABELAS) antes[t] = await contar(t)
+try { await db.exec(readFileSync(SEGURO, 'utf8')); ok('rollback seguro aplica', true) } catch (e) { ok('rollback seguro aplica', false, e.message) }
+try { await db.exec(readFileSync(SEGURO, 'utf8')); ok('rollback seguro reaplica (idempotente)', true) } catch (e) { ok('rollback seguro reaplica (idempotente)', false, e.message) }
+let iguais = true
+for (const t of TABELAS) if ((await contar(t)) !== antes[t]) iguais = false
+ok('nenhum registro removido', iguais, JSON.stringify(antes))
+ok('status dos agendamentos preservados', (await db.query(`SELECT count(*)::int c FROM public.agendamentos WHERE status IN ('confirmado','concluido','cancelado','reagendado','pendente','em_andamento')`)).rows[0].c === antes.agendamentos)
+ok('cliente não agenda com a Consultoria suspensa', !!(await como(B, `SELECT public.af_cons_agendar('outros', $1, '10:00')`, [D2])).erro)
+ok('cliente não conclui tarefa com a Consultoria suspensa', !!(await como(B, `SELECT public.af_cons_objetivo_atualizar(id, true, NULL) FROM public.plano_objetivos LIMIT 1`)).erro)
+ok('cliente ainda lê o histórico', (await como(B, `SELECT * FROM public.agendamentos`)).rows.length > 0)
+ok('cliente ainda lê o plano publicado', (await como(B, `SELECT * FROM public.planos_financeiros`)).rows.length > 0)
+ok('fila de push bloqueada', !!(await como(null, `SELECT * FROM public.af_cons_push_reservar(10)`, [], 'service_role')).erro)
+const nAntes = await contar('consultoria_notificacoes')
+const agAdm = await como(ADM, `INSERT INTO public.agendamentos (cliente_id,nome,data,horario,status) VALUES ($1,'Bruno',$2,'11:00','confirmado') RETURNING id`, [B, D2])
+ok('consultor continua agendando', !agAdm.erro, agAdm.erro)
+ok('nenhuma notificação nova gerada', (await contar('consultoria_notificacoes')) === nAntes)
+ok('conflito de horário continua bloqueado', !!(await como(ADM, `INSERT INTO public.agendamentos (cliente_id,nome,data,horario,status) VALUES ($1,'Ana',$2,'11:30','confirmado')`, [A, D2])).erro)
+for (const m of NOVAS) {
+  try { await db.exec(readFileSync(new URL(m, dir), 'utf8')); ok(`reativa: reaplica ${m}`, true) } catch (e) { ok(`reativa: reaplica ${m}`, false, e.message) }
+}
+ok('reativado: cliente volta a consultar horários', !(await como(B, `SELECT * FROM public.af_cons_horarios_livres($1,$1)`, [D3])).erro)
+ok('reativado: fila de push volta ao service_role', !(await como(null, `SELECT * FROM public.af_cons_push_reservar(10)`, [], 'service_role')).erro)
+
+console.log('\n# Rollback destrutivo (somente DEV)')
+const ROLLBACK = new URL('../rollback/202612070101_rollback_af_consultoria_DESTRUTIVO_DEV.sql', import.meta.url)
 try { await db.exec(readFileSync(ROLLBACK, 'utf8')); ok('rollback aplica', true) } catch (e) { ok('rollback aplica', false, e.message) }
 ok('tabelas novas removidas', (await db.query(`SELECT to_regclass('public.planos_financeiros') t`)).rows[0].t === null)
 ok('agenda volta ao modelo antigo', (await db.query(`SELECT count(*)::int c FROM public.agendamentos WHERE status NOT IN ('agendado','concluido','cancelado')`)).rows[0].c === 0)
