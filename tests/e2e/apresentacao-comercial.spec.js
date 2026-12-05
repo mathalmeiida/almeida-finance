@@ -38,6 +38,7 @@ test.describe('Apresentação comercial', () => {
     expect(await telaAtual(page)).toBe('encerramento')
     const final = page.locator('[data-tela="encerramento"]')
     await expect(final.getByRole('heading', { name: 'Quem se antecipa Governa' })).toBeVisible()
+    await expect(final.locator('h1 .af-ap-destaque')).toHaveText('Governa')
     await expect(final.getByText('Assuma o controle da sua vida financeira hoje.')).toBeVisible()
     await expect(page.getByTestId('apresentacao-comecar')).toHaveText(/Criar minha conta/)
     await expect(page.getByTestId('apresentacao-entrar')).toHaveText('Já tenho uma conta')
@@ -123,6 +124,58 @@ test.describe('Apresentação comercial', () => {
     const transform = await page.locator('[data-tela="individual"]').evaluate(e => getComputedStyle(e).transform)
     expect(transform === 'none' || transform === 'matrix(1, 0, 0, 1, 0, 0)').toBeTruthy()
     await ctx.close()
+  })
+})
+
+// Área autenticada (dados SIMULADOS): onboarding do 1º acesso e "Rever apresentação".
+const UID = '00000000-0000-4000-8000-0000000000a1'
+const b64 = o => Buffer.from(JSON.stringify(o)).toString('base64').replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_')
+const usuario = { id: UID, email: 'apresentacao@exemplo.invalid', aud: 'authenticated', role: 'authenticated', app_metadata: {}, user_metadata: { nome: 'Teste Apresentação' } }
+const sessao = () => { const t = Math.floor(Date.now() / 1000); return { access_token: b64({ alg: 'HS256', typ: 'JWT' }) + '.' + b64({ sub: UID, role: 'authenticated', aud: 'authenticated', exp: t + 3600, iat: t }) + '.x', refresh_token: 'r', token_type: 'bearer', expires_in: 3600, expires_at: t + 3600, user: usuario } }
+async function autenticado(page, { concluido }) {
+  const hoje = new Date().toLocaleDateString('sv-SE')
+  const perfil = { id: UID, nome: 'Teste Apresentação', email: usuario.email, saldo_base: 0, saldo_base_data: hoje, modo_limite: 'auto', reserva_percentual: 20, reserva_atual: 0, reserva_configurada: true, comece_por_aqui_dispensado: true, cor_tema: 'claro', papel: 'usuario', ativo: true, onboarding_concluido: concluido, subscription_plan: 'free' }
+  const erros = [], escritas = []
+  page.on('pageerror', e => erros.push(e.message))
+  await page.addInitScript(s => { localStorage.setItem('sb-teste-apresentacao-auth-token', s); localStorage.setItem('almeida_apresentacao_publica_vista', '1') }, JSON.stringify(sessao()))
+  await page.route(/https:\/\/[^/]+\.supabase\.co\/.*/, route => {
+    const r = route.request(), u = new URL(r.url()), p = u.pathname
+    const json = b => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(b) })
+    const objeto = (r.headers()['accept'] || '').includes('vnd.pgrst.object')
+    if (p.startsWith('/auth/v1/')) return p.endsWith('/user') ? json(usuario) : json({})
+    if (!['GET', 'HEAD'].includes(r.method()) && !p.startsWith('/rest/v1/rpc/')) escritas.push(r.method() + ' ' + p)
+    if (p.startsWith('/rest/v1/perfis')) return json(objeto ? perfil : [perfil])
+    if (p.startsWith('/rest/v1/rpc/')) return json(null)
+    return json(objeto ? null : [])
+  })
+  return { erros, escritas }
+}
+
+test.describe('Apresentação na área autenticada', () => {
+  // Entradas reais da área autenticada: botão em Configurações e item em Mais > Funcionalidades.
+  test('Configurações → Rever apresentação: abre, Pular volta para Configurações', async ({ page }) => {
+    const { erros, escritas } = await autenticado(page, { concluido: true })
+    await page.goto('/configuracoes')
+    await page.getByRole('button', { name: 'Rever apresentação' }).click({ timeout: 20000 })
+    await expect(page.getByTestId('apresentacao')).toBeVisible()
+    await expect(page).toHaveURL(/\/apresentacao$/)
+    await expect(page.getByTestId('apresentacao-entrar')).toHaveCount(0) // modo interno: sem botões de conta
+    await page.getByTestId('apresentacao-pular').click()
+    await expect(page).toHaveURL(/\/configuracoes/)
+    expect(escritas).toEqual([])
+    expect(erros).toEqual([])
+  })
+  test('Mais → Funcionalidades → Rever apresentação: percorre até o fim e volta para Configurações', async ({ page }) => {
+    const { erros, escritas } = await autenticado(page, { concluido: true })
+    await page.goto('/mais/funcionalidades')
+    await page.getByText('Rever apresentação', { exact: true }).click({ timeout: 20000 })
+    await expect(page.getByTestId('apresentacao')).toBeVisible({ timeout: 20000 })
+    await page.getByTestId('apresentacao-indicador').nth(5).click()
+    await expect(page.locator('[data-tela="encerramento"] .af-ap-destaque')).toHaveText('Governa')
+    await page.getByTestId('apresentacao-concluir').click()
+    await expect(page).toHaveURL(/\/configuracoes/)
+    expect(escritas).toEqual([])
+    expect(erros).toEqual([])
   })
 })
 

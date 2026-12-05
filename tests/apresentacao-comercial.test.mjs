@@ -30,6 +30,8 @@ for (const img of [...src.matchAll(/imagem: '([^']+)'/g)].map(m => m[1])) {
   if (existsSync(p)) ok(`captura ${img} abaixo de 200 KB`, statSync(p).size < 200 * 1024, String(statSync(p).size))
 }
 ok('nenhuma ilustração antiga referenciada', !/limite\.webp|compra\.webp|patrimonio\.webp|Interface ilustrativa/.test(src))
+ok('sem rótulo repetido sob as capturas', !/Tela real do app|figcaption/.test(src))
+ok('"Governa" destacada na última tela', src.includes("destaque: 'Governa'") && src.includes('af-ap-destaque'))
 
 // Logo aprovada: idêntica ao blob do commit 85b5be9 (feature/identidade-visual).
 const logo = readFileSync(raiz + 'public/branding/almeida-finance-logo.png')

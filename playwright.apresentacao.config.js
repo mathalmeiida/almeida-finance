@@ -6,6 +6,9 @@ export default defineConfig({
   testDir: './tests/e2e',
   testMatch: /apresentacao-comercial\.spec\.js/,
   fullyParallel: true,
+  // Servidor Vite de desenvolvimento: a 1ª carga otimiza dependências e é lenta.
+  workers: 3,
+  timeout: 60000,
   reporter: 'list',
   use: { baseURL: 'http://localhost:5190', trace: 'retain-on-failure', screenshot: 'only-on-failure' },
   projects: [
