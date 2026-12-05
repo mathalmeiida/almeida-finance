@@ -1,17 +1,11 @@
 import React from 'react'
 
 // ─── Logo Almeida Finance ─────────────────────────────────────────────────────
-// Usa af-icone.png — logo AF com fundo vinho arredondado e padding transparente.
-//
-// IMPORTANTE — estrutura da imagem:
-//   O af-icone.png é um PNG 1254×1254 com canal alpha. O conteúdo (shape vinho
-//   arredondado com letras AF em branco) ocupa ~66% da área; o restante é
-//   padding transparente que permite o iOS arredondar o ícone sem cortar a logo.
-//   NÃO adicionar rounded-* sobre a imagem — ela já tem shape próprio arredondado
-//   incorporado. Adicionar border-radius externo cria a "moldura dupla" percebida.
-//
-// icon-192.png (fundo vinho sólido, sem alpha) é usado APENAS para PWA/manifest/
-// apple-touch-icon, onde o OS exige fundo opaco.
+// Usa almeida-finance-logo.png — carteira branca e espiga dourada sobre bordô
+// (#550119), gerada por scripts/gerar-icones-pwa.mjs a partir da imagem oficial.
+// O arquivo é quadrado e opaco; o canto arredondado dentro do app vem apenas
+// do CSS global em index.css. Os ícones PWA não têm arredondamento: o sistema
+// operacional aplica a própria máscara.
 //
 // Props:
 //   className     — classes extras no wrapper div (ex.: margens)
@@ -27,12 +21,11 @@ export default function LogoMarca({
   return (
     <div className={`inline-flex items-center justify-center ${className}`}>
       <img
-        src="/branding/af-icone.png"
+        src="/branding/almeida-finance-logo.png?v=3"
         alt="Almeida Finance"
         width={compact ? 40 : 64}
         height={compact ? 40 : 64}
         decoding="async"
-        // Sem rounded-* aqui — a imagem já tem shape arredondado incorporado.
         // object-contain preserva proporção sem distorção.
         className={`object-contain ${compact ? 'h-10 w-10' : imgClassName}`}
         style={compact ? { minWidth: '40px' } : undefined}
