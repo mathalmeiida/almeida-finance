@@ -19,8 +19,8 @@ import { useProjecao } from '../hooks/useProjecao'
 import { useBeneficios } from '../hooks/useBeneficios'
 
 import { useAnaliseCompra } from '../hooks/usePossoComprar2'
+import { useReservaEfetiva } from '../hooks/useReservaEfetiva'
 
-import { useAuth } from '../contexts/AuthContext'
 
 import { useOcultarValores } from '../contexts/OcultarValoresContext'
 
@@ -148,9 +148,9 @@ function SimuladorCompra() {
 
   const { ocultar } = useOcultarValores()
 
-  const { perfil } = useAuth()
 
   const { projecao, carregando, resumoMes } = useProjecao()
+  const reservaEfetiva = useReservaEfetiva()
 
   const { beneficios, saldoDoBeneficio } = useBeneficios()
 
@@ -233,7 +233,7 @@ function SimuladorCompra() {
 
     const antes = ehBeneficio ? saldoBeneficio : usaSaldo && temSaldoInformado ? saldoConta : disponivelProjetado
 
-    const reservaAtual = Number(perfil?.reserva_atual) || 0
+    const reservaAtual = reservaEfetiva
 
 
 

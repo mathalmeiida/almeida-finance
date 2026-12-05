@@ -2,20 +2,19 @@ import React from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowLeft, Sparkles } from 'lucide-react'
 import { useProjecao } from '../hooks/useProjecao'
-import { useAuth } from '../contexts/AuthContext'
+import { useReservaEfetiva } from '../hooks/useReservaEfetiva'
 import SimuladorCenarios from '../components/SimuladorCenarios'
 
 // Página própria: mesma fonte de dados reais usada no Dashboard.
 export default function PaginaCenarios() {
   const { resumoMes, carregando } = useProjecao()
-  const { perfil } = useAuth()
 
   const receitaAtual = Number(resumoMes?.receitaTotal) || 0
   const despesaMensal =
     (Number(resumoMes?.despesaTotal) || 0) +
     (Number(resumoMes?.parcelasTotal) || 0) +
     (Number(resumoMes?.faturasTotal) || 0)
-  const reservaAtual = Number(perfil?.reserva_atual) || 0
+  const reservaAtual = useReservaEfetiva()
 
   return (
     <main className="w-full max-w-none min-w-0 space-y-6 px-0 sm:px-2 lg:px-4 pb-24">

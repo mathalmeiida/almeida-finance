@@ -1,7 +1,7 @@
 import React, { useState } from 'react'
 import { Users, Home, Car, Info, AlertTriangle, Wallet } from 'lucide-react'
 import { useProjecao } from '../hooks/useProjecao'
-import { useAuth } from '../contexts/AuthContext'
+import { useReservaEfetiva } from '../hooks/useReservaEfetiva'
 import { formatCurrency } from '../lib/utils'
 import InputMoeda from '../components/InputMoeda'
 import DestaqueValor from '../components/DestaqueValor'
@@ -11,9 +11,8 @@ const fmtPct = (v, casas = 0) => `${(Number(v) || 0).toFixed(casas).replace('.',
 
 export default function SimuladorConsorcio() {
   const { resumoMes } = useProjecao()
-  const { perfil } = useAuth()
 
-  const reservaDisponivel = Number(perfil?.reserva_atual) || 0
+  const reservaDisponivel = useReservaEfetiva()
   const rendaMensal = Number(resumoMes?.receitaTotal) || 0
 
   // ── Formulário ──

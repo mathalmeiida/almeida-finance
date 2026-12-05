@@ -76,5 +76,13 @@ const dash = semComentarios(ler('src/pages/Dashboard.jsx'))
 igual('Home exibe a reserva pela mesma fonte de Metas', /valorReservaEfetivo\(\{ modo: reservaModo/.test(dash), true)
 igual('Home não desconta a reserva guardada do disponível', /(disponivel|saldoSeguro|limiteAuto)[^\n]*-\s*reservaAtual/.test(dash), false)
 
+// Simuladores usam a mesma fonte (useReservaEfetiva → valorReservaEfetivo), nunca perfis.reserva_atual direto
+for (const f of ['src/pages/PossoCComprar.jsx', 'src/hooks/usePossoComprar2.js', 'src/pages/SimuladorFinanciamento.jsx',
+  'src/pages/SimuladorConsorcio.jsx', 'src/pages/SimuladorAutomovel.jsx', 'src/pages/PaginaCenarios.jsx']) {
+  const src = semComentarios(ler(f))
+  igual(`${f}: reserva pela fonte única`, /useReservaEfetiva\(\)/.test(src) && !/reserva_atual/.test(src), true)
+}
+igual('useReservaEfetiva usa a regra única', /valorReservaEfetivo\(\{ modo: modoReserva\(perfil\)/.test(semComentarios(ler('src/hooks/useReservaEfetiva.js'))), true)
+
 if (falhas) { console.log(`✗ ${falhas} falha(s)`); process.exit(1) }
 console.log('✓ todos passaram')

@@ -6,7 +6,8 @@
 import { PGlite } from '@electric-sql/pglite'
 import { execFileSync } from 'child_process'
 
-const REF = process.argv[2] || 'feature/almeida-consultoria'
+// Padrão HEAD: valida o rollback da própria branch (a correção C12 está na main desde integracao/geral).
+const REF = process.argv[2] || 'HEAD'
 const doRef = p => execFileSync('git', ['show', `${REF}:${p}`], { encoding: 'utf8' })
 const BASE = ['2026-10_consultoria_e_agenda.sql', '2026-10_consultoria_acessos.sql']
 const NOVAS = ['202612070101_af_consultoria_central.sql', '202612070102_af_consultoria_push.sql']

@@ -4,7 +4,7 @@ import {
   FileText, Wallet, Receipt,
 } from 'lucide-react'
 import { useProjecao } from '../hooks/useProjecao'
-import { useAuth } from '../contexts/AuthContext'
+import { useReservaEfetiva } from '../hooks/useReservaEfetiva'
 import { formatCurrency } from '../lib/utils'
 import InputMoeda from '../components/InputMoeda'
 import DestaqueValor from '../components/DestaqueValor'
@@ -38,9 +38,8 @@ function Secao({ titulo, icone: Icone, children, aberta, onToggle }) {
 
 export default function SimuladorFinanciamento() {
   const { resumoMes } = useProjecao()
-  const { perfil } = useAuth()
 
-  const reservaDisponivel = Number(perfil?.reserva_atual) || 0
+  const reservaDisponivel = useReservaEfetiva()
   const rendaMensal = Number(resumoMes?.receitaTotal) || 0
 
   // ── Formulário ──

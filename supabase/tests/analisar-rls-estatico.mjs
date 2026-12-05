@@ -108,7 +108,9 @@ for (const arq of arquivos) {
       Object.assign(f, {
         nome: e.n, args: e.args, definer,
         searchPath: /set\s+search_path/i.test(e.inteiro),
-        usaUid: /auth\.uid\s*\(|e_admin\s*\(|consultor_autorizado|af_\w*papel|af_\w*acesso|current_setting\(\s*'request\.jwt/i.test(e.inteiro),
+        // af_empresa_pode / af_empresa_minhas_permissoes (202612080001) filtram por auth.uid()
+        // e servem de guarda para quem as chama.
+        usaUid: /auth\.uid\s*\(|e_admin\s*\(|consultor_autorizado|af_\w*papel|af_\w*acesso|af_empresa_minhas_permissoes\s*\(|af_empresa_pode\s*\(|current_setting\(\s*'request\.jwt/i.test(e.inteiro),
         trigger: /returns\s+trigger/i.test(e.inteiro),
         arquivo: arq,
       })
