@@ -177,6 +177,28 @@ await db.exec(`DELETE FROM public.af_push_empresa_log`)
 ok('membro desligado não recebe', (await reservar()).length === 0)
 await db.exec(`UPDATE public.af_empresa_membros SET ativo=true WHERE usuario_id='${T}'`)
 
+console.log('\n# Agendamento do push empresarial (pg_cron, pg_net e Vault simulados)')
+await db.exec(`
+  CREATE SCHEMA IF NOT EXISTS cron; CREATE SCHEMA IF NOT EXISTS net; CREATE SCHEMA IF NOT EXISTS vault; CREATE SCHEMA IF NOT EXISTS extensions;
+  CREATE TABLE cron.job (jobid serial PRIMARY KEY, jobname text, schedule text, command text);
+  CREATE FUNCTION cron.schedule(n text, s text, c text) RETURNS bigint LANGUAGE sql AS $$ INSERT INTO cron.job (jobname, schedule, command) VALUES (n, s, c) RETURNING jobid $$;
+  CREATE FUNCTION cron.unschedule(j bigint) RETURNS boolean LANGUAGE sql AS $$ DELETE FROM cron.job WHERE jobid = j RETURNING true $$;
+  CREATE TABLE net.chamadas (id serial PRIMARY KEY, url text, headers jsonb);
+  CREATE FUNCTION net.http_post(url text, headers jsonb, body jsonb, timeout_milliseconds int) RETURNS bigint LANGUAGE sql AS $$ INSERT INTO net.chamadas (url, headers) VALUES (url, headers) RETURNING id $$;
+  CREATE TABLE vault.decrypted_secrets (name text, decrypted_secret text);
+  INSERT INTO cron.job (jobname, schedule, command) VALUES ('af-push-notificacoes', '*/15 * * * *', 'SELECT public.af_push_disparar()');
+`)
+const AG = ler('202612070003_af_push_empresas_agendamento.sql').replace(/CREATE EXTENSION[^;]*;/g, '')
+try { await db.exec(AG); await db.exec(AG); ok('agendamento aplica e reaplica', true) } catch (e) { ok('agendamento aplica e reaplica', false, e.message) }
+const jobs = (await db.query(`SELECT jobname, schedule FROM cron.job ORDER BY jobname`)).rows
+ok('um job empresarial a cada 15 min, sem mexer no pessoal', jobs.length === 2 && jobs.some(j => j.jobname === 'af-push-empresas' && j.schedule === '*/15 * * * *') && jobs.some(j => j.jobname === 'af-push-notificacoes'), JSON.stringify(jobs))
+ok('sem segredos não chama nada', (await db.query(`SELECT public.af_push_empresas_disparar() id`)).rows[0].id === null)
+await db.exec(`INSERT INTO vault.decrypted_secrets VALUES ('af_push_empresas_url', 'https://evil.example.com/push-empresas'), ('af_push_cron_secret', repeat('k', 40))`)
+ok('URL fora do Supabase recusada', (await db.query(`SELECT public.af_push_empresas_disparar() id`)).rows[0].id === null)
+await db.exec(`UPDATE vault.decrypted_secrets SET decrypted_secret = 'https://gxfcfpdwyjqcrfssxgbi.supabase.co/functions/v1/push-empresas' WHERE name = 'af_push_empresas_url'`)
+ok('dispara push-empresas com o segredo no cabeçalho', (await db.query(`SELECT public.af_push_empresas_disparar() id`)).rows[0].id != null && (await db.query(`SELECT headers->>'x-af-cron' s, url FROM net.chamadas ORDER BY id DESC LIMIT 1`)).rows[0].s === 'k'.repeat(40))
+ok('usuário comum NÃO dispara', !!(await como(T, `SELECT public.af_push_empresas_disparar()`)).erro)
+
 console.log('\n# Rollback da v4 (sem perda de dados)')
 const contar = async t => Number((await db.query(`SELECT count(*) n FROM public.${t}`)).rows[0].n)
 const antes = { l: await contar('af_empresa_lancamentos'), c: await contar('af_empresa_contatos'), o: await contar('af_empresa_orcamentos') }

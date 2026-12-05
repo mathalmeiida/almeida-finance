@@ -1,0 +1,41 @@
+// Almeida Empresas — notificação diária de contas (a pagar, a receber e atrasadas).
+// Chamada pelo agendamento do banco (af_push_empresas_disparar) com o segredo
+// x-af-cron. Quem recebe e o resumo vêm de af_push_empresa_reservar (service_role),
+// uma vez por usuário, empresa e data local. Função separada do push pessoal.
+import {createClient} from 'npm:@supabase/supabase-js@2.49.4'
+import webpush from 'npm:web-push@3.6.7'
+import {timingSafeEqual} from 'node:crypto'
+import {montarNotificacaoEmpresa} from './mensagem.js'
+const encoder = new TextEncoder()
+function autorizado(req:Request){
+ const esperado=Deno.env.get('AF_PUSH_CRON_SECRET')||'', recebido=req.headers.get('x-af-cron')||''
+ const a=encoder.encode(esperado),b=encoder.encode(recebido)
+ return a.length>=32 && a.length===b.length && timingSafeEqual(a,b)
+}
+function endpointSeguro(s:any){
+ try {const u=new URL(s.endpoint);return u.protocol==='https:'&&!u.username&&!u.password&&!u.port&&(u.hostname==='fcm.googleapis.com'||u.hostname==='updates.push.services.mozilla.com'||u.hostname==='web.push.apple.com'||u.hostname.endsWith('.push.apple.com'))&&typeof s.keys?.p256dh==='string'&&typeof s.keys?.auth==='string'}catch{return false}
+}
+Deno.serve(async req=>{
+ if(req.method!=='POST'||!autorizado(req))return new Response('Não autorizado',{status:401})
+ const db=createClient(Deno.env.get('SUPABASE_URL')!,Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,{auth:{persistSession:false,autoRefreshToken:false}})
+ try{
+  const pub=Deno.env.get('VAPID_PUBLIC_KEY'),priv=Deno.env.get('VAPID_PRIVATE_KEY'),subject=Deno.env.get('VAPID_SUBJECT')
+  if(!pub||!priv||!subject)throw new Error('Configuração VAPID incompleta')
+  webpush.setVapidDetails(subject,pub,priv)
+  const {data,error}=await db.rpc('af_push_empresa_reservar');if(error)throw error
+  let enviados=0,falhas=0
+  const rows=data||[]
+  for(let i=0;i<rows.length;i+=10) await Promise.all(rows.slice(i,i+10).map(async (r:any)=>{
+   let status='falha'
+   try{
+    if(!endpointSeguro(r.sub)){status='endpoint_invalido';return}
+    const payload=montarNotificacaoEmpresa({empresaNome:r.empresa_nome,primeiroNome:r.primeiro_nome,empresaId:r.empresa_id,resumo:r.resumo})
+    if(!payload){status='sem_conteudo';return}
+    await webpush.sendNotification(r.sub,JSON.stringify(payload),{TTL:3600,urgency:'normal',timeout:8000})
+    status='aceito';enviados++
+   }catch(e:any){falhas++;if([404,410].includes(e?.statusCode)){status='expirado';await db.from('push_subscriptions').update({ativo:false}).eq('id',r.sub_id)}}
+   finally{await db.from('af_push_empresa_log').update({status}).eq('usuario_id',r.uid).eq('empresa_id',r.empresa_id).eq('dia',r.dia)}
+  }))
+  return Response.json({reservados:rows.length,enviados,falhas})
+ }catch{return Response.json({erro:'Falha no processamento. Confira configuração e migrations.'},{status:500})}
+})

@@ -638,8 +638,11 @@ REVOKE ALL ON FUNCTION public.af_emp_contato_guarda(), public.af_emp_lanc_contat
   FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.af_push_empresa_reservar() FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.af_push_empresa_reservar() TO service_role;
-REVOKE ALL ON FUNCTION public.af_emp_mes_fechado(uuid, date), public.af_empresa_papel_caminho(text) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.af_emp_mes_fechado(uuid, date), public.af_empresa_papel_caminho(text) TO authenticated;
+-- af_emp_mes_fechado: só usada pelos triggers (dono do banco).
+REVOKE ALL ON FUNCTION public.af_emp_mes_fechado(uuid, date) FROM PUBLIC, anon, authenticated;
+-- af_empresa_papel_caminho: usada nas policies do Storage, avaliadas como authenticated.
+REVOKE ALL ON FUNCTION public.af_empresa_papel_caminho(text) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.af_empresa_papel_caminho(text) TO authenticated;
 REVOKE ALL ON FUNCTION public.af_empresa_converter_orcamento(uuid, date, integer, text), public.af_empresa_fechar_mes(uuid, date, jsonb),
   public.af_empresa_reabrir_mes(uuid, date, text), public.af_empresa_prolabore_para_pessoal(uuid) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.af_empresa_converter_orcamento(uuid, date, integer, text), public.af_empresa_fechar_mes(uuid, date, jsonb),
