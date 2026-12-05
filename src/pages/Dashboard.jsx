@@ -2824,13 +2824,13 @@ const carregandoLimite = carregando
                   <span className="font-semibold text-sm text-gray-900">Calendário financeiro</span>
                 </div>
                 <div className="flex items-center gap-1.5">
-                  <button type="button" onClick={()=>setMesCalendarioHome(new Date(ano,mes-1,1,12))} className="text-marca hover:opacity-70">
+                  <button type="button" aria-label="Mês anterior" onClick={()=>setMesCalendarioHome(new Date(ano,mes-1,1,12))} className="text-marca hover:opacity-70">
                     <ChevronLeft size={18}/>
                   </button>
                   <span className="text-xs font-medium capitalize min-w-[120px] text-center" style={{color: '#801D39'}}>
                     {nomeMes.split(' ')[0]} de {ano}
                   </span>
-                  <button type="button" onClick={()=>setMesCalendarioHome(new Date(ano,mes+1,1,12))} className="text-marca hover:opacity-70">
+                  <button type="button" aria-label="Próximo mês" onClick={()=>setMesCalendarioHome(new Date(ano,mes+1,1,12))} className="text-marca hover:opacity-70">
                     <ChevronRight size={18}/>
                   </button>
                 </div>
@@ -2963,7 +2963,7 @@ const carregandoLimite = carregando
         <div className="af-summary-grid af-section-spacing">
           <div className="af-hcard af-home-balance">
             <div className="flex items-center justify-between mb-2"><span className="af-ht2 flex items-center gap-2"><Wallet size={18}/> Saldo disponível</span>
-              <div className="flex items-center gap-2"><button type="button" aria-label="Mostrar ou ocultar valores" onClick={alternar} className="text-[#D4A8B6]">{ocultar?<EyeOff size={14}/>:<Eye size={14}/>}</button>{!somenteLeitura&&<button type="button" onClick={()=>setModalSaldo(true)} className="text-[#C4507A]"><Pencil size={13}/></button>}</div>
+              <div className="flex items-center gap-2"><button type="button" aria-label="Mostrar ou ocultar valores" onClick={alternar} className="text-[#D4A8B6]">{ocultar?<EyeOff size={14}/>:<Eye size={14}/>}</button>{!somenteLeitura&&<button type="button" aria-label="Editar saldo" onClick={()=>setModalSaldo(true)} className="text-[#C4507A]"><Pencil size={13}/></button>}</div>
             </div>
             <p className="text-xl font-bold text-white">{carregando?'...':saldoConfigurado?exibirMoeda(saldoDisponivelAgora,ocultar):'Não configurado'}</p>
           </div>
@@ -3014,9 +3014,9 @@ const carregandoLimite = carregando
                 <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                   <div className="flex items-center gap-2"><CalendarDays size={18} className="text-[#C4507A]"/><span className={`font-semibold ${calEscuro ? 'text-white' : 'text-[#25141B]'}`}>Calendário financeiro</span></div>
                   <div className="flex items-center gap-2">
-                    <button type="button" onClick={()=>setMesCalendarioHome(new Date(ano,mes-1,1,12))} className={`w-7 h-7 rounded-lg flex items-center justify-center hover:bg-[#3d1528] ${calEscuro?'text-[#D4A8B6]':'text-[#643F4F]'}`}><ChevronLeft size={16}/></button>
+                    <button type="button" aria-label="Mês anterior" onClick={()=>setMesCalendarioHome(new Date(ano,mes-1,1,12))} className={`w-7 h-7 rounded-lg flex items-center justify-center hover:bg-[#3d1528] ${calEscuro?'text-[#D4A8B6]':'text-[#643F4F]'}`}><ChevronLeft size={16}/></button>
                     <span className={`text-sm capitalize min-w-[140px] text-center ${calEscuro?'text-[#D4A8B6]':'text-[#643F4F]'}`}>{nomeMes}</span>
-                    <button type="button" onClick={()=>setMesCalendarioHome(new Date(ano,mes+1,1,12))} className={`w-7 h-7 rounded-lg flex items-center justify-center hover:bg-[#3d1528] ${calEscuro?'text-[#D4A8B6]':'text-[#643F4F]'}`}><ChevronRight size={16}/></button>
+                    <button type="button" aria-label="Próximo mês" onClick={()=>setMesCalendarioHome(new Date(ano,mes+1,1,12))} className={`w-7 h-7 rounded-lg flex items-center justify-center hover:bg-[#3d1528] ${calEscuro?'text-[#D4A8B6]':'text-[#643F4F]'}`}><ChevronRight size={16}/></button>
                     {!somenteLeitura&&<button type="button" onClick={()=>{setDataGastoCalendario(null);setModalGasto(true)}} className="ml-2 flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-sm font-semibold text-white" style={{background:'#C4507A'}}><Plus size={14}/> Adicionar</button>}
                   </div>
                 </div>

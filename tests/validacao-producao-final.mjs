@@ -22,7 +22,7 @@ const RECURSOS = [
   '/branding/icon-192.png',
   '/branding/icon-512.png',
   '/branding/apple-touch-icon.png',
-  '/branding/af-icone.png'
+  '/branding/almeida-finance-logo.png'
 ]
 
 let falhas = 0

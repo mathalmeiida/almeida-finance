@@ -1,357 +1,136 @@
-import { useState, useEffect } from 'react';
-import { supabase } from '../lib/supabase';
-import { notificarCliente } from '../lib/notificacoesAgendamento';
+import { useState, useEffect, useCallback } from 'react'
+import { supabase } from '../lib/supabase'
+import { useAuth } from '../contexts/AuthContext'
+import { traduzirErro } from '../lib/errosAmigaveis'
+import { TIPOS_OBJETIVO } from '../lib/progressoPlano'
 
-export function usePlanosFinanceiros(usuarioId = null) {
-  const [planos, setPlanos] = useState([]);
-  const [planoAtivo, setPlanoAtivo] = useState(null);
-  const [carregando, setCarregando] = useState(true);
-  const [erro, setErro] = useState(null);
+export { TIPOS_OBJETIVO }
 
-  // Carregar planos
-  useEffect(() => {
-    if (usuarioId) {
-      carregarPlanos();
-    } else {
-      setCarregando(false);
-    }
-  }, [usuarioId]);
+const CAMPOS_PLANO = 'id, cliente_id, agendamento_id, titulo, descricao, diagnostico, status, data_inicio, data_fim, criado_em, publicado_em, concluido_em, atualizado_em'
+const CAMPOS_OBJ = 'id, plano_id, ordem, titulo, orientacao, tipo, vinculo_id, valor_alvo, prazo, prioridade, concluido_em, observacoes_cliente, atualizado_em'
+const ordenarObjetivos = p => ({ ...p, plano_objetivos: [...(p.plano_objetivos || [])].sort((a, b) => (a.ordem || 0) - (b.ordem || 0)) })
 
-  const carregarPlanos = async () => {
+/**
+ * Planos financeiros do cliente (o do usuário ou, no modo consultoria, o do
+ * cliente visualizado). A RLS só entrega ao cliente planos publicados.
+ */
+export function usePlanosFinanceiros(clienteId) {
+  const { idEfetivo } = useAuth()
+  const alvo = clienteId || idEfetivo
+  const [planos, setPlanos] = useState([])
+  const [carregando, setCarregando] = useState(true)
+  const [erro, setErro] = useState(null)
+
+  const carregarPlanos = useCallback(async () => {
+    if (!alvo) { setPlanos([]); setCarregando(false); return }
+    setCarregando(true); setErro(null)
     try {
-      setCarregando(true);
-      setErro(null);
-
-      const { data, error } = await supabase
-        .from('planos_financeiros')
-        .select(`
-          *,
-          plano_objetivos (
-            *
-          )
-        `)
-        .eq('usuario_id', usuarioId)
-        .order('criado_em', { ascending: false });
-
-      if (error) throw error;
-
-      setPlanos(data || []);
-      
-      // Identificar plano ativo
-      const ativo = data?.find(p => p.status === 'ativo');
-      setPlanoAtivo(ativo || null);
+      const { data, error } = await supabase.from('planos_financeiros')
+        .select(`${CAMPOS_PLANO}, plano_objetivos (${CAMPOS_OBJ})`)
+        .eq('cliente_id', alvo)
+        .neq('status', 'rascunho')
+        .order('publicado_em', { ascending: false, nullsFirst: false })
+      if (error) throw error
+      setPlanos((data || []).map(ordenarObjetivos))
     } catch (err) {
-      console.error('Erro ao carregar planos:', err);
-      setErro(err.message);
+      setErro(traduzirErro(err))
     } finally {
-      setCarregando(false);
+      setCarregando(false)
     }
-  };
+  }, [alvo])
 
-  // Buscar plano por ID
-  const buscarPlano = async (planoId) => {
-    try {
-      const { data, error } = await supabase
-        .from('planos_financeiros')
-        .select(`
-          *,
-          plano_objetivos (
-            *
-          )
-        `)
-        .eq('id', planoId)
-        .single();
+  useEffect(() => { carregarPlanos() }, [carregarPlanos])
 
-      if (error) throw error;
-      return data;
-    } catch (err) {
-      console.error('Erro ao buscar plano:', err);
-      throw err;
-    }
-  };
+  // Cliente conclui/reabre tarefa e registra observação (função do banco).
+  async function atualizarObjetivo(objetivoId, { concluido = null, observacao = null } = {}) {
+    const { error } = await supabase.rpc('af_cons_objetivo_atualizar', {
+      p_id: objetivoId, p_concluido: concluido, p_observacao: observacao,
+    })
+    if (error) throw error
+    await carregarPlanos()
+  }
 
-  // Criar plano (admin)
-  const criarPlano = async (dadosPlano) => {
-    try {
-      const { data: plano, error: erroPlano } = await supabase
-        .from('planos_financeiros')
-        .insert({
-          usuario_id: dadosPlano.usuario_id,
-          titulo: dadosPlano.titulo,
-          descricao: dadosPlano.descricao,
-          status: dadosPlano.status || 'rascunho',
-          data_inicio: dadosPlano.data_inicio,
-          data_fim: dadosPlano.data_fim,
-          observacoes_admin: dadosPlano.observacoes_admin
-        })
-        .select()
-        .single();
-
-      if (erroPlano) throw erroPlano;
-
-      // Adicionar objetivos se fornecidos
-      if (dadosPlano.objetivos && dadosPlano.objetivos.length > 0) {
-        const objetivosComPlanoId = dadosPlano.objetivos.map(obj => ({
-          ...obj,
-          plano_id: plano.id
-        }));
-
-        const { error: erroObjetivos } = await supabase
-          .from('plano_objetivos')
-          .insert(objetivosComPlanoId);
-
-        if (erroObjetivos) throw erroObjetivos;
-      }
-
-      // Se publicado, notificar cliente
-      if (dadosPlano.status === 'ativo') {
-        await notificarCliente(dadosPlano.usuario_id, 'novo_plano', {
-          titulo: dadosPlano.titulo,
-          plano_id: plano.id
-        });
-      }
-
-      return plano;
-    } catch (err) {
-      console.error('Erro ao criar plano:', err);
-      throw err;
-    }
-  };
-
-  // Atualizar plano (admin)
-  const atualizarPlano = async (planoId, dadosAtualizacao) => {
-    try {
-      const { data, error } = await supabase
-        .from('planos_financeiros')
-        .update({
-          titulo: dadosAtualizacao.titulo,
-          descricao: dadosAtualizacao.descricao,
-          status: dadosAtualizacao.status,
-          data_inicio: dadosAtualizacao.data_inicio,
-          data_fim: dadosAtualizacao.data_fim,
-          observacoes_admin: dadosAtualizacao.observacoes_admin,
-          atualizado_em: new Date().toISOString()
-        })
-        .eq('id', planoId)
-        .select()
-        .single();
-
-      if (error) throw error;
-
-      // Se mudou para ativo, notificar
-      if (dadosAtualizacao.status === 'ativo') {
-        const planoCompleto = await buscarPlano(planoId);
-        await notificarCliente(planoCompleto.usuario_id, 'novo_plano', {
-          titulo: dadosAtualizacao.titulo,
-          plano_id: planoId
-        });
-      }
-
-      return data;
-    } catch (err) {
-      console.error('Erro ao atualizar plano:', err);
-      throw err;
-    }
-  };
-
-  // Deletar plano (admin)
-  const deletarPlano = async (planoId) => {
-    try {
-      // Deletar objetivos primeiro
-      await supabase
-        .from('plano_objetivos')
-        .delete()
-        .eq('plano_id', planoId);
-
-      // Deletar plano
-      const { error } = await supabase
-        .from('planos_financeiros')
-        .delete()
-        .eq('id', planoId);
-
-      if (error) throw error;
-    } catch (err) {
-      console.error('Erro ao deletar plano:', err);
-      throw err;
-    }
-  };
-
-  // Adicionar objetivo
-  const adicionarObjetivo = async (objetivo) => {
-    try {
-      const { data, error } = await supabase
-        .from('plano_objetivos')
-        .insert(objetivo)
-        .select()
-        .single();
-
-      if (error) throw error;
-      return data;
-    } catch (err) {
-      console.error('Erro ao adicionar objetivo:', err);
-      throw err;
-    }
-  };
-
-  // Atualizar objetivo
-  const atualizarObjetivo = async (objetivoId, dadosAtualizacao) => {
-    try {
-      const { data, error } = await supabase
-        .from('plano_objetivos')
-        .update(dadosAtualizacao)
-        .eq('id', objetivoId)
-        .select()
-        .single();
-
-      if (error) throw error;
-      return data;
-    } catch (err) {
-      console.error('Erro ao atualizar objetivo:', err);
-      throw err;
-    }
-  };
-
-  // Cliente marca tarefa manual como concluída
-  const concluirTarefaManual = async (objetivoId, observacao = null) => {
-    try {
-      const { data, error } = await supabase
-        .from('plano_objetivos')
-        .update({
-          concluido_manualmente: true,
-          observacoes_cliente: observacao,
-          atualizado_em: new Date().toISOString()
-        })
-        .eq('id', objetivoId)
-        .select()
-        .single();
-
-      if (error) throw error;
-      return data;
-    } catch (err) {
-      console.error('Erro ao concluir tarefa:', err);
-      throw err;
-    }
-  };
-
-  // Remover objetivo
-  const removerObjetivo = async (objetivoId) => {
-    try {
-      const { error } = await supabase
-        .from('plano_objetivos')
-        .delete()
-        .eq('id', objetivoId);
-
-      if (error) throw error;
-    } catch (err) {
-      console.error('Erro ao remover objetivo:', err);
-      throw err;
-    }
-  };
-
-  // Buscar todos os planos (admin)
-  const buscarTodosPlanos = async (filtros = {}) => {
-    try {
-      let query = supabase
-        .from('planos_financeiros')
-        .select(`
-          *,
-          plano_objetivos (
-            *
-          )
-        `);
-
-      if (filtros.status) {
-        query = query.eq('status', filtros.status);
-      }
-
-      if (filtros.usuarioId) {
-        query = query.eq('usuario_id', filtros.usuarioId);
-      }
-
-      query = query.order('criado_em', { ascending: false });
-
-      const { data, error } = await query;
-      if (error) throw error;
-
-      return data || [];
-    } catch (err) {
-      console.error('Erro ao buscar todos os planos:', err);
-      throw err;
-    }
-  };
-
-  return {
-    planos,
-    planoAtivo,
-    carregando,
-    erro,
-    carregarPlanos,
-    buscarPlano,
-    criarPlano,
-    atualizarPlano,
-    deletarPlano,
-    adicionarObjetivo,
-    atualizarObjetivo,
-    concluirTarefaManual,
-    removerObjetivo,
-    buscarTodosPlanos
-  };
+  const planoAtivo = planos.find(p => p.status === 'ativo') || null
+  const anteriores = planos.filter(p => p.status !== 'ativo')
+  return { planos, planoAtivo, anteriores, carregando, erro, carregarPlanos, atualizarObjetivo }
 }
 
-// Tipos de objetivos disponíveis
-export const TIPOS_OBJETIVOS = {
-  economia: { 
-    label: 'Meta de Economia', 
-    icon: '💰',
-    vinculavel: true,
-    tipo_vinculo: 'objetivo_economia'
-  },
-  investimento: { 
-    label: 'Meta de Investimento', 
-    icon: '📈',
-    vinculavel: true,
-    tipo_vinculo: 'investimento'
-  },
-  divida: { 
-    label: 'Redução de Dívidas', 
-    icon: '📉',
-    vinculavel: true,
-    tipo_vinculo: 'divida'
-  },
-  despesa: { 
-    label: 'Controle de Despesas', 
-    icon: '🛒',
-    vinculavel: true,
-    tipo_vinculo: 'categoria_despesa'
-  },
-  cartao: { 
-    label: 'Gestão de Cartão', 
-    icon: '💳',
-    vinculavel: true,
-    tipo_vinculo: 'cartao'
-  },
-  beneficio: { 
-    label: 'Otimização de Benefício', 
-    icon: '🎁',
-    vinculavel: true,
-    tipo_vinculo: 'beneficio'
-  },
-  receita: { 
-    label: 'Aumento de Receita', 
-    icon: '💵',
-    vinculavel: true,
-    tipo_vinculo: 'receita'
-  },
-  habito: { 
-    label: 'Hábito Financeiro', 
-    icon: '✅',
-    vinculavel: false,
-    tipo_vinculo: null
-  },
-  tarefa: { 
-    label: 'Tarefa Personalizada', 
-    icon: '📋',
-    vinculavel: false,
-    tipo_vinculo: null
+/** Gestão dos planos pelo consultor (somente admin; a RLS garante). */
+export function useGestaoPlanos() {
+  async function listar({ clienteId } = {}) {
+    let q = supabase.from('planos_financeiros').select(`${CAMPOS_PLANO}, plano_objetivos (id, tipo, concluido_em)`).order('atualizado_em', { ascending: false })
+    if (clienteId) q = q.eq('cliente_id', clienteId)
+    const { data, error } = await q
+    if (error) throw error
+    return data || []
   }
-};
+
+  async function buscar(id) {
+    const { data, error } = await supabase.from('planos_financeiros')
+      .select(`${CAMPOS_PLANO}, plano_objetivos (${CAMPOS_OBJ})`).eq('id', id).single()
+    if (error) throw error
+    return ordenarObjetivos(data)
+  }
+
+  // Grava o plano e sincroniza os objetivos (insere novos, atualiza, remove os retirados).
+  async function salvar(plano, objetivos) {
+    const dados = {
+      cliente_id: plano.cliente_id,
+      agendamento_id: plano.agendamento_id || null,
+      titulo: String(plano.titulo || '').trim(),
+      descricao: String(plano.descricao || '').trim() || null,
+      diagnostico: String(plano.diagnostico || '').trim() || null,
+      data_inicio: plano.data_inicio || undefined,
+      data_fim: plano.data_fim || null,
+    }
+    let id = plano.id
+    if (id) {
+      const { error } = await supabase.from('planos_financeiros').update(dados).eq('id', id)
+      if (error) throw error
+    } else {
+      const { data, error } = await supabase.from('planos_financeiros').insert([{ ...dados, status: 'rascunho' }]).select('id').single()
+      if (error) throw error
+      id = data.id
+    }
+
+    const { data: atuais, error: e1 } = await supabase.from('plano_objetivos').select('id').eq('plano_id', id)
+    if (e1) throw e1
+    const manter = new Set(objetivos.filter(o => o.id).map(o => o.id))
+    const remover = (atuais || []).map(o => o.id).filter(x => !manter.has(x))
+    if (remover.length) {
+      const { error } = await supabase.from('plano_objetivos').delete().in('id', remover)
+      if (error) throw error
+    }
+    for (const [i, o] of objetivos.entries()) {
+      const linha = {
+        plano_id: id, ordem: i + 1, titulo: String(o.titulo || '').trim(), orientacao: String(o.orientacao || '').trim() || null,
+        tipo: o.tipo, vinculo_id: o.vinculo_id || null,
+        valor_alvo: o.valor_alvo === '' || o.valor_alvo == null ? null : Number(o.valor_alvo),
+        prazo: o.prazo || null, prioridade: o.prioridade || 'media',
+      }
+      const { error } = o.id
+        ? await supabase.from('plano_objetivos').update(linha).eq('id', o.id)
+        : await supabase.from('plano_objetivos').insert([linha])
+      if (error) throw error
+    }
+    return id
+  }
+
+  async function publicar(id) {
+    const { error } = await supabase.rpc('af_cons_publicar_plano', { p_id: id })
+    if (error) throw error
+  }
+
+  async function alterarStatus(id, status) {
+    const extra = status === 'concluido' ? { concluido_em: new Date().toISOString() } : {}
+    const { error } = await supabase.from('planos_financeiros').update({ status, ...extra }).eq('id', id)
+    if (error) throw error
+  }
+
+  async function excluirRascunho(id) {
+    const { error } = await supabase.from('planos_financeiros').delete().eq('id', id).eq('status', 'rascunho')
+    if (error) throw error
+  }
+
+  return { listar, buscar, salvar, publicar, alterarStatus, excluirRascunho }
+}

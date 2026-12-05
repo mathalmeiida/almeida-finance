@@ -16,14 +16,14 @@ export default function Splash({ saindo = false }) {
   return (
     <div
       className={
-        'fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#3d0a18] px-6' +
+        'fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#550119] px-6' +
         (saindo ? ' splash-fade-out' : '')
       }
     >
-      {/* Logo oficial com fade + zoom suave.
-          af-icone.png já tem shape arredondado incorporado — sem rounded-* adicional. */}
+      {/* Logo oficial (carteira + espiga) com fade + zoom suave.
+          O arredondamento é aplicado só por CSS (index.css); o arquivo é quadrado. */}
       <img
-        src="/branding/af-icone.png"
+        src="/branding/almeida-finance-logo.png?v=3"
         alt="Almeida Finance"
         width="144"
         height="144"
@@ -34,8 +34,8 @@ export default function Splash({ saindo = false }) {
       <div className="mt-8 w-44 max-w-[60vw] h-1.5 rounded-full bg-white/20 overflow-hidden">
         <div className="splash-bar h-full w-2/5 rounded-full bg-white/80" />
       </div>
-      <p className="mt-4 text-sm text-white/60 tracking-widest uppercase">
-        Organize&nbsp;•&nbsp;Planeje&nbsp;•&nbsp;Investa
+      <p className="mt-4 text-sm text-white/70 text-center leading-snug">
+        Sabedoria para administrar.<br />Visão para prosperar.
       </p>
     </div>
   )

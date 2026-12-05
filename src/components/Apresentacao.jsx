@@ -19,7 +19,7 @@ function Demonstracao({ final }) {
     </div>
     <div className="af-tour-phone af-tour-phone-front">
       <div className="af-tour-phone-top">12:30 <span>•••</span></div>
-      <div className="af-tour-phone-brand"><img src="/branding/af-icone.png" alt="" width="24" height="24" decoding="async" /> Almeida Finance</div>
+      <div className="af-tour-phone-brand"><img src="/branding/almeida-finance-logo.png?v=3" alt="" width="24" height="24" decoding="async" /> Almeida Finance</div>
       <div className="af-tour-phone-label">{final ? 'Seu planejamento' : 'Olá! Bem-vindo'}</div>
       <div className="af-tour-balance"><small>Saldo em contas</small><strong>R$ 8.450,00</strong></div>
       <div className="af-tour-mini-grid"><div className="af-tour-mini"><small>Receitas</small><strong style={{color:'#86efac'}}>R$ 6.000</strong></div><div className="af-tour-mini"><small>Despesas</small><strong style={{color:'#fda4af'}}>R$ 3.250</strong></div></div>
@@ -93,7 +93,7 @@ export default function Apresentacao({ aoConcluir, rodapeCustom = null, onComeca
   const pular=()=>publico?onEntrar():aoConcluir?.()
   return <div className="af-tour" data-testid="apresentacao">
     <style>{CSS}</style>
-    <header className="af-tour-header"><div className="af-tour-brand"><img src="/branding/af-icone.png" alt="" width="36" height="36" decoding="async"/><span>Almeida Finance</span></div>{!ehUltimo&&<button type="button" className="af-tour-skip" onClick={pular} data-testid="apresentacao-pular">Pular</button>}</header>
+    <header className="af-tour-header"><div className="af-tour-brand"><img src="/branding/almeida-finance-logo.png?v=3" alt="" width="36" height="36" decoding="async"/><span>Almeida Finance</span></div>{!ehUltimo&&<button type="button" className="af-tour-skip" onClick={pular} data-testid="apresentacao-pular">Pular</button>}</header>
     <div ref={trilhoRef} className="af-tour-track" aria-roledescription="carrossel" aria-label="Apresentação do Almeida Finance" data-testid="apresentacao-trilho" onPointerDown={()=>{alvoRef.current=null}}>
       {TELAS.map((t,i)=><section key={t.id} className="af-tour-slide" aria-roledescription="slide" aria-label={`${i+1} de ${total}`} data-tela={t.id}>
         <div className="af-tour-layout"><div className="af-tour-copy"><span className="af-tour-kicker">{String(i+1).padStart(2,'0')} / {String(total).padStart(2,'0')}</span><h2>{t.titulo} <span>{t.destaque}</span></h2><p className="af-tour-subtitle">{t.texto}</p><div className="af-tour-benefits">{t.beneficios.map(([Icone,titulo,texto])=><div key={titulo} className="af-tour-benefit"><span className="af-tour-icon"><Icone size={23}/></span><div><strong>{titulo}</strong><p>{texto}</p></div></div>)}</div></div><Visual tela={t}/></div>

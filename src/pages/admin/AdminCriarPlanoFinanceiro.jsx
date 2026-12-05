@@ -1,621 +1,206 @@
-import { useState, useEffect } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
-import { usePlanosFinanceiros, TIPOS_OBJETIVOS } from '../../hooks/usePlanosFinanceiros';
-import { supabase } from '../../lib/supabase';
-import { Save, Plus, Trash2, ArrowLeft, Eye } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { ArrowDown, ArrowLeft, ArrowUp, Eye, Loader2, Plus, Save, Trash2 } from 'lucide-react'
+import { useAuth } from '../../contexts/AuthContext'
+import { useGestaoPlanos, TIPOS_OBJETIVO } from '../../hooks/usePlanosFinanceiros'
+import { supabase } from '../../lib/supabase'
+import { CATEGORIAS_CUSTO } from '../../lib/custoDeVida'
+import { ROTULO_OBJETIVO, diaISO, formatarDataCurta } from '../../lib/consultoria'
+import { traduzirErro } from '../../lib/errosAmigaveis'
+import { Aviso, Carregando, TituloSecao, painel } from '../../components/consultoria/ui'
+
+const novoObjetivo = () => ({ chave: crypto.randomUUID(), tipo: 'tarefa', titulo: '', orientacao: '', vinculo_id: '', valor_alvo: '', prazo: '', prioridade: 'media' })
+
+function validar(plano, objetivos) {
+  if (!plano.cliente_id) return 'Selecione o cliente.'
+  if (!plano.titulo.trim()) return 'Informe o título do plano.'
+  if (plano.data_fim && plano.data_fim < plano.data_inicio) return 'A data final precisa ser depois da inicial.'
+  for (const [i, o] of objetivos.entries()) {
+    const t = TIPOS_OBJETIVO[o.tipo]
+    if (!o.titulo.trim()) return `Objetivo ${i + 1}: informe o título.`
+    if (t.precisaAlvo && !(Number(o.valor_alvo) > 0)) return `Objetivo ${i + 1}: informe o valor de referência.`
+    if (t.precisaVinculo && !o.vinculo_id) return `Objetivo ${i + 1}: selecione ${o.tipo === 'meta' ? 'a meta' : 'a categoria'}.`
+  }
+  return ''
+}
 
 export default function AdminCriarPlanoFinanceiro() {
-  const navigate = useNavigate();
-  const { id: planoId } = useParams();
-  const { criarPlano, atualizarPlano, buscarPlano, adicionarObjetivo, removerObjetivo } = usePlanosFinanceiros();
+  const { ehAdmin, idUsuarioLogado } = useAuth()
+  const navigate = useNavigate()
+  const { id: planoId } = useParams()
+  const [params] = useSearchParams()
+  const gestao = useGestaoPlanos()
 
-  const [salvando, setSalvando] = useState(false);
-  const [carregando, setCarregando] = useState(false);
-  const [clientes, setClientes] = useState([]);
-  const [itensVinculaveis, setItensVinculaveis] = useState({});
+  const [plano, setPlano] = useState({ cliente_id: params.get('cliente') || '', agendamento_id: params.get('agendamento') || '', titulo: '', descricao: '', diagnostico: '', data_inicio: diaISO(0), data_fim: '', status: 'rascunho' })
+  const [objetivos, setObjetivos] = useState([novoObjetivo()])
+  const [clientes, setClientes] = useState([])
+  const [busca, setBusca] = useState('')
+  const [metas, setMetas] = useState({ lista: [], semAcesso: false })
+  const [atendimentos, setAtendimentos] = useState([])
+  const [carregando, setCarregando] = useState(!!planoId)
+  const [salvando, setSalvando] = useState(false)
+  const [erro, setErro] = useState('')
 
-  const [plano, setPlano] = useState({
-    usuario_id: '',
-    titulo: '',
-    descricao: '',
-    status: 'rascunho',
-    data_inicio: new Date().toISOString().split('T')[0],
-    data_fim: '',
-    observacoes_admin: '',
-    objetivos: []
-  });
-
-  const [novoObjetivo, setNovoObjetivo] = useState({
-    tipo: 'habito',
-    titulo: '',
-    descricao: '',
-    item_vinculado_tipo: null,
-    item_vinculado_id: null,
-    valor_meta: null,
-    prazo_dias: null,
-    tarefas_manuais: false
-  });
-
-  const [mostrarFormObjetivo, setMostrarFormObjetivo] = useState(false);
-
-  // Carregar clientes
   useEffect(() => {
-    carregarClientes();
-  }, []);
+    supabase.from('perfis').select('id, nome, email').order('nome').then(({ data }) => setClientes((data || []).filter(c => c.id !== idUsuarioLogado)))
+  }, [idUsuarioLogado])
 
-  // Carregar plano para edição
   useEffect(() => {
-    if (planoId) {
-      carregarPlanoParaEdicao();
-    }
-  }, [planoId]);
+    if (!planoId) return
+    gestao.buscar(planoId).then(p => {
+      setPlano({ id: p.id, cliente_id: p.cliente_id, agendamento_id: p.agendamento_id || '', titulo: p.titulo, descricao: p.descricao || '', diagnostico: p.diagnostico || '', data_inicio: p.data_inicio, data_fim: p.data_fim || '', status: p.status })
+      setObjetivos((p.plano_objetivos || []).map(o => ({ ...o, chave: o.id, orientacao: o.orientacao || '', vinculo_id: o.vinculo_id || '', valor_alvo: o.valor_alvo ?? '', prazo: o.prazo || '' })))
+    }).catch(e => setErro(traduzirErro(e))).finally(() => setCarregando(false))
+  }, [planoId]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Carregar itens vinculáveis quando usuário selecionado
+  // Metas (só com acesso autorizado pelo cliente) e atendimentos do cliente.
   useEffect(() => {
-    if (plano.usuario_id) {
-      carregarItensVinculaveis(plano.usuario_id);
-    }
-  }, [plano.usuario_id]);
+    if (!plano.cliente_id) { setMetas({ lista: [], semAcesso: false }); setAtendimentos([]); return }
+    let ativo = true
+    Promise.all([
+      supabase.from('metas').select('id, nome, valor_desejado').eq('usuario_id', plano.cliente_id).order('nome'),
+      supabase.from('consultoria_acessos').select('status').eq('cliente_id', plano.cliente_id).eq('consultor_id', idUsuarioLogado).maybeSingle(),
+      supabase.from('agendamentos').select('id, data, horario, objetivo, status').eq('cliente_id', plano.cliente_id).in('status', ['concluido', 'confirmado', 'em_andamento']).order('data', { ascending: false }),
+    ]).then(([m, a, ag]) => {
+      if (!ativo) return
+      setMetas({ lista: m.data || [], semAcesso: a.data?.status !== 'autorizado' })
+      setAtendimentos(ag.data || [])
+    })
+    return () => { ativo = false }
+  }, [plano.cliente_id, idUsuarioLogado])
 
-  const carregarClientes = async () => {
+  const clientesFiltrados = useMemo(() => {
+    const t = busca.trim().toLowerCase()
+    return t ? clientes.filter(c => `${c.nome || ''} ${c.email || ''}`.toLowerCase().includes(t)) : clientes
+  }, [clientes, busca])
+
+  const alterarObj = (chave, campo, valor) => setObjetivos(l => l.map(o => (o.chave === chave ? { ...o, [campo]: valor, ...(campo === 'tipo' ? { vinculo_id: '', valor_alvo: '' } : {}) } : o)))
+  const mover = (i, d) => setObjetivos(l => { const n = [...l]; const j = i + d; if (j < 0 || j >= n.length) return l; [n[i], n[j]] = [n[j], n[i]]; return n })
+
+  async function salvar(publicar) {
+    const msg = validar(plano, objetivos)
+    if (msg) return setErro(msg)
+    if (publicar && !objetivos.length) return setErro('Adicione ao menos um objetivo para publicar.')
+    setSalvando(true); setErro('')
     try {
-      const { data, error } = await supabase
-        .from('usuarios')
-        .select('id, nome, email')
-        .eq('tipo', 'cliente')
-        .order('nome');
-
-      if (error) throw error;
-      setClientes(data || []);
-    } catch (err) {
-      console.error('Erro ao carregar clientes:', err);
-    }
-  };
-
-  const carregarPlanoParaEdicao = async () => {
-    try {
-      setCarregando(true);
-      const dados = await buscarPlano(planoId);
-      setPlano({
-        usuario_id: dados.usuario_id,
-        titulo: dados.titulo,
-        descricao: dados.descricao,
-        status: dados.status,
-        data_inicio: dados.data_inicio,
-        data_fim: dados.data_fim || '',
-        observacoes_admin: dados.observacoes_admin || '',
-        objetivos: dados.plano_objetivos || []
-      });
-    } catch (err) {
-      console.error('Erro ao carregar plano:', err);
-    } finally {
-      setCarregando(false);
-    }
-  };
-
-  const carregarItensVinculaveis = async (usuarioId) => {
-    try {
-      const itens = {};
-
-      // Objetivos de economia
-      const { data: objetivos } = await supabase
-        .from('objetivos_economia')
-        .select('id, nome, valor_meta')
-        .eq('usuario_id', usuarioId);
-      itens.objetivo_economia = objetivos || [];
-
-      // Investimentos
-      const { data: investimentos } = await supabase
-        .from('investimentos')
-        .select('id, nome, valor_atual')
-        .eq('usuario_id', usuarioId);
-      itens.investimento = investimentos || [];
-
-      // Dívidas
-      const { data: dividas } = await supabase
-        .from('dividas')
-        .select('id, nome, valor_total')
-        .eq('usuario_id', usuarioId);
-      itens.divida = dividas || [];
-
-      // Categorias de despesas
-      const { data: categorias } = await supabase
-        .from('categorias_despesas')
-        .select('id, nome')
-        .eq('usuario_id', usuarioId);
-      itens.categoria_despesa = categorias || [];
-
-      // Cartões
-      const { data: cartoes } = await supabase
-        .from('cartoes')
-        .select('id, nome, limite')
-        .eq('usuario_id', usuarioId);
-      itens.cartao = cartoes || [];
-
-      // Benefícios
-      const { data: beneficios } = await supabase
-        .from('beneficios')
-        .select('id, nome, valor')
-        .eq('usuario_id', usuarioId);
-      itens.beneficio = beneficios || [];
-
-      // Receitas recorrentes
-      const { data: receitas } = await supabase
-        .from('receitas')
-        .select('id, descricao, valor')
-        .eq('usuario_id', usuarioId)
-        .eq('recorrente', true);
-      itens.receita = receitas || [];
-
-      setItensVinculaveis(itens);
-    } catch (err) {
-      console.error('Erro ao carregar itens vinculáveis:', err);
-    }
-  };
-
-  const handleAdicionarObjetivo = () => {
-    if (!novoObjetivo.titulo.trim()) {
-      alert('Informe o título do objetivo');
-      return;
-    }
-
-    const objetivo = {
-      ...novoObjetivo,
-      id: planoId ? null : `temp-${Date.now()}` // ID temporário para novos planos
-    };
-
-    setPlano(prev => ({
-      ...prev,
-      objetivos: [...prev.objetivos, objetivo]
-    }));
-
-    // Reset
-    setNovoObjetivo({
-      tipo: 'habito',
-      titulo: '',
-      descricao: '',
-      item_vinculado_tipo: null,
-      item_vinculado_id: null,
-      valor_meta: null,
-      prazo_dias: null,
-      tarefas_manuais: false
-    });
-    setMostrarFormObjetivo(false);
-  };
-
-  const handleRemoverObjetivo = async (index, objetivoId) => {
-    if (objetivoId && !objetivoId.toString().startsWith('temp-')) {
-      // Objetivo já salvo no banco
-      if (confirm('Remover este objetivo?')) {
-        try {
-          await removerObjetivo(objetivoId);
-          setPlano(prev => ({
-            ...prev,
-            objetivos: prev.objetivos.filter((_, i) => i !== index)
-          }));
-        } catch (err) {
-          alert('Erro ao remover objetivo: ' + err.message);
-        }
-      }
-    } else {
-      // Objetivo temporário
-      setPlano(prev => ({
-        ...prev,
-        objetivos: prev.objetivos.filter((_, i) => i !== index)
-      }));
-    }
-  };
-
-  const handleSalvar = async (publicar = false) => {
-    if (!plano.usuario_id || !plano.titulo.trim()) {
-      alert('Preencha cliente e título');
-      return;
-    }
-
-    try {
-      setSalvando(true);
-      const status = publicar ? 'ativo' : plano.status;
-
-      if (planoId) {
-        // Atualizar plano existente
-        await atualizarPlano(planoId, { ...plano, status });
-
-        // Adicionar novos objetivos
-        const objetivosNovos = plano.objetivos.filter(obj => 
-          !obj.id || obj.id.toString().startsWith('temp-')
-        );
-
-        for (const obj of objetivosNovos) {
-          const { id, ...dadosObj } = obj;
-          await adicionarObjetivo({ ...dadosObj, plano_id: planoId });
-        }
-
-        alert(publicar ? 'Plano publicado!' : 'Plano atualizado!');
-      } else {
-        // Criar novo plano
-        await criarPlano({ ...plano, status });
-        alert(publicar ? 'Plano criado e publicado!' : 'Plano salvo como rascunho!');
-      }
-
-      navigate('/admin/agenda');
-    } catch (err) {
-      console.error('Erro ao salvar plano:', err);
-      alert('Erro ao salvar plano: ' + err.message);
-    } finally {
-      setSalvando(false);
-    }
-  };
-
-  const tipoObjetivoInfo = TIPOS_OBJETIVOS[novoObjetivo.tipo];
-  const itensDisponiveis = tipoObjetivoInfo?.vinculavel 
-    ? itensVinculaveis[tipoObjetivoInfo.tipo_vinculo] || []
-    : [];
-
-  if (carregando) {
-    return (
-      <div className="min-h-screen bg-gray-50 dark:bg-gray-900 p-6 flex items-center justify-center">
-        <div className="text-gray-600 dark:text-gray-400">Carregando...</div>
-      </div>
-    );
+      const id = await gestao.salvar(plano, objetivos)
+      if (publicar) await gestao.publicar(id)
+      navigate('/admin/agenda', { replace: true })
+    } catch (e) { setErro(traduzirErro(e)) } finally { setSalvando(false) }
   }
 
+  if (!ehAdmin) return <div className="card m-4"><p className="text-sm text-red-700">Acesso restrito ao consultor.</p></div>
+  if (carregando) return <Carregando texto="Carregando plano..." />
+
+  const cliente = clientes.find(c => c.id === plano.cliente_id)
+  const publicado = plano.status === 'ativo'
+
   return (
-    <div className="min-h-screen bg-gray-50 dark:bg-gray-900 p-6">
-      <div className="max-w-4xl mx-auto">
-        {/* Header */}
-        <div className="mb-6 flex items-center justify-between">
-          <div className="flex items-center gap-4">
-            <button
-              onClick={() => navigate('/admin/agenda')}
-              className="p-2 hover:bg-gray-200 dark:hover:bg-gray-700 rounded-lg transition-colors"
-            >
-              <ArrowLeft className="w-5 h-5" />
-            </button>
-            <div>
-              <h1 className="text-2xl font-bold text-gray-900 dark:text-white">
-                {planoId ? 'Editar Plano Financeiro' : 'Criar Plano Financeiro'}
-              </h1>
-              <p className="text-sm text-gray-500 dark:text-gray-400">
-                Personalize objetivos e metas para seu cliente
-              </p>
-            </div>
-          </div>
-        </div>
+    <div className="mx-auto w-full max-w-4xl space-y-5 p-4 pb-12 text-gray-900 sm:p-6">
+      <Link to="/admin/agenda" className="inline-flex items-center gap-2 rounded-xl px-2 py-1.5 text-sm font-semibold text-gray-700 hover:bg-gray-100"><ArrowLeft size={17} /> Agenda da consultoria</Link>
 
-        {/* Formulário Principal */}
-        <div className="bg-white dark:bg-gray-800 rounded-xl p-6 shadow-lg mb-6">
-          <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">
-            Informações Básicas
-          </h2>
+      <section className={`${painel} space-y-4 p-5 sm:p-6`}>
+        <TituloSecao titulo={planoId ? 'Editar plano financeiro' : 'Novo plano financeiro'} descricao="Objetivos ligados aos dados do app têm o progresso calculado automaticamente para o cliente." />
+        {publicado && <Aviso tipo="info">Este plano está publicado: as alterações aparecem para o cliente assim que você salvar.</Aviso>}
 
-          <div className="space-y-4">
-            {/* Cliente */}
-            <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                Cliente *
-              </label>
-              <select
-                value={plano.usuario_id}
-                onChange={(e) => setPlano(prev => ({ ...prev, usuario_id: e.target.value }))}
-                disabled={!!planoId}
-                className="w-full px-4 py-2 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white disabled:opacity-50"
-              >
-                <option value="">Selecione um cliente</option>
-                {clientes.map(c => (
-                  <option key={c.id} value={c.id}>{c.nome} ({c.email})</option>
-                ))}
-              </select>
-            </div>
-
-            {/* Título */}
-            <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                Título do Plano *
-              </label>
-              <input
-                type="text"
-                value={plano.titulo}
-                onChange={(e) => setPlano(prev => ({ ...prev, titulo: e.target.value }))}
-                placeholder="Ex: Plano de Quitação de Dívidas 2024"
-                className="w-full px-4 py-2 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
-              />
-            </div>
-
-            {/* Descrição */}
-            <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                Descrição
-              </label>
-              <textarea
-                value={plano.descricao}
-                onChange={(e) => setPlano(prev => ({ ...prev, descricao: e.target.value }))}
-                placeholder="Descreva o objetivo geral deste plano..."
-                rows={3}
-                className="w-full px-4 py-2 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white resize-none"
-              />
-            </div>
-
-            {/* Datas */}
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                  Data de Início
-                </label>
-                <input
-                  type="date"
-                  value={plano.data_inicio}
-                  onChange={(e) => setPlano(prev => ({ ...prev, data_inicio: e.target.value }))}
-                  className="w-full px-4 py-2 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
-                />
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="sm:col-span-2">
+            <label className="label" htmlFor="p-cliente">Cliente</label>
+            {planoId ? <p className="text-sm font-semibold">{cliente?.nome || cliente?.email || 'Cliente'}</p> : (
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <input className="input" placeholder="Buscar por nome ou e-mail" value={busca} onChange={e => setBusca(e.target.value)} aria-label="Buscar cliente" />
+                <select id="p-cliente" className="input" value={plano.cliente_id} onChange={e => setPlano({ ...plano, cliente_id: e.target.value, agendamento_id: '' })}>
+                  <option value="">Selecione</option>
+                  {clientesFiltrados.map(c => <option key={c.id} value={c.id}>{c.nome || c.email}{c.nome && c.email ? ` (${c.email})` : ''}</option>)}
+                </select>
               </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                  Data de Término (opcional)
-                </label>
-                <input
-                  type="date"
-                  value={plano.data_fim}
-                  onChange={(e) => setPlano(prev => ({ ...prev, data_fim: e.target.value }))}
-                  className="w-full px-4 py-2 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
-                />
-              </div>
-            </div>
-
-            {/* Observações Admin */}
-            <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                Observações Internas (não visível para o cliente)
-              </label>
-              <textarea
-                value={plano.observacoes_admin}
-                onChange={(e) => setPlano(prev => ({ ...prev, observacoes_admin: e.target.value }))}
-                placeholder="Notas internas sobre o plano..."
-                rows={2}
-                className="w-full px-4 py-2 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white resize-none"
-              />
-            </div>
+            )}
           </div>
-        </div>
-
-        {/* Objetivos */}
-        <div className="bg-white dark:bg-gray-800 rounded-xl p-6 shadow-lg mb-6">
-          <div className="flex items-center justify-between mb-4">
-            <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
-              Objetivos do Plano ({plano.objetivos.length})
-            </h2>
-            <button
-              onClick={() => setMostrarFormObjetivo(!mostrarFormObjetivo)}
-              className="flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-colors"
-            >
-              <Plus className="w-4 h-4" />
-              Adicionar Objetivo
-            </button>
-          </div>
-
-          {/* Form Novo Objetivo */}
-          {mostrarFormObjetivo && (
-            <div className="mb-6 p-4 bg-gray-50 dark:bg-gray-700/50 rounded-lg border border-gray-200 dark:border-gray-600">
-              <div className="space-y-4">
-                {/* Tipo */}
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                    Tipo de Objetivo
-                  </label>
-                  <select
-                    value={novoObjetivo.tipo}
-                    onChange={(e) => setNovoObjetivo(prev => ({ 
-                      ...prev, 
-                      tipo: e.target.value,
-                      item_vinculado_tipo: null,
-                      item_vinculado_id: null
-                    }))}
-                    className="w-full px-4 py-2 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
-                  >
-                    {Object.entries(TIPOS_OBJETIVOS).map(([key, info]) => (
-                      <option key={key} value={key}>
-                        {info.icon} {info.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                {/* Vincular Item */}
-                {tipoObjetivoInfo?.vinculavel && itensDisponiveis.length > 0 && (
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                      Vincular a Item Existente (opcional)
-                    </label>
-                    <select
-                      value={novoObjetivo.item_vinculado_id || ''}
-                      onChange={(e) => setNovoObjetivo(prev => ({
-                        ...prev,
-                        item_vinculado_tipo: e.target.value ? tipoObjetivoInfo.tipo_vinculo : null,
-                        item_vinculado_id: e.target.value || null
-                      }))}
-                      className="w-full px-4 py-2 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
-                    >
-                      <option value="">Nenhum</option>
-                      {itensDisponiveis.map(item => (
-                        <option key={item.id} value={item.id}>
-                          {item.nome || item.descricao}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                )}
-
-                {/* Título */}
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                    Título *
-                  </label>
-                  <input
-                    type="text"
-                    value={novoObjetivo.titulo}
-                    onChange={(e) => setNovoObjetivo(prev => ({ ...prev, titulo: e.target.value }))}
-                    placeholder="Ex: Economizar R$ 10.000 para emergências"
-                    className="w-full px-4 py-2 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
-                  />
-                </div>
-
-                {/* Descrição */}
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                    Descrição
-                  </label>
-                  <textarea
-                    value={novoObjetivo.descricao}
-                    onChange={(e) => setNovoObjetivo(prev => ({ ...prev, descricao: e.target.value }))}
-                    placeholder="Detalhe o objetivo e os passos necessários..."
-                    rows={2}
-                    className="w-full px-4 py-2 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white resize-none"
-                  />
-                </div>
-
-                <div className="grid grid-cols-2 gap-4">
-                  {/* Valor Meta */}
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                      Valor Meta (R$)
-                    </label>
-                    <input
-                      type="number"
-                      step="0.01"
-                      value={novoObjetivo.valor_meta || ''}
-                      onChange={(e) => setNovoObjetivo(prev => ({ 
-                        ...prev, 
-                        valor_meta: e.target.value ? parseFloat(e.target.value) : null 
-                      }))}
-                      className="w-full px-4 py-2 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
-                    />
-                  </div>
-
-                  {/* Prazo */}
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                      Prazo (dias)
-                    </label>
-                    <input
-                      type="number"
-                      value={novoObjetivo.prazo_dias || ''}
-                      onChange={(e) => setNovoObjetivo(prev => ({ 
-                        ...prev, 
-                        prazo_dias: e.target.value ? parseInt(e.target.value) : null 
-                      }))}
-                      className="w-full px-4 py-2 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
-                    />
-                  </div>
-                </div>
-
-                {/* Tarefa Manual */}
-                <div className="flex items-center gap-2">
-                  <input
-                    type="checkbox"
-                    id="tarefas_manuais"
-                    checked={novoObjetivo.tarefas_manuais}
-                    onChange={(e) => setNovoObjetivo(prev => ({ ...prev, tarefas_manuais: e.target.checked }))}
-                    className="w-4 h-4"
-                  />
-                  <label htmlFor="tarefas_manuais" className="text-sm text-gray-700 dark:text-gray-300">
-                    Requer confirmação manual do cliente
-                  </label>
-                </div>
-
-                <div className="flex gap-2">
-                  <button
-                    onClick={handleAdicionarObjetivo}
-                    className="flex-1 px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg transition-colors"
-                  >
-                    Adicionar
-                  </button>
-                  <button
-                    onClick={() => setMostrarFormObjetivo(false)}
-                    className="px-4 py-2 bg-gray-500 hover:bg-gray-600 text-white rounded-lg transition-colors"
-                  >
-                    Cancelar
-                  </button>
-                </div>
-              </div>
-            </div>
+          <div className="sm:col-span-2"><label className="label" htmlFor="p-titulo">Título</label>
+            <input id="p-titulo" className="input" maxLength={120} value={plano.titulo} onChange={e => setPlano({ ...plano, titulo: e.target.value })} placeholder="Ex.: Plano para sair do cheque especial" /></div>
+          <div><label className="label" htmlFor="p-ini">Início</label><input id="p-ini" type="date" className="input" value={plano.data_inicio} onChange={e => setPlano({ ...plano, data_inicio: e.target.value })} /></div>
+          <div><label className="label" htmlFor="p-fim">Término (opcional)</label><input id="p-fim" type="date" className="input" value={plano.data_fim} onChange={e => setPlano({ ...plano, data_fim: e.target.value })} /></div>
+          {atendimentos.length > 0 && (
+            <div className="sm:col-span-2"><label className="label" htmlFor="p-ag">Atendimento de origem (opcional)</label>
+              <select id="p-ag" className="input" value={plano.agendamento_id} onChange={e => setPlano({ ...plano, agendamento_id: e.target.value })}>
+                <option value="">Nenhum</option>
+                {atendimentos.map(a => <option key={a.id} value={a.id}>{formatarDataCurta(a.data)} · {ROTULO_OBJETIVO[a.objetivo] || 'Consultoria'}</option>)}
+              </select></div>
           )}
+          <div className="sm:col-span-2"><label className="label" htmlFor="p-desc">Apresentação do plano</label>
+            <textarea id="p-desc" className="input resize-none" rows={3} maxLength={2000} value={plano.descricao} onChange={e => setPlano({ ...plano, descricao: e.target.value })} placeholder="O objetivo geral e como o plano está organizado." /></div>
+          <div className="sm:col-span-2"><label className="label" htmlFor="p-diag">Diagnóstico do consultor</label>
+            <textarea id="p-diag" className="input resize-none" rows={4} maxLength={5000} value={plano.diagnostico} onChange={e => setPlano({ ...plano, diagnostico: e.target.value })} placeholder="Situação encontrada, pontos fortes e riscos." /></div>
+        </div>
+      </section>
 
-          {/* Lista de Objetivos */}
-          {plano.objetivos.length === 0 ? (
-            <div className="text-center py-8 text-gray-500 dark:text-gray-400">
-              Nenhum objetivo adicionado. Clique em "Adicionar Objetivo" para começar.
-            </div>
-          ) : (
-            <div className="space-y-3">
-              {plano.objetivos.map((obj, index) => (
-                <div
-                  key={obj.id || index}
-                  className="p-4 bg-gray-50 dark:bg-gray-700/50 rounded-lg border border-gray-200 dark:border-gray-600"
-                >
-                  <div className="flex items-start justify-between">
-                    <div className="flex-1">
-                      <div className="flex items-center gap-2 mb-1">
-                        <span className="text-lg">{TIPOS_OBJETIVOS[obj.tipo]?.icon}</span>
-                        <span className="font-medium text-gray-900 dark:text-white">
-                          {obj.titulo}
-                        </span>
-                        {obj.tarefas_manuais && (
-                          <span className="text-xs px-2 py-1 bg-orange-100 dark:bg-orange-900/30 text-orange-700 dark:text-orange-400 rounded">
-                            Manual
-                          </span>
-                        )}
-                      </div>
-                      {obj.descricao && (
-                        <p className="text-sm text-gray-600 dark:text-gray-400 mb-2">
-                          {obj.descricao}
-                        </p>
-                      )}
-                      <div className="flex flex-wrap gap-3 text-xs text-gray-500 dark:text-gray-400">
-                        {obj.valor_meta && (
-                          <span>Meta: R$ {obj.valor_meta.toFixed(2)}</span>
-                        )}
-                        {obj.prazo_dias && (
-                          <span>Prazo: {obj.prazo_dias} dias</span>
-                        )}
-                        {obj.item_vinculado_id && (
-                          <span className="text-blue-600 dark:text-blue-400">
-                            Vinculado
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                    <button
-                      onClick={() => handleRemoverObjetivo(index, obj.id)}
-                      className="p-2 text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-colors"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
+      <section className={`${painel} space-y-4 p-5 sm:p-6`}>
+        <TituloSecao titulo={`Objetivos (${objetivos.length})`} descricao="Tarefas são concluídas pelo cliente. Os demais acompanham os dados reais do app."
+          acao={<button type="button" className="btn-secondary inline-flex items-center gap-1.5" onClick={() => setObjetivos(l => [...l, novoObjetivo()])}><Plus size={16} /> Objetivo</button>} />
+        {metas.semAcesso && plano.cliente_id && <Aviso tipo="alerta">Sem acesso autorizado aos dados deste cliente: objetivos do tipo “Meta do aplicativo” ficam indisponíveis até ele autorizar.</Aviso>}
+        <ol className="space-y-3">
+          {objetivos.map((o, i) => {
+            const t = TIPOS_OBJETIVO[o.tipo]
+            return (
+              <li key={o.chave} className="rounded-2xl border border-gray-100 bg-gray-50/60 p-4">
+                <div className="mb-3 flex items-center justify-between gap-2">
+                  <span className="text-sm font-bold text-gray-900">Objetivo {i + 1}</span>
+                  <div className="flex gap-1">
+                    <button type="button" className="touch-target rounded-lg hover:bg-white" aria-label="Mover para cima" onClick={() => mover(i, -1)} disabled={i === 0}><ArrowUp size={15} /></button>
+                    <button type="button" className="touch-target rounded-lg hover:bg-white" aria-label="Mover para baixo" onClick={() => mover(i, 1)} disabled={i === objetivos.length - 1}><ArrowDown size={15} /></button>
+                    <button type="button" className="touch-target rounded-lg text-red-600 hover:bg-red-50" aria-label="Remover objetivo" onClick={() => setObjetivos(l => l.filter(x => x.chave !== o.chave))}><Trash2 size={15} /></button>
                   </div>
                 </div>
-              ))}
-            </div>
-          )}
-        </div>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div><label className="label" htmlFor={`t-${o.chave}`}>Tipo</label>
+                    <select id={`t-${o.chave}`} className="input" value={o.tipo} onChange={e => alterarObj(o.chave, 'tipo', e.target.value)}>
+                      {Object.entries(TIPOS_OBJETIVO).map(([k, v]) => <option key={k} value={k} disabled={k === 'meta' && metas.semAcesso}>{v.label}</option>)}
+                    </select></div>
+                  <div><label className="label" htmlFor={`n-${o.chave}`}>Título</label>
+                    <input id={`n-${o.chave}`} className="input" maxLength={160} value={o.titulo} onChange={e => alterarObj(o.chave, 'titulo', e.target.value)} /></div>
+                  {o.tipo === 'meta' && (
+                    <div><label className="label" htmlFor={`v-${o.chave}`}>Meta</label>
+                      <select id={`v-${o.chave}`} className="input" value={o.vinculo_id} onChange={e => alterarObj(o.chave, 'vinculo_id', e.target.value)}>
+                        <option value="">Selecione</option>{metas.lista.map(m => <option key={m.id} value={m.id}>{m.nome}</option>)}
+                      </select></div>
+                  )}
+                  {o.tipo === 'gasto_categoria' && (
+                    <div><label className="label" htmlFor={`v-${o.chave}`}>Categoria do custo de vida</label>
+                      <select id={`v-${o.chave}`} className="input" value={o.vinculo_id} onChange={e => alterarObj(o.chave, 'vinculo_id', e.target.value)}>
+                        <option value="">Selecione</option>{CATEGORIAS_CUSTO.map(c => <option key={c.id} value={c.id}>{c.nome}</option>)}
+                      </select></div>
+                  )}
+                  {o.tipo !== 'tarefa' && (
+                    <div><label className="label" htmlFor={`a-${o.chave}`}>{t.sentido === 'limite' ? 'Limite mensal (R$)' : `Valor objetivo (R$)${t.precisaAlvo ? '' : ' — opcional'}`}</label>
+                      <input id={`a-${o.chave}`} type="number" min="0.01" step="0.01" inputMode="decimal" className="input" value={o.valor_alvo} onChange={e => alterarObj(o.chave, 'valor_alvo', e.target.value)} /></div>
+                  )}
+                  <div><label className="label" htmlFor={`d-${o.chave}`}>Prazo (opcional)</label>
+                    <input id={`d-${o.chave}`} type="date" className="input" value={o.prazo} onChange={e => alterarObj(o.chave, 'prazo', e.target.value)} /></div>
+                  <div><label className="label" htmlFor={`p-${o.chave}`}>Prioridade</label>
+                    <select id={`p-${o.chave}`} className="input" value={o.prioridade} onChange={e => alterarObj(o.chave, 'prioridade', e.target.value)}>
+                      <option value="alta">Alta</option><option value="media">Média</option><option value="baixa">Baixa</option>
+                    </select></div>
+                  <div className="sm:col-span-2"><label className="label" htmlFor={`o-${o.chave}`}>Orientação ao cliente</label>
+                    <textarea id={`o-${o.chave}`} className="input resize-none" rows={2} maxLength={3000} value={o.orientacao} onChange={e => alterarObj(o.chave, 'orientacao', e.target.value)} placeholder="Como chegar lá, passo a passo." /></div>
+                </div>
+                {o.tipo === 'reserva' && <p className="mt-2 text-xs text-gray-500">Sem valor, usa a meta de reserva que o cliente definiu na Home.</p>}
+              </li>
+            )
+          })}
+        </ol>
+      </section>
 
-        {/* Ações */}
-        <div className="flex gap-3">
-          <button
-            onClick={() => handleSalvar(false)}
-            disabled={salvando}
-            className="flex-1 flex items-center justify-center gap-2 px-6 py-3 bg-gray-600 hover:bg-gray-700 text-white rounded-lg transition-colors disabled:opacity-50"
-          >
-            <Save className="w-5 h-5" />
-            {salvando ? 'Salvando...' : 'Salvar Rascunho'}
+      {erro && <Aviso>{erro}</Aviso>}
+      <div className="flex flex-col gap-3 sm:flex-row">
+        <button type="button" className="btn-secondary inline-flex flex-1 items-center justify-center gap-2" disabled={salvando} onClick={() => salvar(false)}>
+          {salvando ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />} {publicado ? 'Salvar alterações' : 'Salvar rascunho'}
+        </button>
+        {!publicado && (
+          <button type="button" className="btn-primary inline-flex flex-1 items-center justify-center gap-2" disabled={salvando} onClick={() => salvar(true)}>
+            <Eye size={16} /> Publicar para o cliente
           </button>
-          <button
-            onClick={() => handleSalvar(true)}
-            disabled={salvando || plano.objetivos.length === 0}
-            className="flex-1 flex items-center justify-center gap-2 px-6 py-3 bg-green-600 hover:bg-green-700 text-white rounded-lg transition-colors disabled:opacity-50"
-          >
-            <Eye className="w-5 h-5" />
-            {salvando ? 'Publicando...' : 'Publicar Plano'}
-          </button>
-        </div>
+        )}
       </div>
     </div>
-  );
+  )
 }

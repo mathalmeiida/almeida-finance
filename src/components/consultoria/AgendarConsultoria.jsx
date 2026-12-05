@@ -1,447 +1,125 @@
-import React, { useState, useMemo, useEffect } from 'react'
-import { Calendar, Clock, MessageCircle, AlertCircle, CheckCircle2, Loader2 } from 'lucide-react'
-import { useAuth } from '../../contexts/AuthContext'
-import { useAgendamentos } from '../../hooks/useAgendamentos'
-import { buscarDatasDisponiveis, buscarHorariosDisponiveis } from '../../lib/disponibilidadeAgenda'
+import React, { useState } from 'react'
+import { Calendar, CheckCircle2, Clock, Loader2, Target } from 'lucide-react'
 import Modal from '../Modal'
+import SeletorHorario from './SeletorHorario'
+import { Aviso, Campo } from './ui'
+import { OBJETIVOS, ROTULO_OBJETIVO, formatarDataLonga } from '../../lib/consultoria'
 import { traduzirErro } from '../../lib/errosAmigaveis'
 
-const OBJETIVOS = [
-  { value: 'organizacao_financeira', label: 'Organização financeira', descricao: 'Organizar receitas, despesas e controle financeiro' },
-  { value: 'sair_dividas', label: 'Sair das dívidas', descricao: 'Estratégias para quitar dívidas e recuperar saúde financeira' },
-  { value: 'planejamento_investimentos', label: 'Planejamento de investimentos', descricao: 'Orientação sobre diversificação e objetivos de investimento' },
-  { value: 'planejamento_familiar', label: 'Planejamento familiar', descricao: 'Gestão financeira compartilhada e objetivos familiares' },
-  { value: 'gestao_empresarial', label: 'Gestão financeira empresarial', descricao: 'Fluxo de caixa, custos e planejamento empresarial' },
-  { value: 'outros', label: 'Outros assuntos', descricao: 'Temas financeiros específicos' },
-]
+const ETAPAS = ['Objetivo', 'Data e horário', 'Confirmação']
 
-export default function AgendarConsultoria({ aberto, onFechar, onSucesso }) {
-  const { usuario, perfil } = useAuth()
-  const { criarAgendamento } = useAgendamentos()
-  const [etapa, setEtapa] = useState(1)
-  const [form, setForm] = useState({
-    objetivo: '',
-    data: '',
-    horario: '',
-    observacoes: '',
-  })
+// Agendamento em 3 etapas. A gravação passa por af_cons_agendar (o banco
+// confere se o horário continua livre no momento da confirmação).
+export default function AgendarConsultoria({ aberto, onFechar, agendar, onSucesso }) {
+  const [etapa, setEtapa] = useState(0)
+  const [form, setForm] = useState({ objetivo: '', data: '', horario: '', observacoes: '' })
   const [salvando, setSalvando] = useState(false)
   const [erro, setErro] = useState('')
   const [sucesso, setSucesso] = useState(false)
 
-  // Carrega datas e horários baseados na configuração real
-  const [datasDisponiveis, setDatasDisponiveis] = useState([])
-  const [horariosDisponiveis, setHorariosDisponiveis] = useState([])
-  const [carregandoDatas, setCarregandoDatas] = useState(false)
-  const [carregandoHorarios, setCarregandoHorarios] = useState(false)
-
-  // Carrega datas disponíveis ao abrir
-  useEffect(() => {
-    if (aberto && etapa === 2) {
-      setCarregandoDatas(true)
-      buscarDatasDisponiveis(60).then(datas => {
-        setDatasDisponiveis(datas)
-        setCarregandoDatas(false)
-      })
-    }
-  }, [aberto, etapa])
-
-  // Carrega horários quando data é selecionada
-  useEffect(() => {
-    if (form.data) {
-      setCarregandoHorarios(true)
-      buscarHorariosDisponiveis(form.data, 60).then(horarios => {
-        setHorariosDisponiveis(horarios)
-        setCarregandoHorarios(false)
-      })
-    } else {
-      setHorariosDisponiveis([])
-    }
-  }, [form.data])
-
-  function handleProximaEtapa() {
+  function avancar() {
     setErro('')
-
-    if (etapa === 1 && !form.objetivo) {
-      setErro('Selecione o objetivo da consultoria')
-      return
-    }
-
-    if (etapa === 2 && !form.data) {
-      setErro('Selecione uma data')
-      return
-    }
-
-    if (etapa === 3 && !form.horario) {
-      setErro('Selecione um horário')
-      return
-    }
-
-    setEtapa(etapa + 1)
+    if (etapa === 0 && !form.objetivo) return setErro('Selecione o objetivo da consultoria.')
+    if (etapa === 1 && (!form.data || !form.horario)) return setErro('Selecione a data e o horário.')
+    setEtapa(e => e + 1)
   }
 
-  async function handleConfirmar() {
+  async function confirmar() {
     if (salvando) return
-
-    setErro('')
-    setSalvando(true)
-
+    setErro(''); setSalvando(true)
     try {
-      await criarAgendamento({
-        objetivo: form.objetivo,
-        data: form.data,
-        horario: form.horario,
-        observacoes: form.observacoes.trim() || null,
-        nome: perfil?.nome || usuario?.email?.split('@')[0] || 'Cliente',
-        whatsapp: perfil?.whatsapp || null,
-        status: 'pendente',
-        duracao_minutos: 60,
-      })
-
+      await agendar({ objetivo: form.objetivo, data: form.data, horario: form.horario, observacoes: form.observacoes.trim() })
       setSucesso(true)
-      
-      setTimeout(() => {
-        onSucesso?.()
-        onFechar()
-      }, 2000)
-    } catch (err) {
-      setErro(traduzirErro(err))
-    } finally {
-      setSalvando(false)
-    }
+      onSucesso?.()
+    } catch (e) {
+      const msg = traduzirErro(e)
+      setErro(msg)
+      // Horário tomado por outra pessoa: volta à escolha de horário.
+      if (/horário/i.test(msg)) { setForm(f => ({ ...f, horario: '' })); setEtapa(1) }
+    } finally { setSalvando(false) }
   }
-
-  function handleVoltar() {
-    setErro('')
-    setEtapa(etapa - 1)
-  }
-
-  const objetivoSelecionado = OBJETIVOS.find(o => o.value === form.objetivo)
-  const dataSelecionada = datasDisponiveis.find(d => d.iso === form.data)
-  const horarioSelecionado = horariosDisponiveis.find(h => h.value === form.horario)
 
   if (sucesso) {
     return (
-      <Modal aberto={aberto} onFechar={onFechar} titulo="Agendamento realizado">
-        <div className="text-center py-6">
-          <CheckCircle2 size={64} className="text-green-600 mx-auto mb-4" />
-          <h3 className="text-lg font-bold text-gray-900 mb-2">
-            Consultoria agendada com sucesso!
-          </h3>
-          <p className="text-sm text-gray-600">
-            Você receberá uma confirmação em breve
+      <Modal aberto={aberto} onFechar={onFechar} titulo="Pedido enviado">
+        <div className="py-4 text-center">
+          <span className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-700"><CheckCircle2 size={30} /></span>
+          <p className="text-base font-bold text-gray-900">Consultoria solicitada</p>
+          <p className="mx-auto mt-1 max-w-sm text-sm text-gray-600">
+            {formatarDataLonga(form.data)}, às {form.horario}. Você receberá um aviso assim que o consultor confirmar.
           </p>
+          <button type="button" className="btn-primary mt-5 w-full" onClick={onFechar}>Entendi</button>
         </div>
       </Modal>
     )
   }
 
   return (
-    <Modal
-      aberto={aberto}
-      onFechar={onFechar}
-      titulo="Agendar consultoria"
-      tamanho="lg"
-    >
-      <div className="space-y-6">
-        {/* Progress */}
-        <div className="flex items-center justify-between">
-          {[1, 2, 3, 4].map((num) => (
-            <div key={num} className="flex items-center flex-1">
-              <div className={`flex items-center justify-center w-8 h-8 rounded-full text-sm font-medium ${
-                num <= etapa
-                  ? 'bg-marca text-white'
-                  : 'bg-gray-200 text-gray-500'
-              }`}>
-                {num}
-              </div>
-              {num < 4 && (
-                <div className={`flex-1 h-1 mx-2 ${
-                  num < etapa ? 'bg-marca' : 'bg-gray-200'
-                }`} />
-              )}
-            </div>
+    <Modal aberto={aberto} onFechar={onFechar} titulo="Agendar consultoria" tamanho="lg">
+      <div className="space-y-5">
+        <ol className="grid grid-cols-3 gap-2" aria-label="Etapas">
+          {ETAPAS.map((nome, i) => (
+            <li key={nome} className="min-w-0">
+              <div className={`h-1 rounded-full ${i <= etapa ? 'bg-marca' : 'bg-gray-200'}`} />
+              <p className={`mt-1.5 truncate text-xs font-medium ${i === etapa ? 'text-marca' : 'text-gray-500'}`} aria-current={i === etapa ? 'step' : undefined}>{i + 1}. {nome}</p>
+            </li>
           ))}
-        </div>
+        </ol>
 
-        {/* Etapa 1: Objetivo */}
-        {etapa === 1 && (
-          <div className="space-y-4">
-            <div>
-              <h3 className="text-base font-semibold text-gray-900 mb-2">
-                Qual o objetivo da consultoria?
-              </h3>
-              <p className="text-sm text-gray-600 mb-4">
-                Selecione o assunto principal que gostaria de discutir
-              </p>
-            </div>
-
-            <div className="space-y-2">
-              {OBJETIVOS.map((objetivo) => (
-                <label
-                  key={objetivo.value}
-                  className={`block p-4 rounded-lg border-2 cursor-pointer transition-all ${
-                    form.objetivo === objetivo.value
-                      ? 'border-marca bg-marca/5'
-                      : 'border-gray-200 hover:border-marca/30'
-                  }`}
-                >
-                  <input
-                    type="radio"
-                    name="objetivo"
-                    value={objetivo.value}
-                    checked={form.objetivo === objetivo.value}
-                    onChange={(e) => setForm({ ...form, objetivo: e.target.value })}
-                    className="sr-only"
-                  />
-                  <div className="flex items-start gap-3">
-                    <div className={`w-5 h-5 rounded-full border-2 flex-shrink-0 mt-0.5 ${
-                      form.objetivo === objetivo.value
-                        ? 'border-marca bg-marca'
-                        : 'border-gray-300'
-                    }`}>
-                      {form.objetivo === objetivo.value && (
-                        <div className="w-full h-full flex items-center justify-center">
-                          <div className="w-2 h-2 rounded-full bg-white" />
-                        </div>
-                      )}
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm font-medium text-gray-900">
-                        {objetivo.label}
-                      </p>
-                      <p className="text-xs text-gray-500 mt-0.5">
-                        {objetivo.descricao}
-                      </p>
-                    </div>
-                  </div>
+        {etapa === 0 && (
+          <fieldset className="space-y-2">
+            <legend className="mb-2 text-sm text-gray-600">Qual é o assunto principal do atendimento?</legend>
+            {OBJETIVOS.map(o => {
+              const ativo = form.objetivo === o.value
+              return (
+                <label key={o.value} className={`flex cursor-pointer items-start gap-3 rounded-xl border-2 p-3.5 transition-colors ${ativo ? 'border-marca bg-marca-100/50' : 'border-gray-200 hover:border-marca/40'}`}>
+                  <input type="radio" name="objetivo" value={o.value} checked={ativo} onChange={() => setForm(f => ({ ...f, objetivo: o.value }))} className="mt-1 accent-[rgb(var(--marca))]" />
+                  <span className="min-w-0">
+                    <span className="block text-sm font-semibold text-gray-900">{o.label}</span>
+                    <span className="block text-xs text-gray-500">{o.descricao}</span>
+                  </span>
                 </label>
-              ))}
-            </div>
+              )
+            })}
+          </fieldset>
+        )}
+
+        {etapa === 1 && (
+          <div className="space-y-3">
+            <p className="text-sm text-gray-600">Atendimento online de 60 minutos, por videochamada dentro do app.</p>
+            <SeletorHorario valor={form} onChange={v => setForm(f => ({ ...f, ...v }))} />
           </div>
         )}
 
-        {/* Etapa 2: Data */}
         {etapa === 2 && (
           <div className="space-y-4">
+            <div className="grid grid-cols-1 gap-4 rounded-xl bg-gray-50 p-4 sm:grid-cols-3">
+              <Campo rotulo="Objetivo" valor={<span className="inline-flex items-center gap-1.5"><Target size={14} />{ROTULO_OBJETIVO[form.objetivo]}</span>} />
+              <Campo rotulo="Data" valor={<span className="inline-flex items-center gap-1.5 capitalize"><Calendar size={14} />{formatarDataLonga(form.data)}</span>} />
+              <Campo rotulo="Horário" valor={<span className="inline-flex items-center gap-1.5"><Clock size={14} />{form.horario} (60 min)</span>} />
+            </div>
             <div>
-              <h3 className="text-base font-semibold text-gray-900 mb-2">
-                Escolha uma data
-              </h3>
-              <p className="text-sm text-gray-600 mb-4">
-                Selecione um dia disponível para o atendimento
-              </p>
+              <label htmlFor="obs-agendamento" className="label">O que você gostaria de tratar? (opcional)</label>
+              <textarea id="obs-agendamento" className="input resize-none" rows={3} maxLength={1000}
+                value={form.observacoes} onChange={e => setForm(f => ({ ...f, observacoes: e.target.value }))}
+                placeholder="Ex.: quero organizar as dívidas do cartão e começar uma reserva." />
+              <p className="mt-1 text-right text-xs text-gray-400">{form.observacoes.length}/1000</p>
             </div>
-
-            {carregandoDatas ? (
-              <div className="text-center py-8">
-                <Loader2 size={32} className="animate-spin text-marca mx-auto mb-2" />
-                <p className="text-sm text-gray-500">Carregando datas disponíveis...</p>
-              </div>
-            ) : datasDisponiveis.length === 0 ? (
-              <div className="text-center py-8 text-amber-600">
-                <AlertCircle size={32} className="mx-auto mb-2" />
-                <p className="text-sm">Nenhuma data disponível no momento</p>
-                <p className="text-xs text-gray-500 mt-1">O administrador precisa configurar a disponibilidade</p>
-              </div>
-            ) : (
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-96 overflow-y-auto">
-                {datasDisponiveis.map((data) => (
-                  <button
-                    key={data.iso}
-                    type="button"
-                    onClick={() => setForm({ ...form, data: data.iso, horario: '' })}
-                    className={`p-3 rounded-lg border-2 text-left transition-all ${
-                      form.data === data.iso
-                        ? 'border-marca bg-marca/5'
-                        : 'border-gray-200 hover:border-marca/30'
-                    }`}
-                  >
-                    <p className="text-xs text-gray-500 mb-1">{data.diaSemana}</p>
-                    <p className="text-sm font-medium text-gray-900">{data.label}</p>
-                  </button>
-                ))}
-              </div>
-            )}
+            <Aviso tipo="info">Deixe receitas, despesas e cartões atualizados no app: o consultor usa esses dados no atendimento (somente com a sua autorização).</Aviso>
           </div>
         )}
 
-        {/* Etapa 3: Horário */}
-        {etapa === 3 && (
-          <div className="space-y-4">
-            <div>
-              <h3 className="text-base font-semibold text-gray-900 mb-2">
-                Escolha um horário
-              </h3>
-              <p className="text-sm text-gray-600 mb-4">
-                Atendimentos de 60 minutos
-              </p>
-            </div>
+        {erro && <Aviso>{erro}</Aviso>}
 
-            {carregandoHorarios ? (
-              <div className="text-center py-8">
-                <Loader2 size={32} className="animate-spin text-marca mx-auto mb-2" />
-                <p className="text-sm text-gray-500">Carregando horários disponíveis...</p>
-              </div>
-            ) : horariosDisponiveis.length === 0 ? (
-              <div className="text-center py-8 text-amber-600">
-                <AlertCircle size={32} className="mx-auto mb-2" />
-                <p className="text-sm">Nenhum horário disponível nesta data</p>
-                <button
-                  type="button"
-                  onClick={() => setEtapa(2)}
-                  className="text-marca text-sm underline mt-2"
-                >
-                  Escolher outra data
-                </button>
-              </div>
-            ) : (
-              <>
-                <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
-                  {horariosDisponiveis.map((horario) => (
-                    <button
-                      key={horario.value}
-                      type="button"
-                      onClick={() => setForm({ ...form, horario: horario.value })}
-                      className={`p-3 rounded-lg border-2 font-medium transition-all ${
-                        form.horario === horario.value
-                          ? 'border-marca bg-marca/5 text-marca'
-                          : 'border-gray-200 hover:border-marca/30 text-gray-700'
-                      }`}
-                    >
-                      {horario.label}
-                    </button>
-                  ))}
-                </div>
-
-                <div>
-                  <label className="label">Observações (opcional)</label>
-                  <textarea
-                    value={form.observacoes}
-                    onChange={(e) => setForm({ ...form, observacoes: e.target.value })}
-                    className="input resize-none"
-                    rows={3}
-                    placeholder="Informações adicionais sobre o atendimento..."
-                  />
-                </div>
-              </>
-            )}
-          </div>
-        )}
-
-        {/* Etapa 4: Confirmação */}
-        {etapa === 4 && (
-          <div className="space-y-4">
-            <div>
-              <h3 className="text-base font-semibold text-gray-900 mb-2">
-                Confirme seu agendamento
-              </h3>
-              <p className="text-sm text-gray-600 mb-4">
-                Revise as informações antes de confirmar
-              </p>
-            </div>
-
-            <div className="space-y-3 p-4 bg-gray-50 rounded-lg">
-              <div>
-                <p className="text-xs text-gray-500 mb-1">Objetivo</p>
-                <p className="text-sm font-medium text-gray-900">
-                  {objetivoSelecionado?.label}
-                </p>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <p className="text-xs text-gray-500 mb-1">Data</p>
-                  <p className="text-sm font-medium text-gray-900 flex items-center gap-2">
-                    <Calendar size={14} />
-                    {dataSelecionada?.label}
-                  </p>
-                </div>
-
-                <div>
-                  <p className="text-xs text-gray-500 mb-1">Horário</p>
-                  <p className="text-sm font-medium text-gray-900 flex items-center gap-2">
-                    <Clock size={14} />
-                    {horarioSelecionado?.label}
-                  </p>
-                </div>
-              </div>
-
-              <div>
-                <p className="text-xs text-gray-500 mb-1">Duração</p>
-                <p className="text-sm font-medium text-gray-900">60 minutos</p>
-              </div>
-
-              {form.observacoes && (
-                <div>
-                  <p className="text-xs text-gray-500 mb-1">Observações</p>
-                  <p className="text-sm text-gray-700">{form.observacoes}</p>
-                </div>
-              )}
-            </div>
-
-            <div className="p-4 bg-blue-50 border border-blue-200 rounded-lg">
-              <p className="text-sm text-blue-800">
-                <strong>Preparação:</strong> Tenha em mãos seus dados financeiros atualizados no Almeida Finance para melhor aproveitamento da consultoria.
-              </p>
-            </div>
-          </div>
-        )}
-
-        {/* Erro */}
-        {erro && (
-          <div className="p-3 bg-red-50 border border-red-200 rounded-lg flex items-start gap-2">
-            <AlertCircle size={16} className="text-red-600 flex-shrink-0 mt-0.5" />
-            <p className="text-sm text-red-800">{erro}</p>
-          </div>
-        )}
-
-        {/* Botões */}
         <div className="flex gap-3">
-          {etapa > 1 && (
-            <button
-              type="button"
-              onClick={handleVoltar}
-              disabled={salvando}
-              className="btn-secondary flex-1"
-            >
-              Voltar
-            </button>
-          )}
-
-          {etapa < 4 ? (
-            <button
-              type="button"
-              onClick={handleProximaEtapa}
-              className="btn-primary flex-1"
-            >
-              Próximo
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={handleConfirmar}
-              disabled={salvando}
-              className="btn-primary flex-1 flex items-center justify-center gap-2"
-            >
-              {salvando ? (
-                <>
-                  <Loader2 size={16} className="animate-spin" />
-                  Confirmando...
-                </>
-              ) : (
-                'Confirmar agendamento'
-              )}
-            </button>
-          )}
+          {etapa > 0 && <button type="button" className="btn-secondary flex-1" disabled={salvando} onClick={() => { setErro(''); setEtapa(e => e - 1) }}>Voltar</button>}
+          {etapa < 2
+            ? <button type="button" className="btn-primary flex-1" onClick={avancar}>Continuar</button>
+            : <button type="button" className="btn-primary flex flex-1 items-center justify-center gap-2" disabled={salvando} onClick={confirmar}>
+                {salvando ? <><Loader2 size={16} className="animate-spin" /> Enviando...</> : 'Confirmar agendamento'}
+              </button>}
         </div>
       </div>
     </Modal>
   )
-}
-
-function formatarDataCompleta(data) {
-  const dia = data.getDate().toString().padStart(2, '0')
-  const mes = (data.getMonth() + 1).toString().padStart(2, '0')
-  return `${dia}/${mes}`
 }

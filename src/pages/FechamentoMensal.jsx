@@ -42,7 +42,7 @@ export default function FechamentoMensal() {
     <div className="space-y-6">
       {/* Header */}
       <div className="flex items-center gap-3">
-        <Link to="/" className="text-gray-500 hover:text-gray-700">
+        <Link to="/" aria-label="Voltar para o início" className="text-gray-500 hover:text-gray-700">
           <ArrowLeft size={20} />
         </Link>
         <div className="flex-1">
