@@ -43,7 +43,7 @@ export default function DiagnosticoFinanceiro({ diagnosticoConsultor, compacto =
   return (
     <section className={`${painel} space-y-5 p-5 sm:p-6`}>
       <TituloSecao icone={Activity} titulo="Diagnóstico financeiro" descricao="Calculado com os dados que você registrou no app neste mês."
-        acao={!compacto && <Link to="/saude-financeira" className="inline-flex items-center gap-1 text-sm font-semibold text-marca">Detalhes <ChevronRight size={15} /></Link>} />
+        acao={!compacto && <Link to="/custo-de-vida#saude-financeira" className="inline-flex items-center gap-1 text-sm font-semibold text-marca">Detalhes <ChevronRight size={15} /></Link>} />
 
       <div className={`${bloco} flex flex-wrap items-center justify-between gap-3 p-4`}>
         <div>

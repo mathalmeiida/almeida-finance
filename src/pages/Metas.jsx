@@ -17,6 +17,7 @@ import { BarraDesfazer } from '../hooks/useDesfazer'
 import BotaoOcultarValores from '../components/BotaoOcultarValores'
 import { SkeletonLista } from '../components/Skeleton'
 import { progressoMeta } from '../lib/regrasFinanceiras'
+import { ReservaEmergencia } from './ReservaEmergenciaPage'
 
 const CORES_PRESET = ['#059669', '#2563eb', '#7c3aed', '#d97706', '#dc2626', '#0891b2', '#be185d']
 const numero = value => Number(value) || 0
@@ -516,6 +517,9 @@ export default function Metas() {
           )}
         </>
       )}
+
+      {/* Reserva de emergência (antes uma página própria no menu): mesmos cálculos */}
+      <ReservaEmergencia embutido metas={metas} onCriarMeta={() => setModal('nova')} />
 
       <p className="text-xs text-gray-500">Os valores das metas representam objetivos registrados e não são descontados automaticamente do saldo bancário, reserva ou investimentos.</p>
 

@@ -4,8 +4,8 @@ import { createPortal } from 'react-dom'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import {
   TrendingUp, TrendingDown, CreditCard, Wallet, ArrowRight, ShoppingCart, Loader2, Sun, Plus, Pencil,
-  CheckCircle2, Circle, Rocket, Eye, EyeOff, Check, CalendarClock, ChevronDown, ChevronUp, ChevronLeft, ChevronRight, CalendarDays, PiggyBank, AlertTriangle, MessageCircle, BarChart2,
-  Receipt, ReceiptText, Target, Bell, Moon, UtensilsCrossed, ShoppingBag, Zap, Info, X, MoreHorizontal, Sparkles, Upload, Camera, UserRound, Settings
+  Eye, EyeOff, Check, CalendarClock, ChevronDown, ChevronUp, ChevronLeft, ChevronRight, CalendarDays, PiggyBank, AlertTriangle, MessageCircle, BarChart2,
+  Receipt, ReceiptText, Target, Bell, Moon, UtensilsCrossed, ShoppingBag, Zap, Info, MoreHorizontal, Sparkles, Upload, Camera, UserRound, Settings
 } from 'lucide-react'
 import { useProjecao } from '../hooks/useProjecao'
 import { useReceitas } from '../hooks/useReceitas'
@@ -39,11 +39,6 @@ import FotoPerfil from '../components/FotoPerfil'
 import SeletorFotoPerfil from '../components/SeletorFotoPerfil'
 import CardConfiguracaoInicial from '../components/CardConfiguracaoInicial'
 import CardMeuPlano from '../components/plano/CardMeuPlano'
-
-// Chaves lidas em App.jsx (AreaAutenticada) para reabrir o onboarding e saber
-// em qual etapa começar. Mesmas chaves usadas pela tela de Configurações.
-const CHAVE_REFAZER = 'almeida_refazer_onboarding'
-const CHAVE_ETAPA_ONBOARDING = 'almeida_onboarding_etapa'
 
 // ─── Modal de Gasto rápido ────────────────────────────────────────────────────
 // Categorias comuns de gasto do dia a dia — aparecem primeiro no seletor
@@ -1315,127 +1310,6 @@ function ModalReservaAtual({ aberto, onFechar, valorAtual, metaAtual, onSalvar, 
   )
 }
 
-// ─── Card "Comece por aqui" (checklist de primeiro uso) ───────────────────────
-// Versão compacta por padrão; o checklist completo expande ao tocar "Continuar".
-function CardComecePorAqui({ itens, totalConcluidos, onIrPara, onContinuar, onDispensar }) {
-  const total = itens.length
-  const [expandido, setExpandido] = useState(false)
-
-  // Resumo dos pendentes (labels curtos) para a visão compacta.
-  const pendentes = itens.filter(i => !i.concluido)
-  const resumoPendentes = pendentes
-    .map(i => ({
-      renda: 'renda',
-      despesas: 'despesas recorrentes',
-      parcelas: 'parcelamentos',
-      reserva: 'reserva',
-    }[i.chave] || i.label.toLowerCase()))
-  // Junta com vírgulas e "e" antes do último.
-  const textoFaltam = resumoPendentes.length === 1
-    ? resumoPendentes[0]
-    : resumoPendentes.slice(0, -1).join(', ') + ' e ' + resumoPendentes[resumoPendentes.length - 1]
-
-  return (
-    <div className={expandido ? 'card' : 'card !p-4'}>
-      {/* Visão COMPACTA (faixa horizontal): título + pendências à esquerda,
-          progresso e botão à direita no desktop; empilha no mobile. */}
-      {!expandido ? (
-        <div className="sm:flex sm:items-center sm:gap-4">
-          <div className="min-w-0 flex-1">
-            <h2 className="text-sm sm:text-base font-semibold text-gray-900 flex items-center gap-2 min-w-0">
-              <Rocket size={17} className="text-marca flex-shrink-0" />
-              <span className="truncate">Complete sua configuração</span>
-              <span className="text-xs font-medium text-gray-500 flex-shrink-0">· {totalConcluidos} de {total}</span>
-              {onDispensar && (
-                <button
-                  type="button"
-                  onClick={onDispensar}
-                  aria-label="Dispensar"
-                  className="ml-auto sm:hidden text-gray-400 hover:text-gray-600 flex-shrink-0"
-                >
-                  <X size={16} />
-                </button>
-              )}
-            </h2>
-            {pendentes.length > 0 && (
-              <p className="text-xs sm:text-sm text-gray-500 mt-1 truncate">Faltam: {textoFaltam}</p>
-            )}
-          </div>
-          <div className="flex items-center gap-2 mt-3 sm:mt-0 flex-shrink-0">
-            <button
-              onClick={() => setExpandido(true)}
-              className="btn-primary w-full sm:w-auto flex items-center justify-center gap-2 sm:px-5"
-            >
-              Continuar <ArrowRight size={16} />
-            </button>
-            {onDispensar && (
-              <button
-                type="button"
-                onClick={onDispensar}
-                aria-label="Dispensar"
-                className="hidden sm:inline-flex text-gray-400 hover:text-gray-600 flex-shrink-0 p-1"
-              >
-                <X size={18} />
-              </button>
-            )}
-          </div>
-        </div>
-      ) : (
-      <>
-      {/* Cabeçalho compacto */}
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="text-base font-semibold text-gray-900 flex items-center gap-2 min-w-0">
-          <Rocket size={18} className="text-marca flex-shrink-0" />
-          <span className="truncate">Complete sua configuração</span>
-        </h2>
-        <span className="text-xs font-medium text-gray-500 flex-shrink-0">
-          {totalConcluidos} de {total} concluídos
-        </span>
-      </div>
-
-      {/* Checklist completo — expande ao tocar "Continuar" */}
-      {expandido && (
-        <ul className="space-y-2 mt-3">
-          {itens.map(item => (
-            <li key={item.chave}>
-              <button
-                type="button"
-                onClick={() => !item.concluido && onIrPara(item)}
-                disabled={item.concluido}
-                className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl border text-left transition-colors ${
-                  item.concluido
-                    ? 'border-green-100 bg-green-50 cursor-default'
-                    : 'border-gray-200 hover:border-blue-300 hover:bg-gray-50'
-                }`}
-              >
-                {item.concluido
-                  ? <CheckCircle2 size={18} className="text-green-600 flex-shrink-0" />
-                  : <Circle size={18} className="text-gray-300 flex-shrink-0" />}
-                <span className={`text-sm flex-1 ${item.concluido ? 'text-gray-500' : 'text-gray-800 font-medium'}`}>
-                  {item.label}
-                </span>
-                {!item.concluido && <ArrowRight size={15} className="text-gray-400 flex-shrink-0" />}
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-
-      {/* Ações (expandido) */}
-      <div className="flex gap-3 mt-4">
-        <button onClick={() => setExpandido(false)} className="btn-secondary flex-1">
-          Recolher
-        </button>
-        <button onClick={onContinuar} className="btn-primary flex-1 flex items-center justify-center gap-2">
-          Continuar configuração <ArrowRight size={16} />
-        </button>
-      </div>
-      </>
-      )}
-    </div>
-  )
-}
-
 // ─── Card destaque "Quanto posso gastar hoje?" (foco principal da Home) ───────
 // Reaproveita o limite diário (calcularLimiteDiario) e os gastos reais de hoje.
 // NÃO recalcula regra nova: limiteHoje e os demais valores vêm da MESMA fonte
@@ -2084,25 +1958,12 @@ export default function Dashboard() {
   ]
   const totalConcluidos = onboardingItens.filter(i => i.concluido).length
   const dataProximaReceita = resumoMes.dataProximaReceita
-  const primeiroPendente = onboardingItens.find(i => !i.concluido)
-  // Dispensa do card (persistida no perfil, não em localStorage). Enquanto a
-  // coluna não existir no banco, o estado local (dispensadoLocal) segura a
-  // dispensa na sessão e a gravação falha em silêncio (fallback).
-  const [dispensadoLocal, setDispensadoLocal] = useState(false)
-  const comeceDispensado = perfil?.comece_por_aqui_dispensado === true || dispensadoLocal
-  
-  // CORREÇÃO: Banner some quando onboarding_concluido = true OU tudo configurado
+  // O card duplicado "Complete sua configuração" foi removido da Home; o único
+  // card de configuração é o CardConfiguracaoInicial. Este sinal continua
+  // alimentando apenas o aviso de configuração pendente do sininho.
+  const comeceDispensado = perfil?.comece_por_aqui_dispensado === true
   const onboardingConcluido = perfil?.onboarding_concluido === true
   const mostrarComecePorAqui = !carregando && !onboardingConcluido && totalConcluidos < onboardingItens.length && !comeceDispensado
-
-  async function handleDispensarComece() {
-    setDispensadoLocal(true) // some imediatamente (otimista)
-    try {
-      await atualizarPreferenciasLimite({ comece_por_aqui_dispensado: true })
-    } catch {
-      // Coluna ausente ou falha de rede: mantém dispensado só nesta sessão.
-    }
-  }
 
   // ─── "Quanto posso gastar?" ───
   // Compromissos do mês = despesas + parcelas + faturas de cartão, SEM duplicar.
@@ -2509,22 +2370,6 @@ const carregandoLimite = carregando
     }
   }
 
-  // Reabre o onboarding (mesmo fluxo do 1º acesso) na etapa pendente escolhida.
-  // Não cria dados novos: grava a flag que o AreaAutenticada (App.jsx) observa e
-  // abre o <Onboarding/> — e informa em qual etapa começar. Reutiliza o mesmo
-  // mecanismo de "Refazer configuração" das Configurações, sem duplicar lógica.
-  function continuarConfiguracao(chave) {
-    try {
-      localStorage.setItem(CHAVE_REFAZER, '1')
-      if (chave) localStorage.setItem(CHAVE_ETAPA_ONBOARDING, chave)
-      else localStorage.removeItem(CHAVE_ETAPA_ONBOARDING)
-    } catch { /* ignora indisponibilidade do localStorage */ }
-    // Dispara o 'storage' manualmente nesta mesma aba (o evento nativo só chega
-    // em OUTRAS abas) para o AreaAutenticada reagir imediatamente.
-    try { window.dispatchEvent(new Event('almeida-refazer-onboarding')) } catch { /* ignora */ }
-    navigate('/')
-  }
-
   // ─── Resumo do Horizonte Financeiro (reaproveita o MESMO motor do Horizonte,
   // gerarHorizonte — sem cálculo paralelo). Deriva: saldo atual, saldo no fim do
   // mês, saldo no próximo mês e a 1ª data (nos próximos 30 dias) em que o saldo
@@ -2736,9 +2581,6 @@ const carregandoLimite = carregando
       {/* Card Meu Plano Financeiro */}
       {!somenteLeitura && <div className="px-4 mb-2"><CardMeuPlano /></div>}
       
-      {mostrarComecePorAqui && !somenteLeitura && (
-        <div className="mb-2"><CardComecePorAqui itens={onboardingItens} totalConcluidos={totalConcluidos} onIrPara={(item) => continuarConfiguracao(item?.chave)} onContinuar={() => continuarConfiguracao(primeiroPendente?.chave)} onDispensar={handleDispensarComece} /></div>
-      )}
       {erroGasto && <p className="text-sm text-red-400 bg-red-900/30 rounded-xl px-4 py-2 mb-2">{erroGasto}</p>}
       {confirmacaoGasto && (
         <div className="bg-emerald-900/30 border border-emerald-700/40 rounded-xl px-4 py-3 mb-2">

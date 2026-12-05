@@ -32,8 +32,6 @@ import {
   Upload,
   Users,
   Bell,
-  Heart,
-  Shield,
   FileText,
   ChevronDown,
   Building2,
@@ -83,8 +81,6 @@ const navGrupos = [
   ] },
   { id: 'metas', titulo: 'Metas e patrimônio', icon: Target, direto: false, itens: [
     { to: '/metas',              label: 'Minhas metas',       icon: Target,  corIcone: 'text-amber-400'    },
-    { to: '/saude-financeira',   label: 'Saúde Financeira',   icon: Heart,   corIcone: 'text-pink-400'     },
-    { to: '/reserva-emergencia', label: 'Reserva Emergência', icon: Shield,  corIcone: 'text-blue-400'     },
   ] },
   { id: 'servicos', titulo: 'Serviços', icon: Users, direto: false, itens: [
     { to: '/familia',       label: 'Almeida Família', icon: Users,        corIcone: 'text-marca' },
