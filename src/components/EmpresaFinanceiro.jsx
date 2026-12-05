@@ -1,45 +1,51 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { Pencil, Trash2, Plus, Download, Search, Wallet, History, Check } from 'lucide-react'
+import { Pencil, Trash2, Plus, Download, Search, Wallet, History, Check, Repeat } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import Modal from './Modal'
-import { categoriasDisponiveis, rotuloCategoria, realizado, emAberto, statusLancamento, ROTULO_STATUS, resumoEmpresa, fluxoCaixa, porCategoria, resumoMensal, mesAnterior, variacao, filtrarLancamentos, gerarCSV, validarLancamento, centavosDe, hojeLocal, podeExcluirLancamento } from '../lib/empresaFinanceiro.js'
+import InputMoeda from './InputMoeda'
+import { categoriasDisponiveis, rotuloCategoria, realizado, emAberto, statusLancamento, ROTULO_STATUS, resumoEmpresa, fluxoCaixa, porCategoria, resumoMensal, mesAnterior, variacao, validarLancamento, centavosDe, hojeLocal, podeExcluirLancamento } from '../lib/empresaFinanceiro.js'
+import { filtrarEmpresa, gerarCSVEmpresa, gerarSerie } from '../lib/empresaInteligencia.js'
+import { lerLancamentosEmpresa } from '../hooks/useEmpresaPainel'
+import { traduzirErro } from '../lib/errosAmigaveis'
 
 // Financeiro do Almeida Empresas. Isolado por empresa (RLS por papel);
 // não altera o saldo pessoal nem os grupos familiares.
 const moeda = n => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format((Number(n) || 0) / 100)
 const dataBR = iso => (iso ? String(iso).slice(0, 10).split('-').reverse().join('/') : '—')
 const mesBR = chave => { const [a, m] = chave.split('-').map(Number); return new Date(a, m - 1, 1).toLocaleDateString('pt-BR', { month: 'short', year: 'numeric' }) }
-const CAMPOS = 'id,tipo,descricao,valor_centavos,data,categoria,situacao,vencimento,valor_realizado_centavos'
 const ABAS = [['painel', 'Painel'], ['lancamentos', 'Lançamentos'], ['contas', 'Contas'], ['fluxo', 'Fluxo de caixa'], ['relatorios', 'Relatórios'], ['historico', 'Histórico']]
 const ACOES = { criou: 'criou', editou: 'editou', excluiu: 'excluiu', pagamento: 'registrou pagamento em', estorno: 'estornou pagamento em' }
+const ISO = /^\d{4}-\d{2}-\d{2}$/
+const novoId = () => (globalThis.crypto?.randomUUID ? globalThis.crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/x/g, () => Math.floor(Math.random() * 16).toString(16)))
 
-export default function EmpresaFinanceiro({ empresaId, papel, abrirNovoAoCarregar = false }) {
+// parametros (opcional, da URL): novo=1, tipo, situacao, data, categoria, aba, status.
+export default function EmpresaFinanceiro({ empresaId, papel, abrirNovoAoCarregar = false, parametros = {} }) {
   const pode = ['titular', 'admin', 'gestor'].includes(papel)
   const podeExcluir = ['titular', 'admin'].includes(papel)
   const hoje = hojeLocal()
-  const [aba, setAba] = useState('painel')
+  const abaInicial = ABAS.some(([id]) => id === parametros.aba) ? parametros.aba : 'painel'
+  const [aba, setAba] = useState(abaInicial)
   const [dados, setDados] = useState([]), [movs, setMovs] = useState([]), [cats, setCats] = useState([]), [historico, setHistorico] = useState([])
   const [config, setConfig] = useState({ saldo: 0, data: null })
-  const [legado, setLegado] = useState(false), [erro, setErro] = useState(''), [aviso, setAviso] = useState(''), [carregando, setCarregando] = useState(true), [busy, setBusy] = useState(false)
-  const [form, setForm] = useState(null), [pagamento, setPagamento] = useState(null), [estorno, setEstorno] = useState(null), [saldoForm, setSaldoForm] = useState(null), [novaCat, setNovaCat] = useState('')
-  const [filtro, setFiltro] = useState({ busca: '', tipo: '', categoria: '', status: '', inicio: '', fim: '' })
+  const [legado, setLegado] = useState(false), [v3, setV3] = useState(false), [erro, setErro] = useState(''), [aviso, setAviso] = useState(''), [carregando, setCarregando] = useState(true), [busy, setBusy] = useState(false)
+  const [form, setForm] = useState(null), [pagamento, setPagamento] = useState(null), [estorno, setEstorno] = useState(null), [saldoForm, setSaldoForm] = useState(null), [novaCat, setNovaCat] = useState(''), [exclusao, setExclusao] = useState(null)
+  const [filtro, setFiltro] = useState({ busca: '', tipo: ['receita', 'despesa'].includes(parametros.tipo) && !parametros.novo ? parametros.tipo : '', categoria: '', status: Object.keys(ROTULO_STATUS).includes(parametros.status) ? parametros.status : '', inicio: '', fim: '' })
   const [mesRel, setMesRel] = useState(() => hojeLocal().slice(0, 7))
   const trava = useRef(false)
 
   async function carregar() {
     setCarregando(true)
-    const r = await supabase.from('af_empresa_lancamentos').select(CAMPOS).eq('empresa_id', empresaId).order('data', { ascending: false }).limit(1000)
-    if (r.error && (r.error.code === '42703' || /column/i.test(r.error.message || ''))) {
+    const r = await lerLancamentosEmpresa(empresaId, 1000)
+    if (r.versao === 1) {
       // Banco sem a migration do financeiro v2: mantém o registro simples.
-      const b = await supabase.from('af_empresa_lancamentos').select('id,tipo,descricao,valor_centavos,data').eq('empresa_id', empresaId).order('data', { ascending: false }).limit(1000)
-      setLegado(true)
-      setDados((b.data || []).map(l => ({ ...l, situacao: 'realizado', categoria: 'outros' })))
-      setErro(b.error ? b.error.message : '')
+      setLegado(true); setV3(false)
+      setDados(r.data || [])
+      setErro(r.error ? traduzirErro(r.error) : '')
       setCarregando(false)
       return
     }
-    if (r.error) { setDados([]); setErro(r.error.message); setCarregando(false); return }
-    setLegado(false)
+    if (r.error) { setDados([]); setErro(traduzirErro(r.error)); setCarregando(false); return }
+    setLegado(false); setV3(r.versao === 3)
     setDados(r.data || [])
     const [m, c, cfg] = await Promise.all([
       supabase.from('af_empresa_movimentos').select('id,lancamento_id,valor_centavos,data,estornado,estornado_em,motivo_estorno').eq('empresa_id', empresaId).order('data', { ascending: false }).limit(2000),
@@ -54,53 +60,81 @@ export default function EmpresaFinanceiro({ empresaId, papel, abrirNovoAoCarrega
   }
   async function carregarHistorico() {
     const { data, error } = await supabase.rpc('af_empresa_historico', { p_empresa: empresaId, p_limite: 100 })
-    if (error) setErro(error.message)
+    if (error) setErro(traduzirErro(error))
     else setHistorico(data || [])
   }
   useEffect(() => { carregar() }, [empresaId])
-  // Atalho "Registrar" do Almeida Empresas: abre o formulário após carregar.
+  // Atalhos da Home e do calendário: abrem o formulário já preenchido após carregar.
   const novoAberto = useRef(false)
+  const pedeNovo = abrirNovoAoCarregar || parametros.novo === '1'
   useEffect(() => {
-    if (abrirNovoAoCarregar && pode && !carregando && !novoAberto.current) { novoAberto.current = true; abrirNovo('realizado') }
+    if (pedeNovo && pode && !carregando && !novoAberto.current) {
+      novoAberto.current = true
+      const situacao = parametros.situacao === 'previsto' && !legado ? 'previsto' : 'realizado'
+      abrirNovo(situacao, { tipo: parametros.tipo, data: parametros.data, categoria: parametros.categoria })
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [abrirNovoAoCarregar, pode, carregando])
+  }, [pedeNovo, pode, carregando])
   useEffect(() => { if (aba === 'historico' && pode && !legado) carregarHistorico() }, [aba, empresaId, legado])
 
   // Uma ação por vez: evita lançamentos ou pagamentos duplicados por toque repetido.
   async function executar(fn, msg) {
     if (trava.current) return false
     trava.current = true; setBusy(true); setErro(''); setAviso('')
-    try { await fn(); if (msg) setAviso(msg); await carregar(); if (aba === 'historico') await carregarHistorico(); return true }
-    catch (e) { setErro(e.message || 'Não foi possível concluir a operação.'); return false }
+    try { const r = await fn(); setAviso(typeof msg === 'function' ? msg(r) : msg || ''); await carregar(); if (aba === 'historico') await carregarHistorico(); return true }
+    catch (e) { setErro(traduzirErro(e)); return false }
     finally { trava.current = false; setBusy(false) }
   }
 
   const resumo = useMemo(() => resumoEmpresa({ lancamentos: dados, movimentos: movs, saldoInicial: config.saldo, saldoInicialData: config.data, hoje }), [dados, movs, config, hoje])
   const fluxo = useMemo(() => fluxoCaixa({ lancamentos: dados, movimentos: movs, saldoInicial: config.saldo, saldoInicialData: config.data, hoje }), [dados, movs, config, hoje])
-  const filtrados = useMemo(() => filtrarLancamentos(dados, { ...filtro, hoje }), [dados, filtro, hoje])
+  const filtrados = useMemo(() => filtrarEmpresa(dados, { ...filtro, hoje }), [dados, filtro, hoje])
   const contas = useMemo(() => dados.filter(l => l.situacao === 'previsto').sort((a, b) => String(a.vencimento).localeCompare(String(b.vencimento))), [dados])
   const todasCats = useMemo(() => categoriasDisponiveis('', cats), [cats])
+  const contrapartes = useMemo(() => [...new Set(dados.map(l => l.contraparte).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR')).slice(0, 200), [dados])
 
-  function abrirNovo(situacao) { setErro(''); setForm({ tipo: 'receita', situacao, descricao: '', categoria: 'vendas', valor: '', data: hoje, vencimento: situacao === 'previsto' ? hoje : '', pago: 0 }) }
-  function abrirEdicao(l) { setErro(''); setForm({ id: l.id, tipo: l.tipo, situacao: l.situacao, descricao: l.descricao, categoria: l.categoria || 'outros', valor: (l.valor_centavos / 100).toFixed(2), data: l.data, vencimento: l.vencimento || '', pago: l.valor_realizado_centavos || 0 }) }
+  function abrirNovo(situacao, pre = {}) {
+    setErro('')
+    const tipo = pre.tipo === 'despesa' ? 'despesa' : 'receita'
+    const data = ISO.test(pre.data || '') ? pre.data : hoje
+    const categoria = pre.categoria && categoriasDisponiveis(tipo, cats).some(c => c.id === pre.categoria) ? pre.categoria : (tipo === 'receita' ? 'vendas' : 'fornecedores')
+    setForm({ tipo, situacao, descricao: '', categoria, valor: 0, data: situacao === 'previsto' ? hoje : data, vencimento: situacao === 'previsto' ? data : '', pago: 0, contraparte: '', repetir: 'nao', vezes: 12 })
+  }
+  function abrirEdicao(l) { setErro(''); setForm({ id: l.id, tipo: l.tipo, situacao: l.situacao, descricao: l.descricao, categoria: l.categoria || 'outros', valor: l.valor_centavos / 100, data: l.data, vencimento: l.vencimento || '', pago: l.valor_realizado_centavos || 0, contraparte: l.contraparte || '', repetir: 'nao', vezes: 12, serie: l.serie_id ? `${l.parcela}/${l.parcelas}` : '' }) }
+  const serieDoForm = () => (form && !form.id && v3 && form.situacao === 'previsto' && form.repetir !== 'nao')
   async function salvar(e) {
     e.preventDefault()
     const msg = validarLancamento(form)
     if (msg) { setErro(msg); return }
+    const contraparte = String(form.contraparte || '').trim().slice(0, 80) || null
     const linha = { tipo: form.tipo, descricao: form.descricao.trim(), valor_centavos: centavosDe(form.valor), data: form.data }
     if (!legado) Object.assign(linha, { categoria: form.categoria, situacao: form.situacao, vencimento: form.situacao === 'previsto' ? form.vencimento : null })
+    if (v3) linha.contraparte = contraparte
+    let linhas = null
+    if (serieDoForm()) {
+      try { linhas = gerarSerie({ tipo: form.tipo, descricao: linha.descricao, valorCentavos: linha.valor_centavos, primeiroVencimento: form.vencimento, vezes: form.vezes, modo: form.repetir === 'parcelar' ? 'parcelar' : 'repetir', categoria: form.categoria, contraparte, serieId: novoId(), dataEmissao: form.data }) }
+      catch (err) { setErro(err.message); return }
+    }
     const ok = await executar(async () => {
+      // Série: um único INSERT com todas as contas (tudo ou nada no banco).
       const { error } = form.id
         ? await supabase.from('af_empresa_lancamentos').update(linha).eq('id', form.id).eq('empresa_id', empresaId)
-        : await supabase.from('af_empresa_lancamentos').insert({ ...linha, empresa_id: empresaId })
+        : await supabase.from('af_empresa_lancamentos').insert(linhas ? linhas.map(l => ({ ...l, empresa_id: empresaId })) : { ...linha, empresa_id: empresaId })
       if (error) throw error
-    }, form.id ? 'Lançamento atualizado.' : 'Lançamento registrado.')
+    }, form.id ? 'Lançamento atualizado.' : linhas ? `${linhas.length} contas criadas, de ${dataBR(linhas[0].vencimento)} a ${dataBR(linhas[linhas.length - 1].vencimento)}.` : 'Lançamento registrado.')
     if (ok) setForm(null)
   }
   function excluir(l) {
     if (!podeExcluirLancamento(l, movs)) { setErro('Estorne os pagamentos desta conta antes de excluí-la.'); return }
-    if (!window.confirm('Excluir o lançamento ' + l.descricao + '? Ele continuará no histórico da empresa.')) return
-    executar(async () => { const { error } = await supabase.rpc('af_empresa_excluir_lancamento', { p_id: l.id }); if (error) throw error }, 'Lançamento excluído.')
+    setErro(''); setExclusao(l)
+  }
+  function confirmarExclusao(serie) {
+    const l = exclusao
+    executar(async () => {
+      if (serie) { const { data, error } = await supabase.rpc('af_empresa_excluir_serie', { p_id: l.id }); if (error) throw error; return data }
+      const { error } = await supabase.rpc('af_empresa_excluir_lancamento', { p_id: l.id }); if (error) throw error
+      return 1
+    }, n => (serie ? `${n} ${n === 1 ? 'conta excluída' : 'contas excluídas'}. Parcelas com pagamento foram mantidas.` : 'Lançamento excluído.')).then(ok => { if (ok) setExclusao(null) })
   }
   async function registrarPagamento(e) {
     e.preventDefault()
@@ -141,7 +175,7 @@ export default function EmpresaFinanceiro({ empresaId, papel, abrirNovoAoCarrega
     executar(async () => { const { error } = await supabase.from('af_empresa_categorias').delete().eq('id', c.id); if (error) throw error }, 'Categoria removida.')
   }
   function exportar() {
-    const url = URL.createObjectURL(new Blob([gerarCSV(filtrados, hoje)], { type: 'text/csv;charset=utf-8' }))
+    const url = URL.createObjectURL(new Blob([gerarCSVEmpresa(filtrados, hoje)], { type: 'text/csv;charset=utf-8' }))
     const a = document.createElement('a')
     a.href = url; a.download = 'almeida-empresas-lancamentos.csv'; a.click()
     URL.revokeObjectURL(url)
@@ -154,7 +188,7 @@ export default function EmpresaFinanceiro({ empresaId, papel, abrirNovoAoCarrega
     <div className={'af-acesso-member'}>
       <div className={'flex-1 min-w-0'}>
         <strong className={'block truncate'}>{l.descricao}</strong>
-        <p className={'text-xs text-gray-500'}>{dataBR(l.situacao === 'previsto' ? l.vencimento : l.data)} • {rotuloCategoria(l.categoria)} • {l.tipo === 'receita' ? 'Receita' : 'Despesa'}</p>
+        <p className={'text-xs text-gray-500'}>{dataBR(l.situacao === 'previsto' ? l.vencimento : l.data)} • {rotuloCategoria(l.categoria)} • {l.tipo === 'receita' ? 'Receita' : 'Despesa'}{l.contraparte ? ' • ' + l.contraparte : ''}{l.serie_id ? <span className={'inline-flex items-center gap-0.5 ml-1'} title={'Faz parte de uma série'}><Repeat size={11} /> {l.parcela}/{l.parcelas}</span> : null}</p>
         {l.situacao === 'previsto' && <p className={'text-xs text-gray-500'}>{l.tipo === 'receita' ? 'Recebido' : 'Pago'} {moeda(realizado(l))} de {moeda(l.valor_centavos)}</p>}
       </div>
       <div className={'text-right shrink-0'}>
@@ -163,7 +197,7 @@ export default function EmpresaFinanceiro({ empresaId, papel, abrirNovoAoCarrega
       </div>
       {!legado && pode && (
         <div className={'af-acesso-actions w-full sm:w-auto justify-end'}>
-          {l.situacao === 'previsto' && emAberto(l) > 0 && <button className={'btn-secondary text-sm'} disabled={busy} onClick={() => { setErro(''); setPagamento({ conta: l, valor: (emAberto(l) / 100).toFixed(2), data: hoje }) }}>{l.tipo === 'receita' ? 'Receber' : 'Pagar'}</button>}
+          {l.situacao === 'previsto' && emAberto(l) > 0 && <button className={'btn-secondary text-sm'} disabled={busy} onClick={() => { setErro(''); setPagamento({ conta: l, valor: emAberto(l) / 100, data: hoje }) }}>{l.tipo === 'receita' ? 'Receber' : 'Pagar'}</button>}
           <button className={'touch-target rounded-lg text-gray-500 hover:bg-gray-100'} aria-label={'Editar lançamento'} title={'Editar'} disabled={busy} onClick={() => abrirEdicao(l)}><Pencil size={16} /></button>
           {podeExcluir && <button className={'touch-target rounded-lg text-red-600 hover:bg-red-50'} aria-label={'Excluir lançamento'} title={podeExcluirLancamento(l, movs) ? 'Excluir' : 'Estorne os pagamentos antes de excluir'} disabled={busy || !podeExcluirLancamento(l, movs)} onClick={() => excluir(l)}><Trash2 size={16} /></button>}
         </div>
@@ -293,10 +327,21 @@ export default function EmpresaFinanceiro({ empresaId, papel, abrirNovoAoCarrega
             {!legado && <label className="af-acesso-field">Situação<select className="input" value={form.situacao} disabled={form.pago > 0} onChange={e => setForm({ ...form, situacao: e.target.value, vencimento: e.target.value === 'previsto' ? (form.vencimento || hoje) : '' })}><option value="realizado">Já realizado</option><option value="previsto">{form.tipo === 'receita' ? 'Conta a receber' : 'Conta a pagar'}</option></select></label>}
             <label className="af-acesso-field sm:col-span-2">Descrição<input className="input" required maxLength={160} value={form.descricao} onChange={e => setForm({ ...form, descricao: e.target.value })} /></label>
             {!legado && <label className="af-acesso-field">Categoria<select className="input" value={form.categoria} onChange={e => setForm({ ...form, categoria: e.target.value })}>{categoriasDisponiveis(form.tipo, cats).map(c => <option key={c.uid || c.id} value={c.id}>{c.nome}</option>)}</select></label>}
-            <label className="af-acesso-field">Valor (R$)<input className="input" type="number" inputMode="decimal" step="0.01" min="0.01" required value={form.valor} onChange={e => setForm({ ...form, valor: e.target.value })} /></label>
+            <label className="af-acesso-field">{serieDoForm() && form.repetir === 'parcelar' ? 'Valor total (R$)' : 'Valor (R$)'}<InputMoeda className="input" required valor={form.valor} onChangeValor={v => setForm(f => ({ ...f, valor: v }))} /></label>
+            {v3 && <label className="af-acesso-field">{form.tipo === 'receita' ? 'Cliente (opcional)' : 'Fornecedor (opcional)'}<input className="input" maxLength={80} list="af-emp-contrapartes" value={form.contraparte} onChange={e => setForm({ ...form, contraparte: e.target.value })} placeholder={form.tipo === 'receita' ? 'Quem vai pagar' : 'Para quem vai pagar'} /></label>}
             <label className="af-acesso-field">{form.situacao === 'previsto' ? 'Data de emissão' : 'Data'}<input className="input" type="date" required value={form.data} onChange={e => setForm({ ...form, data: e.target.value })} /></label>
-            {form.situacao === 'previsto' && <label className="af-acesso-field">Vencimento<input className="input" type="date" required value={form.vencimento} onChange={e => setForm({ ...form, vencimento: e.target.value })} /></label>}
+            {form.situacao === 'previsto' && <label className="af-acesso-field">{serieDoForm() ? 'Primeiro vencimento' : 'Vencimento'}<input className="input" type="date" required value={form.vencimento} onChange={e => setForm({ ...form, vencimento: e.target.value })} /></label>}
+            {!form.id && v3 && form.situacao === 'previsto' && <label className="af-acesso-field">Repetir<select className="input" value={form.repetir} onChange={e => setForm({ ...form, repetir: e.target.value })}><option value="nao">Não repete</option><option value="mensal">Todo mês, mesmo valor</option><option value="parcelar">Parcelar o valor</option></select></label>}
+            {serieDoForm() && <label className="af-acesso-field">{form.repetir === 'parcelar' ? 'Parcelas' : 'Quantos meses'}<input className="input" type="number" inputMode="numeric" min={2} max={60} required value={form.vezes} onChange={e => setForm({ ...form, vezes: Math.max(2, Math.min(60, Math.floor(Number(e.target.value) || 2))) })} /></label>}
           </div>
+          <datalist id="af-emp-contrapartes">{contrapartes.map(c => <option key={c} value={c} />)}</datalist>
+          {serieDoForm() && Number(form.valor) > 0 && ISO.test(form.vencimento || '') && (() => {
+            let prev = null
+            try { prev = gerarSerie({ tipo: form.tipo, descricao: form.descricao || 'Conta', valorCentavos: centavosDe(form.valor), primeiroVencimento: form.vencimento, vezes: form.vezes, modo: form.repetir === 'parcelar' ? 'parcelar' : 'repetir', categoria: form.categoria, serieId: 'previa' }) } catch (err) { return <p className="text-xs text-red-600">{err.message}</p> }
+            const tot = prev.reduce((s, x) => s + x.valor_centavos, 0)
+            return <p className="text-xs text-gray-600 rounded-xl bg-gray-50 p-2" data-testid="previa-serie">{prev.length} contas de {moeda(prev[prev.length - 1].valor_centavos)}{prev[0].valor_centavos !== prev[prev.length - 1].valor_centavos ? ` (a 1ª de ${moeda(prev[0].valor_centavos)})` : ''}, de {dataBR(prev[0].vencimento)} a {dataBR(prev[prev.length - 1].vencimento)}. Total: {moeda(tot)}.</p>
+          })()}
+          {form.serie && <p className="text-xs text-gray-500">Parcela {form.serie} de uma série. A edição vale só para esta conta.</p>}
           {form.pago > 0 && <p className="text-xs text-gray-500">Já {form.tipo === 'receita' ? 'recebido' : 'pago'}: {moeda(form.pago)}. O valor não pode ficar abaixo disso; tipo e situação ficam bloqueados.</p>}
           <div className="af-acesso-actions justify-end"><button type="button" className="btn-secondary" disabled={busy} onClick={() => setForm(null)}>Cancelar</button><button className="btn-primary" disabled={busy}>{busy ? 'Salvando…' : 'Salvar'}</button></div>
         </form>
@@ -306,7 +351,7 @@ export default function EmpresaFinanceiro({ empresaId, papel, abrirNovoAoCarrega
         <form className="space-y-3" onSubmit={registrarPagamento}>
           <p className="text-sm">{pagamento.conta.descricao}: em aberto {moeda(emAberto(pagamento.conta))}</p>
           <div className="grid gap-3 sm:grid-cols-2">
-            <label className="af-acesso-field">Valor (R$)<input className="input" type="number" inputMode="decimal" step="0.01" min="0.01" max={(emAberto(pagamento.conta) / 100).toFixed(2)} required value={pagamento.valor} onChange={e => setPagamento({ ...pagamento, valor: e.target.value })} /></label>
+            <label className="af-acesso-field">Valor (R$)<InputMoeda className="input" required valor={pagamento.valor} onChangeValor={v => setPagamento(p => ({ ...p, valor: v }))} /></label>
             <label className="af-acesso-field">Data<input className="input" type="date" required value={pagamento.data} onChange={e => setPagamento({ ...pagamento, data: e.target.value })} /></label>
           </div>
           <p className="text-xs text-gray-500">Pagamentos parciais ficam no histórico da conta.</p>
@@ -332,6 +377,18 @@ export default function EmpresaFinanceiro({ empresaId, papel, abrirNovoAoCarrega
           <p className={'text-xs text-gray-500'}>O pagamento original e o estorno ficam no histórico. O valor volta a ficar em aberto.</p>
           <div className={'af-acesso-actions justify-end'}><button type={'button'} className={'btn-secondary'} disabled={busy} onClick={() => setEstorno(null)}>Cancelar</button><button className={'btn-primary'} disabled={busy || estorno.motivo.trim().length < 3}>{busy ? 'Estornando…' : 'Confirmar estorno'}</button></div>
         </form>
+      </Modal>}
+
+      {exclusao && <Modal aberto={true} onFechar={fecharSe(setExclusao)} titulo="Excluir lançamento">
+        <div className="space-y-3">
+          <p className="text-sm">Excluir <strong>{exclusao.descricao}</strong>? Ele sai das telas e continua no histórico da empresa.</p>
+          {exclusao.serie_id && <p className="text-xs text-gray-500">Esta conta faz parte de uma série ({exclusao.parcela}/{exclusao.parcelas}). Você pode excluir também as próximas que ainda não têm pagamento.</p>}
+          <div className="af-acesso-actions justify-end flex-wrap">
+            <button type="button" className="btn-secondary" disabled={busy} onClick={() => setExclusao(null)}>Cancelar</button>
+            <button type="button" className="btn-primary" disabled={busy} onClick={() => confirmarExclusao(false)}>{exclusao.serie_id ? 'Só esta' : 'Excluir'}</button>
+            {exclusao.serie_id && <button type="button" className="btn-primary" disabled={busy} onClick={() => confirmarExclusao(true)}>Esta e as próximas</button>}
+          </div>
+        </div>
       </Modal>}
     </section>
   )
