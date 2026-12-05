@@ -23,7 +23,7 @@ function dadosPadrao() {
       { id: 'l4', tipo: 'despesa', situacao: 'previsto', descricao: '[TESTE-AF] Pró-labore', valor_centavos: 150000, valor_realizado_centavos: 0, data: hoje, categoria: 'pro_labore', vencimento: dia(2), contraparte: null, serie_id: null, parcela: null, parcelas: null },
       { id: 'l5', tipo: 'despesa', situacao: 'previsto', descricao: '[TESTE-AF] Aluguel (1/3)', valor_centavos: 300000, valor_realizado_centavos: 0, data: hoje, categoria: 'aluguel', vencimento: dia(20), contraparte: 'Imobiliária', serie_id: 's1', parcela: 1, parcelas: 3 },
     ],
-    movs: [], cats: [], metas: [], receitasPessoais: [], rpc: [],
+    movs: [], cats: [], metas: [], receitasPessoais: [], rpc: [], prolabore: [], semV4: false,
   }
 }
 
@@ -50,17 +50,27 @@ async function montar(page, { rota = '/empresas', ajustar } = {}) {
       if (fn === 'af_empresa_excluir_serie') { const alvo = db.lanc.find(l => l.id === corpo.p_id); const antes = db.lanc.length; db.lanc = db.lanc.filter(l => !(l.serie_id === alvo.serie_id && l.vencimento >= alvo.vencimento && !l.valor_realizado_centavos)); return json(antes - db.lanc.length) }
       if (fn === 'af_empresa_excluir_lancamento') { db.lanc = db.lanc.filter(l => l.id !== corpo.p_id); return json(null) }
       if (fn === 'af_empresa_historico') return json([])
+      if (fn === 'af_empresa_prolabore_para_pessoal') {
+        if (db.semV4) return json({ code: 'PGRST202', message: 'Could not find the function' }, 404)
+        // Servidor idempotente: um pagamento → uma receita.
+        if (!db.prolabore.includes(corpo.p_movimento)) db.prolabore.push(corpo.p_movimento)
+        return json('rec-' + corpo.p_movimento)
+      }
       return json(null)
     }
     if (p.startsWith('/rest/v1/perfis')) return json(objeto ? perfil : [perfil])
     if (p === '/rest/v1/af_empresa_lancamentos') {
-      if (m === 'POST') for (const l of [].concat(corpo)) db.lanc.unshift({ contraparte: null, serie_id: null, parcela: null, parcelas: null, ...l, id: 'n' + db.lanc.length, valor_realizado_centavos: 0 })
+      if (m === 'POST') for (const l of [].concat(corpo)) db.lanc.unshift({ contraparte: null, serie_id: null, parcela: null, parcelas: null, contato_id: null, ...l, id: 'n' + db.lanc.length, valor_realizado_centavos: 0 })
       if (m === 'PATCH') Object.assign(db.lanc.find(l => l.id === idDe(u)), corpo)
       return json(m === 'GET' ? db.lanc : [], m === 'POST' ? 201 : 200)
     }
     if (p === '/rest/v1/af_empresa_movimentos') {
-      if (m === 'POST') { db.movs.push({ ...corpo, id: 'm' + db.movs.length, estornado: false }); db.lanc.find(l => l.id === corpo.lancamento_id).valor_realizado_centavos += corpo.valor_centavos }
-      return json(m === 'GET' ? db.movs : [], m === 'POST' ? 201 : 200)
+      if (m === 'POST') {
+        const mov = { ...corpo, id: 'm' + db.movs.length, estornado: false }
+        db.movs.push(mov); db.lanc.find(l => l.id === corpo.lancamento_id).valor_realizado_centavos += corpo.valor_centavos
+        return json(objeto ? { id: mov.id } : [{ id: mov.id }], 201)
+      }
+      return json(db.movs)
     }
     if (p === '/rest/v1/af_empresa_categorias') return json(m === 'GET' ? db.cats : [], m === 'POST' ? 201 : 200)
     if (p === '/rest/v1/af_empresa_metas') return json(m === 'GET' ? db.metas : [], m === 'POST' ? 201 : 200)
@@ -120,14 +130,48 @@ test.describe('Almeida Empresas: Home (dados SIMULADOS, sem Supabase real)', () 
     expect(db.movs.length).toBe(0)
   })
 
-  test('pró-labore pago entra como receita no Almeida Pessoal', async ({ page }) => {
+  test('pró-labore pago vai ao Almeida Pessoal pelo servidor, sem gravar receita no navegador', async ({ page }) => {
     const { db, erros } = await montar(page)
     await page.getByTestId('compromissos').locator('li', { hasText: 'Pró-labore' }).getByRole('button', { name: 'Pagar' }).click()
     await page.getByLabel(/Este pró-labore é meu/).check()
     await page.getByRole('button', { name: 'Confirmar pagamento' }).click()
     await expect(page.getByText(/também entrou nas suas receitas pessoais/)).toBeVisible()
-    expect(db.receitasPessoais).toEqual([expect.objectContaining({ usuario_id: UID, valor: 1500, categoria: 'Salário', data: hoje, descricao: 'Pró-labore • [TESTE-AF] Empresa' })])
+    const mov = db.movs.find(m => m.lancamento_id === 'l4')
+    expect(db.rpc.filter(r => r.fn === 'af_empresa_prolabore_para_pessoal').map(r => r.corpo)).toEqual([{ p_movimento: mov.id }])
+    expect(db.receitasPessoais).toEqual([])
+    expect(db.prolabore).toEqual([mov.id])
     expect(erros).toEqual([])
+  })
+
+  test('pró-labore sem a atualização do banco usa a gravação direta, uma vez', async ({ page }) => {
+    const { db } = await montar(page, { ajustar: d => { d.semV4 = true } })
+    await page.getByTestId('compromissos').locator('li', { hasText: 'Pró-labore' }).getByRole('button', { name: 'Pagar' }).click()
+    await page.getByLabel(/Este pró-labore é meu/).check()
+    await page.getByRole('button', { name: 'Confirmar pagamento' }).click()
+    await expect(page.getByText(/também entrou nas suas receitas pessoais/)).toBeVisible()
+    expect(db.receitasPessoais).toEqual([expect.objectContaining({ usuario_id: UID, valor: 1500, categoria: 'Salário', data: hoje, descricao: 'Pró-labore • [TESTE-AF] Empresa' })])
+  })
+
+  test('toque duplo em Confirmar registra um único pagamento', async ({ page }) => {
+    const { db } = await montar(page)
+    await page.getByTestId('compromissos').locator('li', { hasText: 'Fornecedor atrasado' }).getByRole('button', { name: 'Pagar' }).click()
+    await page.getByRole('button', { name: 'Confirmar pagamento' }).dblclick()
+    await expect(page.getByText('Pagamento registrado.')).toBeVisible()
+    expect(db.movs.length).toBe(1)
+  })
+
+  test('fluxo de caixa e projeção mostram 12 meses', async ({ page }) => {
+    await montar(page, { rota: '/empresas?secao=fluxo' })
+    await expect(page.getByRole('region', { name: 'Fluxo de caixa' }).locator('tbody tr')).toHaveCount(12)
+    await page.getByLabel('Gestão empresarial').getByRole('button', { name: 'Projeção', exact: true }).click()
+    await expect(page.getByRole('list', { name: 'Saldo projetado por mês' }).locator('li')).toHaveCount(12)
+  })
+
+  test('card de saúde financeira abre o módulo', async ({ page }) => {
+    await montar(page)
+    await page.getByTestId('card-saude').click()
+    await expect(page).toHaveURL(/modulo=saude/)
+    await expect(page.getByTestId('nota-saude')).toContainText('/100')
   })
 
   test('caixa e reserva: titular altera a reserva de segurança', async ({ page }) => {
