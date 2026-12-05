@@ -21,7 +21,8 @@ import Modal from '../components/Modal'
 import InputMoeda from '../components/InputMoeda'
 import { LinhaValor, Vazio, ProjecaoMeses, PossoComprar, SimulacaoESe } from '../components/ambientes/PainelCompartilhado'
 import { CabecalhoHome, AtalhosAmbiente, GradeAbas } from '../components/ambientes/HomeAmbiente'
-import CardConfiguracaoInicial from '../components/CardConfiguracaoInicial'
+import CardProgressivo from '../components/CardProgressivo'
+import { useEtapasAparelho } from '../hooks/useEtapasAparelho'
 import { useFamiliaOrganizacao } from '../hooks/useFamiliaOrganizacao'
 import { modeloDe, acertosPorPar, avisosFamilia, dividirProporcional } from '../lib/familiaOrganizacao'
 import { ListaAvisos, ModalModelo, PainelAcertos, PainelCompras, PainelMesadas, PainelRendas, PainelFechamento, PainelNotificacoes, ContribuicaoSugerida } from '../components/ambientes/FamiliaOrganizacaoPaineis'
@@ -45,10 +46,8 @@ export default function FamiliaHome() {
   return (
     <div className="space-y-3 max-w-5xl mx-auto pb-4">
       <CabecalhoHome subtitulo="Finanças compartilhadas da família" />
-      
-      {/* Card de configuração inicial */}
-      {!somenteLeitura && <CardConfiguracaoInicial ambiente="familia" />}
-      
+
+
       {grupos.length > 1 && (
         <label className="block text-xs text-gray-500">Grupo
           <select className="input mt-1 !py-1.5 !text-sm" value={grupoId || ''} onChange={e => selecionarFamilia(e.target.value)}>
@@ -66,6 +65,30 @@ export default function FamiliaHome() {
           </div>
         ) : <PainelFamilia key={grupoId} grupo={grupos.find(g => g.id === grupoId)} usuario={usuario} />}
     </div>
+  )
+}
+
+// "Configure seu Almeida Família": uma etapa por vez. As etapas do grupo são só
+// do administrador; notificações e instalação são do aparelho (não se repetem
+// quando já resolvidas em outro ambiente). "Mais tarde" vale até sair da Home.
+function ConfiguracaoFamilia({ uid, etapas }) {
+  const aparelho = useEtapasAparelho(uid)
+  const [adiadas, setAdiadas] = useState({})
+  const [ocupado, setOcupado] = useState(false), [erro, setErro] = useState('')
+  const todas = [...etapas, ...aparelho.etapas.filter(e => e.aplicavel || e.feita).map(e => ({ ...e, resolvida: e.feita || e.adiada }))]
+  const resolvidas = todas.filter(e => e.resolvida).length
+  const atual = todas.find(e => !e.resolvida && !adiadas[e.id])
+  if (!atual) return null
+  async function acionar() {
+    setErro('')
+    if (atual.abrir) return atual.abrir()
+    setOcupado(true)
+    try { await atual.executar?.() } catch (e) { setErro(e?.message || 'Não foi possível concluir agora.') } finally { setOcupado(false) }
+  }
+  return (
+    <CardProgressivo testId="config-familia" titulo="Configure seu Almeida Família" percentual={Math.round(resolvidas / todas.length * 100)} etapa={atual}
+      ocupado={ocupado} erro={erro || (atual.id === 'notificacoes' ? aparelho.erro : '')} onAcao={acionar}
+      onMaisTarde={() => { setErro(''); if (atual.maisTarde) aparelho.adiar(atual.id); else setAdiadas(a => ({ ...a, [atual.id]: true })) }} />
   )
 }
 
@@ -373,6 +396,16 @@ function PainelFamilia({ grupo, usuario }) {
           <p className="text-xs text-white/80">Cada um cuida das próprias contas. Os saldos pessoais nunca são somados.</p>
           {acertos.length > 0 && <button type="button" className="w-full rounded-xl bg-white text-marca font-semibold py-2" onClick={() => abrirOrg('acertos')}>Ver quem deve a quem</button>}
         </section>
+      )}
+
+      {!fin.carregando && !fin.pendente && (
+        <ConfiguracaoFamilia
+          uid={usuario.id}
+          etapas={admin ? [
+            modeloDisponivel && { id: 'modelo', titulo: 'Escolher o modelo financeiro', descricao: 'Como a família divide as contas.', icone: Users, acao: 'Escolher', resolvida: fin.config?.modelo_financeiro != null, abrir: () => setModalModelo(true) },
+            temCaixa && { id: 'saldo', titulo: 'Informar saldo da família', descricao: 'Saldo atual da conta compartilhada. Pode ser R$ 0,00.', icone: Wallet, acao: 'Informar saldo', resolvida: configurado, abrir: () => setConfig({ saldo: 0, data: hoje, reserva: 20 }) },
+          ].filter(Boolean) : []}
+        />
       )}
 
       <ListaAvisos avisos={avisos} />

@@ -390,7 +390,7 @@ export default function Beneficios() {
   } = useBeneficios()
   
   // Retorno ao onboarding
-  const [searchParams] = useSearchParams()
+  const [searchParams, setSearchParams] = useSearchParams()
   const origemOnboarding = searchParams.get('origem') === 'onboarding'
   
   const [cestaBeneficio, setCestaBeneficio] = useState(null)
@@ -464,6 +464,13 @@ export default function Beneficios() {
     if (!carregando && beneficios.length > 0) aplicarRecargasDoMes()
 // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [carregando, beneficios.length])
+  // Card "Configure seu Almeida Finance": ?novo=1 abre direto o cadastro.
+  useEffect(() => {
+    if (searchParams.get('novo') !== '1') return
+    setEditando(null); setModalBeneficio(true)
+    const p = new URLSearchParams(searchParams); p.delete('novo'); setSearchParams(p, { replace: true })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams])
   async function salvarBeneficio(dados) {
     setSalvando(true); setErroAcao('')
     try {

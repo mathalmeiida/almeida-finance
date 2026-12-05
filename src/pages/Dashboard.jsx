@@ -1,4 +1,3 @@
-import ExperienciaMobile from '../components/ExperienciaMobile'
 import React, { useState, useEffect, useRef, useMemo } from 'react'
 import { createPortal } from 'react-dom'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
@@ -2576,10 +2575,8 @@ const carregandoLimite = carregando
         </button>
       </div>
 
-      {!somenteLeitura && <ExperienciaMobile />}
-      
-      {/* Card de configuração inicial compacto */}
-      {!somenteLeitura && <div className="px-4 mb-2"><CardConfiguracaoInicial /></div>}
+      {/* Card único "Configure seu Almeida Finance" (inclui notificações e instalação) */}
+      {!somenteLeitura && <div className="px-4 mb-2"><CardConfiguracaoInicial onInformarSaldo={() => setModalSaldo(true)} /></div>}
       
       {/* Card Meu Plano Financeiro */}
       {!somenteLeitura && <div className="px-4 mb-2"><CardMeuPlano /></div>}

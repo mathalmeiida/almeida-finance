@@ -1,0 +1,21 @@
+/* Card de configuração progressiva: compacto, vinho, compatível com os temas. */
+.af-cp { padding: 14px 16px; border-radius: 18px; }
+.af-cp-barra { height: 4px; border-radius: 999px; background: rgba(85, 1, 25, 0.12); overflow: hidden; }
+.af-cp-barra-cheia { height: 100%; border-radius: 999px; background: linear-gradient(90deg, #7b1535, #550119); transition: width .45s ease; }
+.af-cp-icone { width: 40px; height: 40px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; color: #fff; background: linear-gradient(145deg, #7b1535, #550119); }
+.af-cp-botao { padding-top: 8px; padding-bottom: 8px; font-size: 14px; }
+.af-cp-secundario { font-size: 12px; font-weight: 500; padding: 8px 10px; border-radius: 10px; color: rgb(107 114 128); white-space: nowrap; }
+.af-cp-secundario:hover { background: rgba(85, 1, 25, 0.06); }
+.af-cp-etapa { animation: af-cp-entra .28s ease-out both; }
+@keyframes af-cp-entra { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .af-cp-etapa { animation: none; } .af-cp-barra-cheia { transition: none; } }
+.tema-escuro .af-cp-barra { background: rgba(255, 255, 255, 0.12); }
+.tema-escuro .af-cp-barra-cheia { background: linear-gradient(90deg, #C4507A, #9b2a4e); }
+.tema-escuro .af-cp-secundario { color: rgb(var(--text-sec)); }
+.tema-escuro .af-cp-secundario:hover { background: rgba(255, 255, 255, 0.06); }
+@media (prefers-color-scheme: dark) {
+  .tema-automatico .af-cp-barra { background: rgba(255, 255, 255, 0.12); }
+  .tema-automatico .af-cp-barra-cheia { background: linear-gradient(90deg, #C4507A, #9b2a4e); }
+  .tema-automatico .af-cp-secundario { color: rgb(var(--texto-suave)); }
+  .tema-automatico .af-cp-secundario:hover { background: rgba(255, 255, 255, 0.06); }
+}

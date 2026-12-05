@@ -1,0 +1,9 @@
+/* Consultoria em dourado premium, sempre (selecionada ou não).
+   Claro: ícone #A67C28 (3,8:1, acima do mínimo 3:1 para ícones); o texto usa
+   #8A6620 (5,3:1 sobre branco) para o rótulo de 11px atingir o contraste AA. */
+.af-nav-ouro { color: #8A6620 !important; }
+.af-nav-ouro svg { color: #A67C28 !important; }
+.tema-escuro .af-nav-ouro, .tema-escuro .af-nav-ouro svg { color: #D4A853 !important; }
+@media (prefers-color-scheme: dark) {
+  .tema-automatico .af-nav-ouro, .tema-automatico .af-nav-ouro svg { color: #D4A853 !important; }
+}

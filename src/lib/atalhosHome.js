@@ -1,21 +1,21 @@
 // Catálogo e regras de personalização dos atalhos da Home.
-export const VERSAO_CONFIG_ATALHOS = 4
-export const ATALHOS_DESKTOP = ['gastar-hoje', 'registrar-gasto', 'calendario', 'simular-compra', 'consultoria']
+// v5: Registrar gasto, Calendário e Consultoria saíram do carrossel (já estão
+// no menu inferior). "Posso comprar?" é o único acesso ao simulador de compra
+// (id 'simular-compra', rota /posso-comprar).
+export const VERSAO_CONFIG_ATALHOS = 5
+export const ATALHOS_DESKTOP = ['gastar-hoje', 'cartoes', 'metas', 'investimentos', 'projecao', 'parcelamentos']
 export const CATALOGO_ATALHOS = [
   { id: 'gastar-hoje', label: 'Quanto posso gastar hoje?', modal: 'planejamento' },
-  { id: 'registrar-gasto', label: 'Registrar gasto', modal: 'gasto', exigeEscrita: true },
-  { id: 'calendario', label: 'Calendário', modal: 'calendario' },
-  { id: 'simular-compra', label: 'Posso comprar?', rota: '/posso-comprar' },
-  { id: 'consultoria', label: 'Consultoria', rota: '/consultoria' },
-  { id: 'receitas', label: 'Receitas', rota: '/receitas' },
-  { id: 'investimentos', label: 'Investimentos', rota: '/investimentos' },
-  { id: 'despesas', label: 'Despesas', rota: '/despesas' },
   { id: 'cartoes', label: 'Cartões', rota: '/cartoes' },
   { id: 'metas', label: 'Metas', rota: '/metas' },
+  { id: 'investimentos', label: 'Investimentos', rota: '/investimentos' },
+  { id: 'projecao', label: 'Projeção financeira', rota: '/projecao' },
+  { id: 'parcelamentos', label: 'Parcelamentos', rota: '/despesas?aba=parceladas' },
+  { id: 'simular-compra', label: 'Posso comprar?', rota: '/posso-comprar' },
+  { id: 'receitas', label: 'Receitas', rota: '/receitas' },
+  { id: 'despesas', label: 'Despesas', rota: '/despesas' },
   { id: 'e-se', label: 'E se...?', rota: '/e-se' },
   { id: 'importacao', label: 'Central de Importação', rota: '/central-importacao', exigeEscrita: true },
-  { id: 'parcelamentos', label: 'Parcelamentos', rota: '/despesas?aba=parceladas' },
-  { id: 'projecao', label: 'Projeção financeira', rota: '/projecao' },
 ]
 const IDS_VALIDOS = new Set(CATALOGO_ATALHOS.map(a => a.id))
 export function configPadraoAtalhos() {
@@ -30,9 +30,10 @@ export function normalizarConfigAtalhos(bruto) {
   let ocultos = listaIdsValidos(base.ocultos)
   const favoritos = listaIdsValidos(base.favoritos)
   const versao = Number(base.versao) || 1
-  // Migração v4: coloca os cinco atalhos principais primeiro nas configurações antigas.
-  // Mantém a ordem relativa dos demais, ocultos e favoritos existentes.
-  if (versao < 4) {
+  // Migração v5: coloca os atalhos prioritários primeiro nas configurações antigas.
+  // Mantém a ordem relativa dos demais, ocultos e favoritos existentes; ids
+  // removidos do catálogo são descartados por listaIdsValidos.
+  if (versao < 5) {
     ordem = [...ATALHOS_DESKTOP, ...ordem.filter(id => !ATALHOS_DESKTOP.includes(id))]
   }
   for (const a of CATALOGO_ATALHOS) if (!ordem.includes(a.id)) ordem.push(a.id)

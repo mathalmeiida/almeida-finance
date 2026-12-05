@@ -26,6 +26,7 @@ import ErrorBoundary from './components/ErrorBoundary'
 import ErroCarregamento from './components/ErroCarregamento'
 
 import Splash from './components/Splash'
+import CarregandoApp from './components/CarregandoApp'
 
 import SolicitacaoConsultoria from './components/SolicitacaoConsultoria'
 
@@ -138,21 +139,7 @@ const MeuPlanoFinanceiro = carregar(() => import('./pages/MeuPlanoFinanceiro'))
 
 function Carregando() {
 
-  return (
-
-    <div className="min-h-[100dvh] flex items-center justify-center bg-gray-50">
-
-      <div className="flex flex-col items-center gap-3">
-
-        <div className="w-10 h-10 border-4 border-marca border-t-transparent rounded-full animate-spin" />
-
-        <p className="text-sm text-gray-500">Carregando...</p>
-
-      </div>
-
-    </div>
-
-  )
+  return <CarregandoApp />
 
 }
 
@@ -511,7 +498,7 @@ function Rotas() {
               <Route path="/admin/agenda" element={<RotaAdmin><AdminAgenda /></RotaAdmin>} />
               <Route path="/admin/planos/criar" element={<RotaAdmin><AdminCriarPlanoFinanceiro /></RotaAdmin>} />
               <Route path="/admin/planos/editar/:id" element={<RotaAdmin><AdminCriarPlanoFinanceiro /></RotaAdmin>} />
-              <Route path="/ambientes" element={<Ambientes />} />
+              <Route path="/ambientes" element={<Suspense fallback={<CarregandoApp />}><Ambientes /></Suspense>} />
 
               <Route path="/*" element={
 

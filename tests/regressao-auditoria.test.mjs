@@ -71,8 +71,8 @@ assert('fatura de cartão continua fatura', detectarTipoDocumento(['Fatura do ca
 const r = textoPDFParaTransacoes(['Banco Itaú', 'Extrato conta corrente', 'Saldo anterior 1.000,00', '02/10/2026 SALARIO EMPRESA 4.800,00 5.800,00', '05/10/2026 PAGAMENTO FATURA CARTAO 900,00 4.900,00'], { anoPadrao: 2026 })
 assert('valor é o lançamento, não o saldo', r.transacoes.some(t => /SALARIO/.test(t.descricao) && t.valor === 4800))
 
-console.log('\n# Atalhos v4')
-assert('config v4 preservada', normalizarConfigAtalhos({ versao: 4, ordem: ['metas'] }).ordem[0] === 'metas')
+console.log('\n# Atalhos v5')
+assert('config v5 preservada', normalizarConfigAtalhos({ versao: 5, ordem: ['receitas'] }).ordem[0] === 'receitas')
 
 console.log('\n# Biometria (cerimônia de registro)')
 const opJson = { challenge: 'AQID', rp: { id: 'almeida-finance.vercel.app', name: 'Almeida' }, user: { id: 'BAUG', name: 'a@b.c', displayName: 'A' }, pubKeyCredParams: [{ type: 'public-key', alg: -7 }], authenticatorSelection: { authenticatorAttachment: 'cross-platform', residentKey: 'discouraged', userVerification: 'discouraged' }, hints: ['hybrid'], excludeCredentials: [{ type: 'public-key', id: 'BwgJ' }] }

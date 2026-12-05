@@ -1215,6 +1215,13 @@ export default function Cartoes() {
       cartaoId: c.id, parcelamentos: parcelamentosPorCartao(c.id), faturasInformadas,
     })), 0)
   function abrirNovo() { setCartaoEditando(null); setModalCartao(true) }
+  // Card "Configure seu Almeida Finance": ?novo=1 abre direto o cadastro.
+  useEffect(() => {
+    if (searchParams.get('novo') !== '1') return
+    abrirNovo()
+    const p = new URLSearchParams(searchParams); p.delete('novo'); setSearchParams(p, { replace: true })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams])
   function abrirEdicao(c) { setCartaoEditando(c); setModalCartao(true) }
   function fecharModal() { setModalCartao(false); setCartaoEditando(null) }
   async function handleSalvar(dados) {

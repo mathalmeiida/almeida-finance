@@ -1,6 +1,7 @@
 import React from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
 import { handlersPreload } from '../lib/preloadRotas'
+import './NavegacaoInferior.css'
 import { Home, CalendarDays, Wallet, MessageSquare, MoreHorizontal, Users, Activity } from 'lucide-react'
 
 // Itens do menu inferior por ambiente (Pessoal, Família, Empresas).
@@ -23,7 +24,7 @@ export function itensNavegacao(ambiente = 'pessoal', familiaId = null) {
     { to: '/', icon: Home, label: 'Início', end: true },
     { to: '/calendario', icon: CalendarDays, label: 'Calendário' },
     { to: '/registrar', icon: Wallet, label: 'Registrar', destaque: true },
-    { to: '/consultoria', icon: MessageSquare, label: 'Consultoria' },
+    { to: '/consultoria', icon: MessageSquare, label: 'Consultoria', ouro: true },
     { to: '/mais', icon: MoreHorizontal, label: 'Mais' },
   ]
 }
@@ -52,7 +53,7 @@ function NavegacaoInferior({ navRef, ambiente = 'pessoal', familiaId = null }) {
               // Destaque: o rótulo fica sempre na cor da marca (antes, ativo virava
               // branco sobre a barra branca e o texto "Registrar" sumia).
               `flex flex-col items-center justify-center gap-1 py-2 px-1 min-w-0 flex-1 transition-colors ${
-                item.destaque || isActive ? 'text-marca' : 'text-gray-500'
+                item.ouro ? 'af-nav-ouro' : item.destaque || isActive ? 'text-marca' : 'text-gray-500'
               }`
             ) }}
           >
@@ -69,7 +70,7 @@ function NavegacaoInferior({ navRef, ambiente = 'pessoal', familiaId = null }) {
                 >
                   <item.icon size={20} />
                 </div>
-                <span className={`text-[11px] truncate max-w-full ${isActive ? 'font-semibold' : 'font-medium'}`}>
+                <span className={`text-[11px] truncate max-w-full ${isActive || item.ouro ? 'font-semibold' : 'font-medium'}`}>
                   {item.label}
                 </span>
               </>

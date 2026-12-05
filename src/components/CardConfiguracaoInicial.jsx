@@ -1,424 +1,129 @@
-import React, { useState, useEffect, useMemo } from 'react'
-import { Link } from 'react-router-dom'
-import {
-  CheckCircle2, Circle, Bell, Wallet, TrendingUp, TrendingDown,
-  CreditCard, Gift, PiggyBank, ChevronRight, ChevronDown
-} from 'lucide-react'
+import React, { useEffect, useMemo, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { Wallet, TrendingUp, TrendingDown, Gift, CreditCard, PiggyBank } from 'lucide-react'
 import { useAuth } from '../contexts/AuthContext'
 import { supabase } from '../lib/supabase'
+import { useEtapasAparelho } from '../hooks/useEtapasAparelho'
+import CardProgressivo from './CardProgressivo'
 
 /**
- * Card de configuração inicial compacto.
- * 
- * Substitui o onboarding obrigatório por um card opcional que:
- * - Aparece na Home para usuários com dados essenciais faltantes
- * - Rastreia progresso automaticamente baseado nos dados existentes
- * - Desaparece quando todas as etapas aplicáveis forem concluídas
- * - Preserva dados de usuários existentes
- * - Reutiliza fluxos e componentes existentes
- * - Sempre inicia recolhido (título, subtítulo, progresso e seta); a seta expande
- *   as oito etapas. O estado aberto/fechado não é persistido.
- * 
- * Estado persistido em perfis.preferencias.configuracao_inicial:
- * {
- *   nao_possui: {                  // usuário marcou que não possui
- *     receitas: boolean,
- *     despesas: boolean,
- *     beneficios: boolean,
- *     cartoes: boolean
- *   },
- *   completado: boolean            // todas etapas aplicáveis concluídas
- * }
+ * "Configure seu Almeida Finance" (Home Individual).
+ *
+ * Mostra uma etapa pendente por vez, na ordem abaixo. Cada etapa só avança
+ * quando o dado existe de fato (consultado no banco ao voltar para a Home) ou
+ * quando o usuário registra uma decisão: "Não possuo" (persistida) ou
+ * "Mais tarde" (vale até fechar o app; em notificações e instalação, fica
+ * guardada no aparelho). Some quando todas as etapas aplicáveis estão resolvidas.
+ *
+ * Progresso preservado: "Não possuo" antigo em perfis.preferencias.configuracao_inicial
+ * continua valendo, e configuracao_inicial.completado = true mantém o card oculto.
  */
-
-// Etapas da configuração inicial
 const ETAPAS = [
-  {
-    id: 'pwa',
-    titulo: 'Adicionar à tela inicial',
-    icone: Bell,
-    rota: null,
-    essencial: false,
-    incentivado: true,
-    verificar: (dados) => dados.pwaInstalado,
-  },
-  {
-    id: 'notificacoes',
-    titulo: 'Ativar notificações',
-    icone: Bell,
-    rota: null,
-    essencial: false,
-    incentivado: true,
-    verificar: (dados) => dados.notificacoesAtivadas,
-  },
-  {
-    id: 'saldo',
-    titulo: 'Informar saldo atual',
-    icone: Wallet,
-    rota: '/configuracoes',
-    essencial: true,
-    verificar: (dados) => dados.temSaldo,
-  },
-  {
-    id: 'receitas',
-    titulo: 'Cadastrar receitas',
-    icone: TrendingUp,
-    rota: '/receitas',
-    essencial: true,
-    podeNaoPossuir: true,
-    verificar: (dados, naoPossui) => naoPossui.receitas || dados.temReceitas,
-  },
-  {
-    id: 'despesas',
-    titulo: 'Cadastrar despesas',
-    icone: TrendingDown,
-    rota: '/despesas',
-    essencial: true,
-    podeNaoPossuir: true,
-    verificar: (dados, naoPossui) => naoPossui.despesas || dados.temDespesas,
-  },
-  {
-    id: 'beneficios',
-    titulo: 'Configurar VR e VA',
-    icone: Gift,
-    rota: '/beneficios',
-    essencial: false,
-    podeNaoPossuir: true,
-    verificar: (dados, naoPossui) => naoPossui.beneficios || dados.temBeneficios,
-  },
-  {
-    id: 'cartoes',
-    titulo: 'Cadastrar cartões',
-    icone: CreditCard,
-    rota: '/cartoes',
-    essencial: false,
-    podeNaoPossuir: true,
-    verificar: (dados, naoPossui) => naoPossui.cartoes || dados.temCartoes,
-  },
-  {
-    id: 'reserva',
-    titulo: 'Configurar reserva financeira',
-    icone: PiggyBank,
-    rota: '/metas#reserva-emergencia',
-    essencial: false,
-    verificar: (dados) => dados.temReserva,
-  },
+  { id: 'saldo', titulo: 'Informar saldo atual', descricao: 'Quanto você tem disponível hoje. Pode ser R$ 0,00.', icone: Wallet, acao: 'Informar saldo' },
+  { id: 'receitas', titulo: 'Cadastrar receitas', descricao: 'Salário e outras entradas do mês.', icone: TrendingUp, rota: '/receitas?novo=1', podeNaoPossuir: true },
+  { id: 'despesas', titulo: 'Cadastrar despesas', descricao: 'Contas fixas e gastos do mês.', icone: TrendingDown, rota: '/despesas?novo=1', podeNaoPossuir: true },
+  { id: 'beneficios', titulo: 'Configurar VR e VA', descricao: 'Vale-refeição e vale-alimentação.', icone: Gift, rota: '/beneficios?novo=1', podeNaoPossuir: true },
+  { id: 'cartoes', titulo: 'Cadastrar cartões', descricao: 'Limite, fechamento e vencimento.', icone: CreditCard, rota: '/cartoes?novo=1', podeNaoPossuir: true },
+  { id: 'reserva', titulo: 'Configurar reserva financeira', descricao: 'Defina quanto guardar para emergências.', icone: PiggyBank, rota: '/metas#reserva-emergencia' },
 ]
+const chaveNaoPossui = uid => `af-config-inicial:${uid}`
+const chaveSessao = uid => `af-config-adiadas:${uid}`
+function lerJSON(armazenamento, chave) {
+  try { return JSON.parse(armazenamento.getItem(chave) || '{}') || {} } catch { return {} }
+}
 
-export default function CardConfiguracaoInicial({ ambiente = 'pessoal' }) {
-  const { usuario, perfil, atualizarPerfilOpcional } = useAuth()
-  const [dados, setDados] = useState(null)
-  const [carregando, setCarregando] = useState(true)
-  const [salvando, setSalvando] = useState(false)
-  // Sempre inicia recolhido ao abrir a Home; só a seta expande. Não é persistido.
-  const [recolhido, setRecolhido] = useState(true)
-
-  const config = perfil?.preferencias?.configuracao_inicial || {
-    nao_possui: {},
-    completado: false,
-  }
+export default function CardConfiguracaoInicial({ onInformarSaldo }) {
+  const { usuario, perfil } = useAuth()
+  const navigate = useNavigate()
+  const uid = usuario?.id
+  const aparelho = useEtapasAparelho(uid)
+  const [contagens, setContagens] = useState(null)
+  const [naoPossuiLocal, setNaoPossuiLocal] = useState({})
+  const [adiadasSessao, setAdiadasSessao] = useState({})
+  const [ocupado, setOcupado] = useState(false)
+  const [erro, setErro] = useState('')
 
   useEffect(() => {
-    if (!usuario?.id) return
+    if (!uid) return
+    setNaoPossuiLocal(lerJSON(localStorage, chaveNaoPossui(uid)))
+    setAdiadasSessao(lerJSON(sessionStorage, chaveSessao(uid)))
+  }, [uid])
 
-    async function verificarDados() {
+  useEffect(() => {
+    if (!uid) return undefined
+    let vivo = true
+    async function verificar() {
       try {
-        // head: true não devolve linhas (data = null): a detecção usa o count.
-        const [
-          { count: receitas },
-          { count: despesas },
-          { count: beneficios },
-          { count: cartoes },
-          { count: investimentos },
-        ] = await Promise.all([
-          supabase.from('receitas').select('id', { count: 'exact', head: true }).eq('usuario_id', usuario.id).limit(1),
-          supabase.from('despesas').select('id', { count: 'exact', head: true }).eq('usuario_id', usuario.id).limit(1),
-          supabase.from('beneficios').select('id', { count: 'exact', head: true }).eq('usuario_id', usuario.id).limit(1),
-          supabase.from('cartoes').select('id', { count: 'exact', head: true }).eq('usuario_id', usuario.id).limit(1),
-          supabase.from('investimentos').select('id', { count: 'exact', head: true }).eq('usuario_id', usuario.id).limit(1),
-        ])
-
-        const pwaInstalado = window.matchMedia('(display-mode: standalone)').matches ||
-          window.navigator.standalone === true
-
-        const notificacoesAtivadas = 'Notification' in window &&
-          Notification.permission === 'granted'
-
-        setDados({
-          temSaldo: perfil?.saldo_base != null,
-          temReceitas: (receitas || 0) > 0,
-          temDespesas: (despesas || 0) > 0,
-          temBeneficios: (beneficios || 0) > 0,
-          temCartoes: (cartoes || 0) > 0,
-          temReserva: (investimentos || 0) > 0 || (perfil?.preferencias?.percentual_reserva_emergencia != null),
-          pwaInstalado,
-          notificacoesAtivadas,
-        })
-      } catch (error) {
-        console.error('[CardConfiguracaoInicial] Erro ao verificar dados:', error)
-      } finally {
-        setCarregando(false)
-      }
+        const contar = tabela => supabase.from(tabela).select('id', { count: 'exact', head: true }).eq('usuario_id', uid).limit(1)
+        const r = await Promise.all(['receitas', 'despesas', 'beneficios', 'cartoes', 'investimentos'].map(contar))
+        if (r.some(x => x.error)) return // sem confirmação do banco, não marca nada
+        const [receitas, despesas, beneficios, cartoes, investimentos] = r.map(x => (x.count || 0) > 0)
+        if (vivo) setContagens({ receitas, despesas, beneficios, cartoes, investimentos })
+      } catch { /* mantém o último estado conhecido */ }
     }
-
-    verificarDados()
-    // Progresso atualizado ao voltar para a aba/janela (cadastros feitos em
-    // outra tela ou dispositivo), sem recarregar a página.
-    const aoVoltar = () => { if (document.visibilityState === 'visible') verificarDados() }
+    verificar()
+    const aoVoltar = () => { if (document.visibilityState === 'visible') verificar() }
     window.addEventListener('focus', aoVoltar)
     document.addEventListener('visibilitychange', aoVoltar)
-    return () => {
-      window.removeEventListener('focus', aoVoltar)
-      document.removeEventListener('visibilitychange', aoVoltar)
+    return () => { vivo = false; window.removeEventListener('focus', aoVoltar); document.removeEventListener('visibilitychange', aoVoltar) }
+  }, [uid])
+
+  const cfgBanco = perfil?.preferencias?.configuracao_inicial || {}
+  const naoPossui = { ...(cfgBanco.nao_possui || {}), ...naoPossuiLocal }
+
+  const estado = useMemo(() => {
+    if (!contagens || !perfil) return null
+    const feita = {
+      saldo: perfil.saldo_base != null,
+      receitas: contagens.receitas,
+      despesas: contagens.despesas,
+      beneficios: contagens.beneficios,
+      cartoes: contagens.cartoes,
+      reserva: contagens.investimentos || perfil.preferencias?.percentual_reserva_emergencia != null,
     }
-  }, [usuario?.id, perfil])
+    const dados = ETAPAS.map(e => ({ ...e, resolvida: feita[e.id] || (e.podeNaoPossuir && !!naoPossui[e.id]) }))
+    const disp = aparelho.etapas.filter(e => e.aplicavel || e.feita).map(e => ({ ...e, resolvida: e.feita || e.adiada }))
+    const todas = [...dados, ...disp]
+    const resolvidas = todas.filter(e => e.resolvida).length
+    const atual = todas.find(e => !e.resolvida && !adiadasSessao[e.id]) || null
+    return { atual, percentual: Math.round((resolvidas / todas.length) * 100), pendentes: todas.length - resolvidas }
+  }, [contagens, perfil, naoPossui, aparelho.etapas, adiadasSessao])
 
-  const progresso = useMemo(() => {
-    if (!dados) return { total: 0, concluidas: 0, percentual: 0, faltamEssenciais: false }
+  if (!uid || !perfil || cfgBanco.completado || !estado || estado.pendentes === 0 || !estado.atual) return null
+  const etapa = estado.atual
 
-    const naoPossui = config.nao_possui || {}
-    // "Não possuo" conta como etapa respondida: total fixo nas oito etapas,
-    // para o percentual nunca passar de 100%.
-    const aplicaveis = ETAPAS
-    const concluidas = ETAPAS.filter(e => e.verificar(dados, naoPossui))
-    const faltamEssenciais = ETAPAS.some(e => e.essencial && !e.verificar(dados, naoPossui))
-
-    return {
-      total: aplicaveis.length,
-      concluidas: concluidas.length,
-      percentual: aplicaveis.length > 0 ? Math.round((concluidas.length / aplicaveis.length) * 100) : 100,
-      etapasConcluidas: concluidas.map(e => e.id),
-      faltamEssenciais,
-    }
-  }, [dados, config.nao_possui])
-
-  useEffect(() => {
-    if (!dados || salvando || config.completado) return
-    if (progresso.percentual === 100 && progresso.total > 0) {
-      salvarConfig({ completado: true })
-    }
-  }, [progresso, dados, config.completado, salvando])
-
-  async function salvarConfig(atualizacoes) {
-    if (salvando) return
-    setSalvando(true)
-
-    try {
-      const novaConfig = { ...config, ...atualizacoes }
-      await atualizarPerfilOpcional({
-        preferencias: {
-          ...perfil?.preferencias,
-          configuracao_inicial: novaConfig,
-        },
-      })
-    } catch (error) {
-      console.error('[CardConfiguracaoInicial] Erro ao salvar:', error)
-    } finally {
-      setSalvando(false)
-    }
+  function maisTarde() {
+    setErro('')
+    if (etapa.maisTarde) return aparelho.adiar(etapa.id) // notificações/instalação: decisão do aparelho
+    const novo = { ...adiadasSessao, [etapa.id]: true }
+    try { sessionStorage.setItem(chaveSessao(uid), JSON.stringify(novo)) } catch { /* ignora */ }
+    setAdiadasSessao(novo)
   }
-
-  async function marcarNaoPossui(etapaId) {
-    await salvarConfig({
-      nao_possui: {
-        ...config.nao_possui,
-        [etapaId]: true,
-      },
-    })
+  function naoPossuo() {
+    const novo = { ...naoPossuiLocal, [etapa.id]: true }
+    try { localStorage.setItem(chaveNaoPossui(uid), JSON.stringify(novo)) } catch { /* ignora */ }
+    setNaoPossuiLocal(novo)
   }
-
-  async function desmarcarNaoPossui(etapaId) {
-    const { [etapaId]: _, ...resto } = config.nao_possui || {}
-    await salvarConfig({ nao_possui: resto })
+  async function configurar() {
+    setErro('')
+    if (etapa.id === 'saldo') return onInformarSaldo ? onInformarSaldo() : navigate('/projecao')
+    if (etapa.rota) return navigate(etapa.rota)
+    if (!etapa.executar) return
+    setOcupado(true)
+    try { await etapa.executar() } catch (e) { setErro(e?.message || 'Não foi possível concluir agora.') } finally { setOcupado(false) }
   }
-
-  function alternarRecolhido() {
-    setRecolhido(r => !r)
-  }
-
-  async function solicitarNotificacoes() {
-    if (!('Notification' in window)) {
-      alert('Seu navegador não suporta notificações.')
-      return
-    }
-
-    if (Notification.permission === 'granted') return
-
-    try {
-      const permission = await Notification.requestPermission()
-      if (permission === 'granted') {
-        setDados(d => ({ ...d, notificacoesAtivadas: true }))
-      }
-    } catch (error) {
-      console.error('[CardConfiguracaoInicial] Erro ao solicitar notificações:', error)
-    }
-  }
-
-  function solicitarPWA() {
-    alert('Para adicionar à tela inicial:\n\niOS: Toque em "Compartilhar" e depois "Adicionar à Tela de Início"\n\nAndroid/Chrome: Toque no menu (⋮) e depois "Instalar app" ou "Adicionar à tela inicial"')
-  }
-
-  if (!usuario || !perfil || carregando || config.completado) {
-    return null
-  }
-
-  // Oculta quando as etapas essenciais (saldo — inclusive R$ 0,00 —, receitas e
-  // despesas, ou "Não possuo") estiverem concluídas.
-  if (dados && !progresso.faltamEssenciais) {
-    return null
-  }
-
-  const naoPossui = config.nao_possui || {}
-  const { faltamEssenciais } = progresso
 
   return (
-    <div className="card bg-gradient-to-br from-marca/5 to-marca/10 border-2 border-marca/20" data-testid="card-configuracao-inicial">
-      {/* Cabeçalho sempre visível: título, subtítulo, progresso e seta */}
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex-1 min-w-0">
-          <h3 className="text-base font-bold text-gray-900 mb-1">
-            Configure seu Almeida Finance
-          </h3>
-          <p className="text-sm text-gray-600">
-            {faltamEssenciais
-              ? 'Complete as informações essenciais para cálculos precisos'
-              : `${progresso.concluidas} de ${progresso.total} etapas concluídas`}
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={alternarRecolhido}
-          className="p-1 text-gray-400 hover:text-gray-600 rounded-lg hover:bg-white/50 flex-shrink-0"
-          aria-label={recolhido ? 'Expandir configuração inicial' : 'Recolher configuração inicial'}
-          aria-expanded={!recolhido}
-          aria-controls="config-inicial-etapas"
-        >
-          <ChevronDown size={18} className="transition-transform duration-300" style={{ transform: recolhido ? 'rotate(0deg)' : 'rotate(180deg)' }} />
-        </button>
-      </div>
-
-      <div className="mt-3">
-        <div className="h-2 bg-gray-200 rounded-full overflow-hidden" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progresso.percentual} aria-label="Progresso da configuração inicial">
-          <div
-            className="h-full bg-marca transition-all duration-500"
-            style={{ width: `${progresso.percentual}%` }}
-          />
-        </div>
-        <p className="text-xs text-gray-500 mt-1 text-right">
-          {progresso.percentual}% concluído
-        </p>
-      </div>
-
-      {/* Etapas: expansão suave (grid 0fr → 1fr); fora da árvore de foco quando recolhido */}
-      <div
-        id="config-inicial-etapas"
-        className="grid transition-[grid-template-rows] duration-300 ease-out"
-        style={{ gridTemplateRows: recolhido ? '0fr' : '1fr' }}
-        aria-hidden={recolhido}
-        inert={recolhido ? '' : undefined}
-      >
-        <div className="overflow-hidden min-h-0">
-          <div className="space-y-2 pt-2">
-            {ETAPAS.map((etapa) => {
-              const concluida = etapa.verificar(dados, naoPossui)
-              const marcadaNaoPossui = naoPossui[etapa.id]
-              const Icone = etapa.icone
-
-              return (
-                <div
-                  key={etapa.id}
-                  className={`flex items-center gap-3 p-3 rounded-lg transition-all ${
-                    concluida
-                      ? 'bg-green-50 border border-green-200'
-                      : marcadaNaoPossui
-                      ? 'bg-gray-50 border border-gray-200 opacity-60'
-                      : 'bg-white border border-gray-200 hover:border-marca/30'
-                  }`}
-                >
-                  <div className="flex-shrink-0">
-                    {concluida ? (
-                      <CheckCircle2 size={20} className="text-green-600" />
-                    ) : (
-                      <Circle size={20} className="text-gray-300" />
-                    )}
-                  </div>
-
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <Icone size={16} className="text-marca flex-shrink-0" />
-                      <span className={`text-sm font-medium ${
-                        concluida ? 'text-green-700' : 'text-gray-700'
-                      }`}>
-                        {etapa.titulo}
-                      </span>
-                      {etapa.essencial && !concluida && (
-                        <span className="text-xs text-red-600 font-medium">
-                          essencial
-                        </span>
-                      )}
-                      {etapa.incentivado && !concluida && (
-                        <span className="text-xs text-blue-600 font-medium">
-                          recomendado
-                        </span>
-                      )}
-                    </div>
-
-                    {/* "Não possuo" marca a etapa como respondida; "Desfazer" fica
-                        visível enquanto a marcação existir */}
-                    {etapa.podeNaoPossuir && (marcadaNaoPossui || !concluida) && (
-                      <button
-                        type="button"
-                        onClick={() => marcadaNaoPossui ? desmarcarNaoPossui(etapa.id) : marcarNaoPossui(etapa.id)}
-                        className="text-xs text-marca hover:underline mt-1"
-                      >
-                        {marcadaNaoPossui ? '↻ Desfazer' : 'Não possuo'}
-                      </button>
-                    )}
-                  </div>
-
-                  {!concluida && !marcadaNaoPossui && (
-                    <div className="flex-shrink-0">
-                      {etapa.rota ? (
-                        <Link
-                          to={etapa.rota}
-                          className="p-2 text-marca hover:bg-marca/10 rounded-lg transition-colors"
-                          aria-label={`Ir para ${etapa.titulo}`}
-                        >
-                          <ChevronRight size={18} />
-                        </Link>
-                      ) : etapa.id === 'notificacoes' ? (
-                        <button
-                          type="button"
-                          onClick={solicitarNotificacoes}
-                          className="text-xs text-marca font-medium px-3 py-1 rounded-lg border border-marca hover:bg-marca/5"
-                        >
-                          Ativar
-                        </button>
-                      ) : etapa.id === 'pwa' ? (
-                        <button
-                          type="button"
-                          onClick={solicitarPWA}
-                          className="text-xs text-marca font-medium px-3 py-1 rounded-lg border border-marca hover:bg-marca/5"
-                        >
-                          Instalar
-                        </button>
-                      ) : null}
-                    </div>
-                  )}
-                </div>
-              )
-            })}
-          </div>
-
-          {faltamEssenciais && (
-            <div className="mt-4 p-3 bg-amber-50 border border-amber-200 rounded-lg">
-              <p className="text-xs text-amber-800">
-                ⚠️ Enquanto faltarem informações essenciais, os cálculos financeiros estarão incompletos.
-              </p>
-            </div>
-          )}
-        </div>
-      </div>
-    </div>
+    <CardProgressivo
+      testId="card-configuracao-inicial"
+      titulo="Configure seu Almeida Finance"
+      percentual={estado.percentual}
+      etapa={etapa}
+      ocupado={ocupado}
+      erro={erro || (etapa.id === 'notificacoes' ? aparelho.erro : '')}
+      onAcao={configurar}
+      onNaoPossuo={etapa.podeNaoPossuir ? naoPossuo : undefined}
+      onMaisTarde={maisTarde}
+    />
   )
 }
